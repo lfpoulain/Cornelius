@@ -6,7 +6,7 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
-Rien pour l’instant.
+- **Voix françaises GPT-Live :** Brise et Sillage sont sélectionnables et mises en avant dans l’administration. Le choix reste enregistré après un redémarrage ; Cedar reste la voix par défaut.
 
 ## 0.4.1 · 2026-11-25
 
