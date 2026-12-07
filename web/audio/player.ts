@@ -145,9 +145,11 @@ export function usePlayer(state: MirrorState | null) {
   const held = useRef(true);
   held.current = output?.paused ?? true;
 
+  // Lecture sur une enceinte de Home Assistant : le miroir n'ouvre aucun flux.
+  const remote = !!player?.room;
   // Nouvelle lecture : nouvel élément, accusé au serveur une seule fois.
   useEffect(() => {
-    if (!id) return;
+    if (!id || remote) return;
     const element = new Audio();
     element.preload = 'auto';
     element.volume = 0;
@@ -228,7 +230,7 @@ export function usePlayer(state: MirrorState | null) {
       element.remove();
       if (audio.current === element) audio.current = null;
     };
-  }, [id, format]);
+  }, [id, format, remote]);
 
   const gain = output?.gain ?? 0;
   const paused = output?.paused ?? true;

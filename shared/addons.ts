@@ -173,6 +173,12 @@ export interface AddonPlayback {
    * `file` : fichier qui se termine (podcast, son), mis en pause puis repris.
    */
   kind: 'live' | 'file';
+  /**
+   * Facultatif : adresse directe (MP3, AAC…, https) du même programme, pour un flux HLS. Les
+   * enceintes de Home Assistant la lisent à la place de la liste HLS, qu'elles lisent rarement ;
+   * sans elle, un flux HLS reste sur le miroir.
+   */
+  directUrl?: string | null;
 }
 
 export interface AddonCollection<TData extends Record<string, unknown> = Record<string, unknown>> {

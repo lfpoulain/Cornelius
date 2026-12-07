@@ -163,6 +163,7 @@ export function playbackProblem(playback: unknown): string | null {
   for (const [field, raw] of [
     ['url', playback.url],
     ['imageUrl', playback.imageUrl],
+    ['directUrl', playback.directUrl ?? null],
   ] as const) {
     if (raw === null) continue;
     let url: URL;

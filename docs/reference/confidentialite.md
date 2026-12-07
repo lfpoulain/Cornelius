@@ -55,7 +55,7 @@ Les conversations sont ouvertes avec l’option `store: false` d’OpenAI, qui d
 
 - **Météo** et **Transports** interrogent leur fournisseur (Météo Concept, Île-de-France Mobilités) avec le lieu ou l’arrêt réglé dans la source, et leur jeton.
 - **Les commandes** (**Modules → Commandes HTTP**) envoient leur requête à l’adresse que vous avez saisie.
-- **Home Assistant** reçoit les commandes des appareils autorisés, à l’adresse de votre installation.
+- **Home Assistant** reçoit les commandes des appareils autorisés, à l’adresse de votre installation. Quand le lecteur audio joue sur une enceinte de Home Assistant, l’adresse publique du flux (radio, podcast) lui est envoyée, et c’est l’enceinte qui contacte le service.
 - **Les agents** (Hermes) reçoivent la demande confiée par la personne reconnue, à l’adresse de votre agent.
 - **Les e-mails** (**Modules → E-mail**) partent par le serveur de messagerie réglé (Gmail, iCloud, votre fournisseur…), vers les seuls destinataires de la liste, avec l’image demandée en pièce jointe ou le court message dicté. Une photo de la caméra n’est jamais envoyée. Voir [L’envoi par e-mail](../fonctionnalites/envoi-par-e-mail.md).
 - **Les modèles** sont téléchargés depuis leurs sites (GitHub, Hugging Face) lors de leur installation.

@@ -29,6 +29,11 @@ export interface PlayerMirrorState {
   status: 'loading' | 'playing';
   /** Volume réglé, de 0 à 10. */
   volume: number;
+  /**
+   * Pièce de l’enceinte Home Assistant qui joue (« cuisine ») ; absent ou `null` : le miroir
+   * joue lui-même. Sur une enceinte, le miroir n’ouvre aucun flux et montre seulement le bandeau.
+   */
+  room?: string | null;
 }
 
 export interface PlayerContext {

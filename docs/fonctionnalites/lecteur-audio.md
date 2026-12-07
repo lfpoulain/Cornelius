@@ -36,6 +36,18 @@ Pour que Cornelius vous entende, et que vous l’entendiez :
 
 Une conversation tenue par un **satellite** dans une autre pièce ne change rien au miroir. Le mot « Cornelius » reste écouté pendant la musique : le navigateur retire du micro, par l’annulation d’écho, une partie de ce que joue le miroir. Plus la musique est forte, plus « Cornelius » risque de ne pas être entendu : gardez un volume modéré, ou approchez-vous et parlez distinctement ; la mesure est décrite dans [Mot d’appel et musique](../developpement/mesure-mot-appel-musique.md).
 
+## Sur une enceinte de Home Assistant
+
+Le lecteur peut jouer sur une enceinte de Home Assistant (Sonos, Google Cast…) plutôt que sur le haut-parleur du miroir :
+
+1. Dans **Modules → Home Assistant**, cochez l’enceinte (`media_player`) dans la sélection des appareils.
+2. Dans **Enceintes du lecteur**, donnez-lui une pièce (« cuisine ») et, si vous voulez, faites-en la sortie par défaut. Sans réglage, le miroir joue, comme avant.
+3. Dites « mets France Inter dans la cuisine ». Sans pièce, la lecture va sur la sortie par défaut ; « sur le miroir » ramène la lecture au miroir.
+
+Les règles d’une commande Home Assistant s’appliquent : seule une enceinte cochée est proposée, l’option **Personnes reconnues** de Home Assistant vaut aussi pour elle, et la lecture n’est confirmée que lorsque Home Assistant relit l’enceinte en train de jouer. « Arrête la musique » arrête l’enceinte qui joue, « plus fort » règle son volume. Pendant une conversation, l’enceinte est baissée, puis retrouve son volume d’avant. Le bandeau du miroir montre ce qui joue et la pièce.
+
+Un flux HLS (`.m3u8`) reste sur le miroir, car la plupart des enceintes ne le lisent pas, sauf si le module donne aussi une adresse directe du même programme (`directUrl`). Cornelius le dit dans sa réponse. Une seule enceinte joue à la fois.
+
 ## Ce qui n’est pas encore possible
 
 - Écouter sur un **satellite** : la lecture se fait seulement sur le miroir. Demandée à un satellite, Cornelius le dit.
@@ -57,7 +69,7 @@ Chaque lecture laisse une trace dans **Journal**, origine « Lecteur audio » : 
 
 ## Confidentialité
 
-Le serveur ouvre le flux et le transmet au miroir : le navigateur du miroir ne contacte jamais le service de la radio. Pour un flux HLS, le serveur lit aussi la liste et chacun de ses morceaux ; le miroir ne voit que des adresses du serveur. Le service voit l’adresse de votre connexion à Internet, comme pour tout module. Rien de ce que vous écoutez n’est envoyé au modèle de langage, en dehors du titre rendu par l’outil.
+Le serveur ouvre le flux et le transmet au miroir : le navigateur du miroir ne contacte jamais le service de la radio. Sur une enceinte de Home Assistant, c’est différent : l’adresse du flux part à Home Assistant, et c’est l’enceinte qui contacte le service de la radio, hors du relais du miroir. Seule une adresse `https` publique, déjà vérifiée par Cornelius, est envoyée. Pour un flux HLS, le serveur lit aussi la liste et chacun de ses morceaux ; le miroir ne voit que des adresses du serveur. Le service voit l’adresse de votre connexion à Internet, comme pour tout module. Rien de ce que vous écoutez n’est envoyé au modèle de langage, en dehors du titre rendu par l’outil.
 
 ## Voir aussi
 
