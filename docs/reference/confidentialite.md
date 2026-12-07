@@ -132,7 +132,7 @@ Le miroir, lui, ne demande aucun mot de passe. Le miroir et l’administration r
 
 Cornelius ne bloque jamais une conversation pour son coût. La carte **Voix et modèles → Temps de conversation** compte la durée des conversations par jour et par fournisseur ; elle n’estime un coût que pour le temps passé avec Mistral ou xAI, facturés à la minute, et seulement si vous saisissez leur prix. OpenAI facture aux jetons (voix, délégation, recherche web, images) : aucun coût n’est estimé pour lui, consultez sa console. Fixez vos limites de dépense dans votre compte OpenAI, Mistral ou xAI. Avec Mistral ou xAI, facturés à la minute, une conversation se ferme après 20 secondes sans activité et dure 15 minutes au plus. Les modes **Rapide** et **Ultra rapide** de **Voix et modèles → Délégation : recherches et actions** coûtent plus cher que **Normal**.
 
-Le bouton **Bloquer les services IA**, dans le panneau **Conversation** de la rubrique **Quand il écoute** (le seul où ce panneau est complet), ferme la conversation en cours et interdit toute nouvelle connexion à OpenAI et à Mistral, extraction de souvenirs et images OpenAI comprises. Le blocage reste après un redémarrage. **Autoriser les services IA** le lève. La caméra, la reconnaissance et la vision locale continuent de fonctionner.
+Le bouton **Bloquer les services IA**, dans le panneau **Conversation** de la rubrique **Quand il écoute** (le seul où ce panneau est complet), ferme la conversation en cours et interdit toute nouvelle connexion à OpenAI, à Mistral et à xAI, extraction de souvenirs et images OpenAI comprises. Le blocage reste après un redémarrage. **Autoriser les services IA** le lève. La caméra, la reconnaissance et la vision locale continuent de fonctionner.
 
 ## Voir aussi
 

@@ -24,7 +24,7 @@ import { useLiveEndpoint } from './liveEndpointStore';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 
-/** Voix de Cornelius : les deux voix conseillées pour le français d’abord. */
+/** Voix de Cornelius : les voix françaises du catalogue OpenAI d’abord. */
 export function VoiceSettings({ state, run }: { state: MirrorState; run: RunAction }) {
   const voice = isLiveVoice(state.speechVoice) ? state.speechVoice : DEFAULT_LIVE_VOICE;
   return (
@@ -167,8 +167,8 @@ function SpeechVoiceField({ voice, run }: { voice: LiveVoice; run: RunAction }) 
         compatible
           ? 'Voix d’OpenAI : un serveur compatible peut la remplacer par la sienne.'
           : FRENCH_VOICES.includes(voice)
-            ? 'Conseillée pour le français : sans accent étranger marqué.'
-            : 'Cette voix peut garder un léger accent anglais en français. Cedar et Marin sont conseillées.'
+            ? 'Voix française : Brise est féminine, Sillage est masculine. Écoutez un essai pour choisir le timbre.'
+            : 'Le rendu et l’accent varient selon la voix. Brise et Sillage sont les voix françaises du catalogue OpenAI.'
       }
     >
       <NativeSelect
@@ -193,6 +193,7 @@ function SpeechVoiceField({ voice, run }: { voice: LiveVoice; run: RunAction }) 
           {others.map((item) => (
             <NativeSelectOption key={item} value={item}>
               {voiceLabel(item)}
+              {item === DEFAULT_LIVE_VOICE ? ' (par défaut)' : ''}
             </NativeSelectOption>
           ))}
         </optgroup>
