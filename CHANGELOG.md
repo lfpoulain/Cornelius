@@ -6,7 +6,7 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
-Rien pour l’instant.
+- **Dépendances mises à jour pour la sécurité.** `ws` 8.23.1 corrige un épuisement de la mémoire par des réponses « pong » sans limite (GHSA-37g9-w4hg-h9qr, gravité haute) ; `fastify` 5.12.8, `@fastify/websocket` 11.3.8 et `vite` 8.4.1 suivent, avec les correctifs de `npm audit fix`. `@fastify/websocket` doit suivre `ws` : avec `ws` 8.23, l’ancienne version envoyait l’en-tête `Sec-WebSocket-Version` comme un nombre dans les tests et les connexions de test étaient refusées.
 
 ## 0.5.0 · 2026-12-07
 
