@@ -123,6 +123,25 @@ class EnrollmentTests(unittest.TestCase):
         self.capture(0, feature=tilted, pitch=12.)
         self.assertEqual(len(self.enrollment.samples), 1)
 
+    def test_non_tilt_steps_and_recognition_keep_the_strict_threshold(self):
+        # Seules les etapes haut et bas (>= 3) tolerent 0,25 ; les autres gardent 0,35.
+        from enrollment import ANCHOR_MIN, TILT_ANCHOR_MIN
+        self.assertEqual((ANCHOR_MIN, TILT_ANCHOR_MIN), (0.35, 0.25))
+        other = np.eye(128, dtype=np.float32)[0] - self.feature * self.feature[0]
+        other /= np.linalg.norm(other)
+        tilted = self.feature * .3 + other * np.sqrt(1 - .09)  # 0,3 de ressemblance
+        # Meme vue a 0,3, a l'etape de face (0) : refusee, car le seuil y reste 0,35.
+        self.capture(0)
+        self.assertEqual(len(self.enrollment.samples), 1)
+        self.capture(0, feature=tilted)
+        self.assertEqual(len(self.enrollment.samples), 0)
+        self.assertIn("different", self.enrollment.message.replace("é", "e"))
+        # Completer un visage deja memorise compare aussi a 0,35, quelle que soit l'etape.
+        completing = Enrollment({"id": "c", "mode": "add"}, existing=[self.feature.tolist()])
+        completing.add([FaceSample(tilted, 0)], .3)
+        self.assertEqual(len(completing.samples), 0)
+        self.assertIn("ne correspond pas", completing.message)
+
     def test_samples_are_spaced_in_time(self):
         self.enrollment.add([FaceSample(self.feature, 0)], 0)
         self.enrollment.add([FaceSample(self.feature, 0)], .1)
