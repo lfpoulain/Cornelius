@@ -6,6 +6,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-07 : voix françaises
+
+**Ajouté**
+
+- **Voix françaises GPT-Live :** Brise et Sillage sont sélectionnables et mises en avant dans l’administration ([#72](https://github.com/lfpoulain/Cornelius/issues/72), [#73](https://github.com/lfpoulain/Cornelius/pull/73), par [Thomas-870](https://github.com/Thomas-870)).
+
 ### 2026-11-25 : lecteur audio, flux HLS
 
 **Ajouté**
