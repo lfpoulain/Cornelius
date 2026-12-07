@@ -120,6 +120,7 @@ export function playerContext(state: MirrorState | null): PlayerContext {
     conversation,
     speaking: conversation && state?.voice.phase === 'speaking',
     alarm: (state?.alarms?.ringing.length ?? 0) > 0,
+    announcing: !!state?.announcement,
   };
 }
 

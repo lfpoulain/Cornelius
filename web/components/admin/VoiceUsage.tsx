@@ -59,6 +59,8 @@ export function VoiceUsageCard({
   run: RunAction;
 }) {
   const usage = useAdminResource(api.voiceUsage);
+  // Annonces de Home Assistant : la synthèse d’un texte seul est facturée à part, au caractère.
+  const announce = useAdminResource(api.announce);
   const saved = usage.data;
   // Une conversation qui se ferme s’ajoute au temps du jour : la carte se met à jour.
   const previousPhase = useRef(phase);
@@ -122,6 +124,14 @@ export function VoiceUsageCard({
             </div>
           )}
         </ResourceState>
+        {announce.data && (announce.data.enabled || announce.data.usage.month.count > 0) && (
+          <p className="text-xs text-muted-foreground">
+            Annonces de Home Assistant ce mois-ci : {announce.data.usage.month.count} (
+            {announce.data.usage.month.characters} caractères). Elles ne comptent pas dans la durée
+            ci-dessus : le fournisseur facture leur synthèse à part, au caractère (voyez sa
+            console).
+          </p>
+        )}
         {(metered || xaiMetered) && (
           <div className="flex flex-wrap gap-4">
             {metered && (

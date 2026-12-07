@@ -47,6 +47,7 @@ import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { memoryMigration } from './memory-store.js';
 import { homeAssistantMigration } from './home-assistant-store.js';
+import { announceMigration } from './announce-store.js';
 import { agentsMigration } from './agents-store.js';
 import { addonRefsMigration } from './addons/migrations.js';
 import { adminPasswordMigration } from './admin-password.js';
@@ -518,6 +519,8 @@ ${googlePhotosMigration}`,
     per_minute REAL CHECK (per_minute IS NULL OR (per_minute >= 0 AND per_minute <= 10))
   ) STRICT;
   INSERT OR IGNORE INTO xai_voice_preferences (id) VALUES (1);`,
+  // Annonces vocales envoyées par Home Assistant : désactivées, 200 caractères au plus.
+  announceMigration,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */

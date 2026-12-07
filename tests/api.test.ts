@@ -541,6 +541,61 @@ test('administrator heartbeats cannot authorize a session without a connected ki
   assert.equal(accepted.json<StateEvent>().state.session.phase, 'connecting');
 });
 
+test('annonces : même jeton que le déclencheur, désactivées par défaut, réglables par l’administration', async (t) => {
+  const token = 't'.repeat(40);
+  const f = await fixture(t, { triggerToken: token, lan: true });
+  const announce = (
+    headers: Record<string, string>,
+    payload: unknown,
+    remoteAddress = '192.168.1.40',
+  ) =>
+    f.app.inject({
+      method: 'POST',
+      url: '/api/announce',
+      remoteAddress,
+      headers: { host: '192.168.1.20:3443', 'content-type': 'application/json', ...headers },
+      payload: JSON.stringify(payload),
+    });
+  const text = { text: 'Quelqu’un sonne au portail', source: 'Portail' };
+  assert.equal((await announce({}, text)).statusCode, 401);
+  assert.equal(
+    (await announce({ authorization: `Bearer ${token}` }, text, '203.0.113.9')).statusCode,
+    403,
+  );
+  const disabled = await announce({ authorization: `Bearer ${token}` }, text);
+  assert.equal(disabled.statusCode, 403, disabled.body);
+  assert.match(disabled.json().error, /Annonces désactivées/u);
+  // Son et accusé : réservés au miroir, jamais par le jeton.
+  assert.notEqual(
+    (
+      await f.app.inject({
+        method: 'GET',
+        url: '/api/announce/x/audio',
+        headers: { authorization: `Bearer ${token}` },
+      })
+    ).statusCode,
+    200,
+  );
+  const cookie = await f.login();
+  const enabled = await f.app.inject({
+    method: 'PUT',
+    url: '/api/admin/announce',
+    headers: { origin, cookie },
+    payload: { enabled: true, maxLength: 20 },
+  });
+  assert.equal(enabled.statusCode, 200, enabled.body);
+  assert.equal(enabled.json().enabled, true);
+  const long = await announce({ authorization: `Bearer ${token}` }, { text: 'x'.repeat(21) });
+  assert.equal(long.statusCode, 413);
+  // Miroir fermé : rien pour lire l’annonce, et le texte n’apparaît pas dans la réponse.
+  const closedMirror = await announce(
+    { authorization: `Bearer ${token}` },
+    { text: 'Colis livré' },
+  );
+  assert.equal(closedMirror.statusCode, 409, closedMirror.body);
+  assert.equal(closedMirror.body.includes('Colis'), false);
+});
+
 test('un déclencheur externe démarre la conversation avec son jeton, sans cookie ni origine', async (t) => {
   // Sans jeton configuré : le réseau local suffit, mais jamais depuis un navigateur (Origin).
   const open = await fixture(t, { lan: true });
