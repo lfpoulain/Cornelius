@@ -6,6 +6,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+Rien pour l’instant.
+
+## 0.5.0 · 2026-12-07
+
+Grok Voice (xAI) devient le troisième fournisseur de la conversation, et les voix françaises Brise et Sillage arrivent. Cornelius se met sur les téléphones du foyer avec Cornelius portable, sans s’ouvrir à Internet. Le lecteur audio lit les radios en HLS, les modules gagnent les jetons par source, et la conversation peut se fermer sur un « merci ». Un capteur texte de Home Assistant n’est plus coupé sans le dire.
+
 ### 2026-12-07 : capteurs texte de Home Assistant
 
 **Corrigé**
