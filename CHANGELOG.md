@@ -6,7 +6,41 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
-- **Voix françaises GPT-Live :** Brise et Sillage sont sélectionnables et mises en avant dans l’administration. Le choix reste enregistré après un redémarrage ; Cedar reste la voix par défaut.
+### 2026-12-07 : voix françaises
+
+**Ajouté**
+
+- **Voix françaises GPT-Live :** Brise et Sillage sont sélectionnables et mises en avant dans l’administration ([#72](https://github.com/lfpoulain/Cornelius/issues/72), [#73](https://github.com/lfpoulain/Cornelius/pull/73), par [Thomas-870](https://github.com/Thomas-870)).
+
+### 2026-11-25 : lecteur audio, flux HLS
+
+**Ajouté**
+
+- **Lecteur audio : flux HLS.** Un outil de lecture peut rendre une liste HLS (`.m3u8`) telle quelle, avec `kind: 'live'` : beaucoup de radios publiques (ICI Musique, FIP) ne diffusent qu’ainsi. Le serveur lit la liste et réécrit chaque adresse qu’elle contient en un jeton opaque `/api/player/<id>/hls/<jeton>`, valable pour la lecture en cours seulement ; chaque liste et chaque morceau passe par la voie gardée du relais (https, jamais le réseau local, redirections comprises). Le miroir lit avec hls.js 1.5.17, servi par Cornelius et chargé seulement pour un flux HLS, sans travailleur ; la CSP gagne `media-src 'self' blob:`. Refusés : les flux chiffrés (`EXT-X-KEY`) ou à variables (`EXT-X-DEFINE`), les listes de plus de 512 Kio et les morceaux de plus de 8 Mio ; retirés : variantes vidéo, images, sous-titres, balises de faible latence et toute autre balise qui nomme une adresse (`EXT-X-CONTENT-STEERING`…). Une liste HLS ne se lit que sous `/hls`, un flux direct que sous `/stream`. Le titre en cours porté par le flux (ID3) s’affiche dans le bandeau. Une maîtresse https dont les variantes sont en http (CBC Music) est lue en https ; des morceaux que le miroir ne sait pas décoder sont signalés (« Format audio illisible par le miroir. ») au lieu d’attendre sans fin. Rien ne change pour un flux direct ; les listes m3u et pls restent refusées. Voir [Les flux HLS](docs/modules/reference.md#les-flux-hls) ([#62](https://github.com/lfpoulain/Cornelius/issues/62), [#65](https://github.com/lfpoulain/Cornelius/pull/65), par [LucQuebec](https://github.com/LucQuebec)).
+
+### 2026-11-25 : jetons par source
+
+**Ajouté**
+
+- **Modules : jeton par source.** Un jeton déclaré dans `secrets` peut porter `perSource: true` : il se saisit alors aussi dans le formulaire de chaque source (une clé API par personne, par exemple pour une photothèque Immich). `context.secret()` lit d’abord le jeton de la source, puis celui du module (administration, puis `.env`) : un foyer avec une seule clé n’a rien à changer. Le jeton de la source est rangé à part, jamais dans la configuration, masqué dans le journal, supprimé avec la source ou son profil ; l’administration n’en montre que « Configuré · …abcd ». Ajout compatible `apiVersion: 1`. Voir la [référence](docs/modules/reference.md#les-secrets) ([#58](https://github.com/lfpoulain/Cornelius/issues/58), par [ewan-berthomieu](https://github.com/ewan-berthomieu)).
+
+### 2026-11-25 : attendre la réponse avant de réécouter
+
+**Ajouté**
+
+- **Attendre la réponse avant de réécouter** (Administration → Mise en route → Voix de Cornelius, avec Localive). Une fois la demande comprise, une voix dans la pièce ne peut plus l’interrompre ni la remplacer pendant la réflexion. Le micro se rouvre au début de la réponse, qu’on peut toujours couper. Une phrase d’attente de Localive laisse l’orbe sur « Je réfléchis ». Nécessite la version de Localive qui gère `localive.wait_for_reply`. Voir l’[administration](docs/utilisation/administration.md).
+
+### 2026-11-20 : Cornelius portable
+
+**Ajouté**
+
+- **Cornelius portable** : carte de l’administration (rubrique **Clés et accès**) qui met Cornelius sur les téléphones du foyer, partout, sans l’ouvrir à Internet. Elle pilote un `tailscaled` voisin par son interface locale (`CORNELIUS_TAILSCALE_SOCKET`) : lien de connexion au compte et son code QR, publication sur le réseau privé (`serve`, jamais `funnel`) avec un certificat reconnu par les navigateurs, ce qui permet d’installer Cornelius comme application, codes QR pour ajouter un téléphone, liste des appareils, déconnexion avec confirmation. Le nom privé de Cornelius est accepté sans `CORNELIUS_ALLOWED_HOSTS`, et une requête relayée (nom privé, ou `X-Forwarded-For` posé par `tailscale serve`, quel que soit le `Host` choisi par le client) n’est jamais traitée comme venant de la machine : le téléphone passe par l’autorisation d’un appareil, comme sur le réseau local. Fonctionne aussi avec le réseau local fermé (`CORNELIUS_LAN=0`). Cornelius ne retire que la publication qu’il a créée, ne remplace jamais un port 443 déjà publié, retire une publication publique (`funnel`) restée sur son nom, et ne déconnecte que le Tailscale qu’il a lui-même relié au compte (depuis l’état « NeedsLogin »). Quand Tailscale relaie vers la machine (boucle locale, `0.0.0.0`, une adresse ou le nom de la machine), la boucle locale n’est traitée comme la machine que si `tailscaled` utilise un TUN du noyau : en espace utilisateur, ou tant que son mode est inconnu, réseau local ouvert ou fermé, tout client passe par l’autorisation d’un appareil. Sans voisin Tailscale, rien ne change. Voir [Cornelius portable](docs/fonctionnalites/cornelius-portable.md). Dépendance ajoutée : `qrcode-generator` (MIT).
+
+### 2026-11-08 : fermer quand on dit merci
+
+**Ajouté**
+
+- **Fin de parole → Fermer quand on dit merci** (désactivée par défaut) : quand la personne clôt l’échange sans nouvelle demande (« merci », « c’est tout », « au revoir », « bonne nuit »), Cornelius répond d’une formule courte puis la conversation se ferme 2 s après la fin de sa réponse, au plus tard 10 s après. La parole entendue dans la pièce ne la retient pas : utile sur un satellite quand on parle ensuite à quelqu’un d’autre. La fin est reconnue par le serveur dans la transcription (une phrase faite seulement d’une formule de fin), ou par le modèle avec l’outil vocal `conversation__end`. Route `PATCH /api/admin/end-word` et champ `endWord` de l’état. **Autres formules de fin** : celles du foyer, une par ligne (20 au plus, 60 caractères), reconnues quand elles forment toute la phrase et données au modèle ; route `PATCH /api/admin/end-word/phrases`, champ `endPhrases`, table `end_word_phrases`. Le réglage vaut à partir de la conversation suivante.
 
 ## 0.4.1 · 2026-11-25
 

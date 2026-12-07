@@ -157,8 +157,9 @@ export interface AddonCollectContext<
  */
 export interface AddonPlayback {
   /**
-   * Flux audio direct en https (MP3, AAC, Ogg, Opus), 2 000 caractères au plus, sans
-   * identifiants. Ni liste de lecture (m3u, pls) ni HLS : le module la résout lui-même.
+   * Flux audio direct en https (MP3, AAC, Ogg, Opus) ou liste HLS (chemin en `.m3u8`, rendue
+   * telle quelle), 2 000 caractères au plus, sans identifiants. Pas de liste m3u ou pls : le
+   * module la résout lui-même.
    */
   url: string;
   /** Ce qui joue, 1 à 80 caractères (« France Inter »). */
@@ -443,6 +444,13 @@ export interface AddonSecretRequirement {
    * Un cœur antérieur à 0.4.1 ignore ce champ et traite le jeton comme requis.
    */
   optional?: boolean;
+  /**
+   * Jeton pouvant être saisi séparément pour chaque source (par exemple une clé API par profil).
+   * `context.secret(name)` lit d'abord le jeton de la source, puis se replie sur celui du module
+   * (administration, puis `.env`). Un cœur plus ancien ignore ce champ et traite le jeton comme
+   * celui du module.
+   */
+  perSource?: boolean;
 }
 
 export interface AddonDefinition<

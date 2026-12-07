@@ -11,8 +11,9 @@ import { isCardSettings } from '../shared/cards.js';
 import { isLiveVoice } from '../shared/voices.js';
 import { isOrbScale, ORB_SCALE_MAX, ORB_SCALE_MIN } from '../shared/display.js';
 import { AdminPassword, equalSecret, newPasswordError } from './admin-password.js';
-import { SecretStore, secretValueError } from './secrets.js';
+import { SecretStore, secretValueError, sourceSecretKey } from './secrets.js';
 import { TrustedDevices } from './trusted-devices.js';
+import { portableOwnershipStore, TailscalePortable } from './tailscale.js';
 import { allowedHostname, isLoopback, isPrivateAddress, localAddresses } from './network.js';
 import { isOpening } from '../shared/opening.js';
 import { duplicateNameMessage } from '../shared/profile-names.js';
@@ -87,6 +88,11 @@ import { Alarms } from './alarms.js';
 import { AlarmTools } from './alarms-tools.js';
 import { setSatelliteVolume } from './satellite-volume.js';
 import { VoiceUsage, voiceUsageMeasure } from './voice-usage.js';
+import {
+  END_PHRASE_MAX_LENGTH,
+  END_PHRASES_MAX,
+  endConversationTool,
+} from './live/conversation-end.js';
 import { registerAlarms } from './alarms-api.js';
 import { AlarmsRepository } from './alarms-store.js';
 import { Player } from './player.js';
@@ -226,6 +232,22 @@ export async function createApp(
   const customProvider = new CustomProviderRepository(db);
   const profiles = new ProfileRepository(db);
   const trustedDevices = new TrustedDevices(db, now);
+  // Cornelius portable : un tailscaled voisin, piloté depuis l'administration. Il relaie vers le
+  // port HTTPS du réseau local quand il est ouvert, sinon vers le port HTTP de la boucle locale
+  // (tailscaled partage alors le réseau de Cornelius : installation native, ou conteneur en
+  // network_mode: service).
+  const portable = new TailscalePortable(
+    config.tailscaleSocket ?? null,
+    config.tailscaleTarget ??
+      (config.lan
+        ? `https+insecure://127.0.0.1:${config.httpsPort ?? 3443}`
+        : `http://127.0.0.1:${config.port ?? 3000}`),
+    5000,
+    portableOwnershipStore(db),
+  );
+  // Le mode réseau de tailscaled (TUN du noyau ou espace utilisateur) décide de la confiance dans
+  // la boucle locale quand il relaie vers elle : il est lu avant de servir la première requête.
+  if (portable.configured) await portable.status().catch(() => {});
   const adminPassword = new AdminPassword(db, config.adminPassword, DEFAULT_ADMIN_PASSWORD, now);
   const defaultPassword = () => adminPassword.isDefault();
   if (defaultPassword())
@@ -328,9 +350,14 @@ export async function createApp(
         .map((secret) => [secret.name, { ...secret, addon }] as const),
     ),
   );
-  const addonSecret = (name: string) => {
+  const addonSecret = (name: string, instanceId?: string) => {
     const secret = addonSecrets.get(name);
-    return secret ? secretStore.get(secret.env) : undefined;
+    if (!secret) return undefined;
+    if (instanceId && secret.perSource) {
+      const sourceValue = secretStore.get(sourceSecretKey(instanceId, secret.name));
+      if (sourceValue) return sourceValue;
+    }
+    return secretStore.get(secret.env);
   };
   // Fuseau du foyer donné aux modules ; un nom inconnu retombe sur celui de Paris.
   let timeZone = config.timeZone ?? defaultTimeZone;
@@ -485,6 +512,10 @@ export async function createApp(
       player,
       personality: (id) => personality.get(id),
       delegationModel,
+      // Option propre à Localive : jamais envoyée à OpenAI. Envoyée active comme inactive, elle
+      // remplace le réglage par défaut du serveur Localive : Cornelius décide.
+      waitForReply: () =>
+        liveEndpoint().source === 'default' ? undefined : controller.isWaitForReply(),
     },
     now,
   );
@@ -763,7 +794,7 @@ export async function createApp(
       path: '/',
       httpOnly: true,
       sameSite: 'strict',
-      secure: config.secureCookies || request.protocol === 'https',
+      secure: config.secureCookies || request.protocol === 'https' || viaPortable(request),
       maxAge: adminSessionSeconds,
     });
   }
@@ -784,7 +815,7 @@ export async function createApp(
       path: '/',
       httpOnly: true,
       sameSite: 'strict',
-      secure: config.secureCookies || request.protocol === 'https',
+      secure: config.secureCookies || request.protocol === 'https' || viaPortable(request),
       maxAge: 365 * 24 * 3600,
     });
     return id;
@@ -807,8 +838,42 @@ export async function createApp(
    * elle est injectée dans le processus (tests, WebSocket simulés).
    */
   function fromLoopback(request: FastifyRequest): boolean {
+    if (viaPortable(request) || forwarded(request) || loopbackShared()) return false;
     const socket = request.raw.socket as { remoteAddress?: string } | undefined;
     return !socket || isLoopback(socket.remoteAddress);
+  }
+  /**
+   * La requête a été relayée par un mandataire (`tailscale serve` pose toujours
+   * X-Forwarded-For) : elle vient d'ailleurs, quel que soit son `Host`, que le client choisit
+   * librement. Un processus local qui ajouterait cet en-tête ne ferait que perdre des droits.
+   */
+  function forwarded(request: FastifyRequest): boolean {
+    return request.headers['x-forwarded-for'] !== undefined;
+  }
+  /**
+   * tailscaled relaie vers la boucle locale de Cornelius (installation native, ou conteneur en
+   * `network_mode: service:cornelius`) sans un TUN du noyau dont on soit sûr : en espace
+   * utilisateur, une connexion directe d'un pair à l'adresse Tailscale du nœud
+   * (`http://100.x.y.z:3000` ou `https://100.x.y.z:3443`) arrive depuis la boucle locale, sans
+   * X-Forwarded-For, réseau local ouvert ou fermé. La boucle locale n'est alors plus la
+   * machine : tout client passe par l'autorisation d'un appareil. Elle ne le redevient que si
+   * tailscaled a dit utiliser un TUN du noyau (une connexion directe y garde l'adresse 100.x du
+   * pair) ; tant qu'il n'a pas répondu, le mode est inconnu et la boucle locale reste partagée.
+   * Une cible hors de la boucle locale (Tailscale dans son propre conteneur,
+   * `cornelius-serveur:3443`) n'y touche pas.
+   */
+  function loopbackShared(): boolean {
+    return portable.configured && portable.targetOnLoopback() && !portable.kernelTun();
+  }
+  /**
+   * La requête arrive par Cornelius portable : son hôte est le nom de Cornelius sur le réseau
+   * privé Tailscale. `tailscaled` la relaie depuis la boucle locale (ou depuis son conteneur) :
+   * elle vient pourtant d'un téléphone. Elle n'est donc jamais traitée comme venant de la
+   * machine, et passe par l'autorisation d'un appareil, comme un appareil du réseau local.
+   */
+  function viaPortable(request: FastifyRequest): boolean {
+    const host = request.hostname.toLowerCase();
+    return portable.hostnames().some((name) => name.toLowerCase() === host);
   }
   /**
    * La requête vient de l'ordinateur du miroir, qui n'a besoin d'aucune autorisation. Sans
@@ -843,14 +908,28 @@ export async function createApp(
     reply.header('X-Frame-Options', 'DENY');
     reply.header(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     );
     // Clients : la machine elle-même, et le réseau local quand il est ouvert. Une adresse
     // publique (port redirigé par un routeur) est toujours refusée.
     const lan = config.lan === true;
-    if (!fromLoopback(request) && !(lan && isPrivateAddress(request.raw.socket?.remoteAddress)))
+    // Cornelius portable : relayé par tailscaled depuis la boucle locale, même quand le réseau
+    // local est fermé (CORNELIUS_LAN=0), ou depuis son conteneur (adresse privée) quand il est
+    // ouvert. Son nom vient de tailscaled : il est accepté sans CORNELIUS_ALLOWED_HOSTS. Une
+    // requête relayée depuis la boucle locale avec un autre nom passe aussi, mais comme un
+    // appareil distant : elle demande une autorisation (voir forwarded).
+    const remote = request.raw.socket?.remoteAddress;
+    const relayedLocally = isLoopback(remote) && forwarded(request);
+    const portableRelay =
+      viaPortable(request) && (isLoopback(remote) || (lan && isPrivateAddress(remote)));
+    if (
+      !portableRelay &&
+      !relayedLocally &&
+      !fromLoopback(request) &&
+      !(lan && isPrivateAddress(remote))
+    )
       return reply.code(403).send({ error: 'Accès réservé au réseau local.' });
-    if (!allowedHostname(request.hostname, lan, config.allowedHosts ?? []))
+    if (!portableRelay && !allowedHostname(request.hostname, lan, config.allowedHosts ?? []))
       return reply.code(403).send({ error: 'Hôte non autorisé.' });
     // Tous les contrôles ci-dessous lisent le chemin décodé, celui que le routeur servira.
     const path = requestPath(request.url);
@@ -870,7 +949,10 @@ export async function createApp(
     const origin = request.headers.origin;
     const mutation = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
     // Même origine que la page (miroir ou administration ouverts depuis un autre appareil).
-    const sameOrigin = origin === `${request.protocol}://${request.host}`;
+    // Par Cornelius portable, le navigateur parle HTTPS à tailscaled, qui peut relayer en HTTP.
+    const sameOrigin =
+      origin === `${request.protocol}://${request.host}` ||
+      (portableRelay && origin === `https://${request.host}`);
     if (
       (origin && !config.origins.includes(origin) && !sameOrigin) ||
       ((mutation ||
@@ -1028,6 +1110,7 @@ export async function createApp(
     actionRepository,
     profiles,
     logs,
+    secrets: secretStore,
     rejectedAddons: rejected,
     requireAdmin,
     onChanged: () => {
@@ -1370,6 +1453,57 @@ export async function createApp(
       return { secrets: secretViews() };
     },
   );
+  // Cornelius portable : état, connexion au compte, publication sur le réseau privé, déconnexion.
+  const portableReply = async (
+    reply: { code(status: number): { send(body: unknown): unknown } },
+    action: () => Promise<void>,
+    wait?: (status: Awaited<ReturnType<TailscalePortable['status']>>) => boolean,
+  ) => {
+    try {
+      await action();
+    } catch (error) {
+      logs.write('warn', 'local', 'Cornelius portable : action refusée', { error });
+      return reply
+        .code(502)
+        .send({ error: error instanceof Error ? error.message : String(error) });
+    }
+    // Tailscale applique certaines actions avec un léger retard (lien de connexion, certificat) :
+    // quelques secondes au plus, quelle que soit la lenteur de chaque lecture.
+    const deadline = Date.now() + 5000;
+    let status = await portable.status();
+    while (wait && !wait(status) && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      status = await portable.status();
+    }
+    return status;
+  };
+  app.get('/api/admin/portable', { preHandler: requireAdmin }, async () => portable.status());
+  app.post('/api/admin/portable/connect', { preHandler: requireAdmin }, async (_request, reply) =>
+    portableReply(
+      reply,
+      () => portable.connect(),
+      (status) => !!status.authUrl || status.state === 'running',
+    ),
+  );
+  app.post<{ Body: { on?: unknown } }>(
+    '/api/admin/portable/serve',
+    { preHandler: requireAdmin },
+    async (request, reply) => {
+      const on = request.body?.on === true;
+      return portableReply(
+        reply,
+        () => portable.setServing(on),
+        (status) => status.serving === on,
+      );
+    },
+  );
+  app.post('/api/admin/portable/logout', { preHandler: requireAdmin }, async (_request, reply) =>
+    portableReply(
+      reply,
+      () => portable.logout(),
+      (status) => status.state !== 'running',
+    ),
+  );
   // Retire l'autorisation de tous les appareils du réseau : chacun devra se reconnecter.
   app.delete('/api/admin/trusted-devices', { preHandler: requireAdmin }, async () => {
     trustedDevices.clear();
@@ -1476,12 +1610,14 @@ export async function createApp(
       ...alarmTools.tools(profileId),
       ...vision.tools(),
       ...memory.tools(),
+      ...(controller.isEndWordEnabled() ? [endConversationTool] : []),
     ];
     const delegationMode = controller.snapshot().state.delegationMode;
     const features = {
       webSearch: controller.isWebSearchEnabled(),
       voice: controller.getSpeechVoice(),
       delegationModel: delegationModel(),
+      endPhrases: controller.getEndPhrases(),
     };
     const base = liveConfiguration(tools, undefined, delegationMode, features);
     const effective = liveConfiguration(tools, preferences, delegationMode, features);
@@ -1610,6 +1746,9 @@ export async function createApp(
         return reply.code(404).send({ error: 'Profil introuvable.' });
       memory.invalidate(request.params.id);
       agents.invalidate(request.params.id);
+      for (const inst of addonInstances.listInstances()) {
+        if (inst.profileId === request.params.id) secretStore.deleteForSource(inst.id);
+      }
       profiles.delete(request.params.id);
       // Visage, souvenirs, contexte et jetons du profil quittent aussi les copies de sécurité.
       eraser.profileDeleted(request.params.id);
@@ -1728,6 +1867,38 @@ export async function createApp(
     if (!enabledSchema(request.body))
       return reply.code(400).send({ error: 'Fermeture après la réponse invalide.' });
     controller.setReplyClose(request.body.enabled);
+    return controller.snapshot();
+  });
+  app.patch('/api/admin/end-word', { preHandler: requireAdmin }, async (request, reply) => {
+    if (!enabledSchema(request.body))
+      return reply.code(400).send({ error: 'Fermeture sur un mot de fin invalide.' });
+    controller.setEndWord(request.body.enabled);
+    return controller.snapshot();
+  });
+  const endPhrasesSchema = compile<{ phrases: string[] }>({
+    type: 'object',
+    additionalProperties: false,
+    required: ['phrases'],
+    properties: {
+      phrases: {
+        type: 'array',
+        maxItems: END_PHRASES_MAX,
+        items: { type: 'string', minLength: 1, maxLength: END_PHRASE_MAX_LENGTH },
+      },
+    },
+  });
+  app.patch('/api/admin/end-word/phrases', { preHandler: requireAdmin }, async (request, reply) => {
+    if (!endPhrasesSchema(request.body))
+      return reply.code(400).send({
+        error: `Formules de fin invalides : ${END_PHRASES_MAX} au plus, de 1 à ${END_PHRASE_MAX_LENGTH} caractères.`,
+      });
+    controller.setEndPhrases(request.body.phrases);
+    return controller.snapshot();
+  });
+  app.patch('/api/admin/wait-for-reply', { preHandler: requireAdmin }, async (request, reply) => {
+    if (!enabledSchema(request.body))
+      return reply.code(400).send({ error: 'Réglage « Attendre la réponse » invalide.' });
+    controller.setWaitForReply(request.body.enabled);
     return controller.snapshot();
   });
   const greetingSchema = compile<{ mode: GreetingMode }>({
@@ -2066,6 +2237,13 @@ export async function createApp(
           if (kiosk?.socket.readyState === 1) kiosk.socket.ping();
           broadcast(controller.keepalive());
         }, 1000);
+  // Cornelius portable : le nom privé est connu dès le démarrage, puis suivi.
+  const portableTimer =
+    options.timers === false || !portable.configured
+      ? null
+      : setInterval(() => void portable.status().catch(() => {}), 30_000);
+  if (portableTimer) void portable.status().catch(() => {});
+  portableTimer?.unref();
   heartbeatTimer?.unref();
   controllerTimer?.unref();
   app.addHook('onClose', async () => {
@@ -2074,6 +2252,7 @@ export async function createApp(
     logs.write('info', 'local', 'Arrêt du serveur');
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     if (controllerTimer) clearInterval(controllerTimer);
+    if (portableTimer) clearInterval(portableTimer);
     unsubscribe();
     ambient.dispose();
     homeAssistant.dispose();
