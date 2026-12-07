@@ -6,6 +6,13 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-07 : capteurs texte de Home Assistant
+
+**Corrigé**
+
+- **Home Assistant : un capteur texte n’est plus coupé à 80 caractères sans le dire.** L’état d’une entité est lu jusqu’à 255 caractères, la limite de Home Assistant ; un attribut texte garde 80 caractères. Au-delà, le texte coupé finit par « … », pour que Cornelius sache que l’information est partielle ([#74](https://github.com/lfpoulain/Cornelius/issues/74), signalé par [CasaMora](https://github.com/CasaMora)).
+- **Voix Sillage avec Localive :** Sillage compte parmi les voix masculines, comme dans Localive.
+
 ### 2026-12-07 : Grok Voice (xAI), troisième fournisseur vocal
 
 **Ajouté**

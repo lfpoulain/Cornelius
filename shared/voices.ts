@@ -58,6 +58,7 @@ export const LOCALIVE_MALE_VOICES: readonly LiveVoice[] = [
   'cedar',
   'echo',
   'verse',
+  'sillage',
 ];
 
 /** Nom envoyé à Localive pour chaque genre : celui des voix conseillées en français. */
