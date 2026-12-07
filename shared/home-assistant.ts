@@ -10,7 +10,11 @@ export const HOME_ASSISTANT_CONTROL_DOMAINS = [
   'script',
   'scene',
 ] as const;
-/** Entités lues seulement : capteurs, minuteries, thermostats, volets, serrures… */
+/**
+ * Entités lues seulement : capteurs, minuteries, thermostats, volets, serrures… Les enceintes
+ * (`media_player`) se lisent aussi, et servent de sortie au lecteur audio quand elles sont
+ * cochées et nommées par une pièce (Home Assistant → Enceintes du lecteur).
+ */
 export const HOME_ASSISTANT_SENSOR_DOMAINS = [
   'sensor',
   'binary_sensor',
@@ -22,6 +26,7 @@ export const HOME_ASSISTANT_SENSOR_DOMAINS = [
   'climate',
   'cover',
   'lock',
+  'media_player',
 ] as const;
 export type HomeAssistantDomain =
   (typeof HOME_ASSISTANT_CONTROL_DOMAINS)[number] | (typeof HOME_ASSISTANT_SENSOR_DOMAINS)[number];

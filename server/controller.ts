@@ -190,6 +190,11 @@ export class SessionController {
   setPlayerProjection(project: () => MirrorState['player']): void {
     this.playerProjection = project;
   }
+  private announceProjection: (() => MirrorState['announcement']) | null = null;
+  /** Annonce vocale que le miroir doit lire, diffusée avec l’état. */
+  setAnnounceProjection(project: () => MirrorState['announcement']): void {
+    this.announceProjection = project;
+  }
   private voice: VoiceActivity = { phase: 'idle', startedAt: 0, endsAt: null };
   private setup: MirrorSetup = { openaiKey: false, perception: false };
 
@@ -572,6 +577,7 @@ export class SessionController {
     const alarms = this.alarmsProjection?.(state);
     if (alarms) state.alarms = alarms;
     if (this.playerProjection) state.player = this.playerProjection() ?? null;
+    if (this.announceProjection) state.announcement = this.announceProjection() ?? null;
     return structuredClone({
       schemaVersion: 1,
       type: 'state',

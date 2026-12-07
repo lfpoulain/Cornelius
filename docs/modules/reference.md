@@ -461,6 +461,7 @@ async collect(context) {
 | `title` | Ce qui joue, 1 à 80 caractères (« France Inter ») |
 | `subtitle` | `null` ou 1 à 120 caractères (« Le 7/9 », titre d’un épisode) |
 | `imageUrl` | `null` ou logo `https://` : PNG, JPEG, WebP ou GIF de 512 Kio au plus (SVG refusé) |
+| `directUrl` | Facultatif, `null` ou adresse directe `https://` (MP3, AAC…) du même programme qu’un flux HLS : une enceinte de Home Assistant la lit à la place de la liste HLS. Sans elle, un flux HLS reste sur le miroir |
 | `kind` | `live` : flux sans fin (radio), baissé pendant une conversation ; `file` : fichier qui se termine (podcast, son), mis en pause pendant une conversation puis repris |
 
 Le cœur vérifie la demande ([schemas/addon-playback.schema.json](../../schemas/addon-playback.schema.json), puis https et absence d’identifiants). Ensuite :

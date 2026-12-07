@@ -1,20 +1,59 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Cornelius AddonPlayback v1",
-  "description": "Demande de lecture rendue par la collecte d'un outil play. Le coeur verifie aussi l'adresse (https, sans identifiants) avant de relayer le flux vers le miroir. Une liste HLS (.m3u8) se rend telle quelle ; une liste m3u ou pls est refusee.",
+  "description": "Demande de lecture rendue par la collecte d'un outil play. Le coeur verifie aussi l'adresse (https, sans identifiants) avant de relayer le flux vers le miroir. Une liste HLS (.m3u8) se rend telle quelle ; une liste m3u ou pls est refusee. directUrl (facultatif) : adresse directe du meme programme pour un flux HLS, lue par une enceinte de Home Assistant.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["url", "title", "subtitle", "imageUrl", "kind"],
+  "required": [
+    "url",
+    "title",
+    "subtitle",
+    "imageUrl",
+    "kind"
+  ],
   "properties": {
-    "url": { "type": "string", "pattern": "^https://", "minLength": 9, "maxLength": 2000 },
-    "title": { "type": "string", "minLength": 1, "maxLength": 80 },
-    "subtitle": { "type": ["string", "null"], "minLength": 1, "maxLength": 120 },
-    "imageUrl": {
-      "type": ["string", "null"],
+    "url": {
+      "type": "string",
       "pattern": "^https://",
       "minLength": 9,
       "maxLength": 2000
     },
-    "kind": { "enum": ["live", "file"] }
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "subtitle": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "imageUrl": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^https://",
+      "minLength": 9,
+      "maxLength": 2000
+    },
+    "kind": {
+      "enum": [
+        "live",
+        "file"
+      ]
+    },
+    "directUrl": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^https://",
+      "minLength": 9,
+      "maxLength": 2000
+    }
   }
 }

@@ -30,7 +30,7 @@ import {
 } from './configuration.js';
 import { cardOverlap, cardTokens, DUPLICATE_CARD_OVERLAP } from './card-overlap.js';
 import type { LiveAudioConnection, LiveConnection, LiveGateway } from './gateway.js';
-import { PLAYER_CONTROL_TOOL, playerControlTool, type Player } from '../player.js';
+import { isHlsAddress, PLAYER_CONTROL_TOOL, playerControlTool, type Player } from '../player.js';
 
 export interface AddonToolBridge {
   tools(profileId?: string | null): {
@@ -137,6 +137,38 @@ export interface AlarmsToolBridge {
 
 /** Lecteur du miroir : lecture demandée par un module, commandes communes. */
 export type PlayerBridge = Pick<Player, 'play' | 'control' | 'playingAnything'>;
+
+/**
+ * Sorties du lecteur : les pièces des enceintes de Home Assistant cochées, et la pièce jouée
+ * sans précision. `resolve` rend l’enceinte, `null` pour le miroir, ou une raison de refus.
+ */
+export interface PlayerOutputsBridge {
+  rooms(): string[];
+  resolve(
+    room: string | null,
+  ): { speaker: { entityId: string; room: string } | null } | { error: string };
+}
+
+/** Argument commun des outils de lecture : la pièce où jouer. */
+export function withRoomArgument(
+  parameters: Record<string, unknown>,
+  rooms: string[],
+): Record<string, unknown> {
+  const base = parameters as { properties?: Record<string, unknown>; required?: string[] };
+  return {
+    ...parameters,
+    properties: {
+      ...(base.properties ?? {}),
+      room: {
+        type: ['string', 'null'],
+        enum: [...rooms, 'miroir', null],
+        description:
+          'Pièce où jouer, seulement si la personne la nomme (« dans la cuisine ») ; sinon null (sortie par défaut).',
+      },
+    },
+    required: [...new Set([...(base.required ?? []), 'room'])],
+  };
+}
 
 interface ActiveSession {
   scope: Scope;
@@ -337,6 +369,7 @@ export class LiveTransport implements SessionTransport {
       mail?: MailToolBridge;
       alarms?: AlarmsToolBridge;
       player?: PlayerBridge;
+      playerOutputs?: PlayerOutputsBridge;
       personality?: (profileId: string | null) => PersonalityPreferences;
       /** Modèle de délégation à envoyer (vide : celui du mode) ; sinon celui du contrôleur. */
       delegationModel?: () => string;
@@ -605,8 +638,17 @@ export class LiveTransport implements SessionTransport {
       !!this.integrations.player &&
       (this.integrations.player.playingAnything() ||
         addonTools.some((tool) => this.integrations.addons?.isPlayTool?.(tool.name)));
+    // Enceintes nommées : les outils de lecture prennent la pièce en argument.
+    const rooms = this.integrations.playerOutputs?.rooms() ?? [];
+    const withRooms = rooms.length
+      ? addonTools.map((tool) =>
+          this.integrations.addons?.isPlayTool?.(tool.name)
+            ? { ...tool, parameters: withRoomArgument(tool.parameters, rooms) }
+            : tool,
+        )
+      : addonTools;
     return [
-      ...addonTools,
+      ...withRooms,
       ...(player ? [playerControlTool] : []),
       ...(this.integrations.actions?.tools(profileId) ?? []),
       ...(this.integrations.homeAssistant?.tools(profileId !== null) ?? []),
@@ -1764,18 +1806,47 @@ export class LiveTransport implements SessionTransport {
       return;
     }
     try {
+      // Pièce demandée : résolue avant la collecte, pour refuser tout de suite une pièce inconnue.
+      const rawRoom = object(args).room;
+      const output = play
+        ? (this.integrations.playerOutputs?.resolve(
+            typeof rawRoom === 'string' && rawRoom.trim() ? rawRoom.trim() : null,
+          ) ?? { speaker: null })
+        : { speaker: null };
+      if ('error' in output) {
+        this.sendItem(active, callId, toolFailure(output.error, 'invalid_params'));
+        this.finishTool(active, delegation);
+        return;
+      }
       const invoked = await bridge.invoke(name, profileId, instanceRef, active.abort.signal, args);
       const playback = invoked?.outcome.ok ? invoked.outcome.playback : null;
       if (invoked && playback && !active.closing && !active.finalized) {
-        // Le bandeau du lecteur remplace la carte ; l’outil suit l’accusé du miroir.
+        // HLS : la plupart des enceintes ne le lisent pas. Une adresse directe donnée par le
+        // module la remplace ; sans elle, le flux reste sur le miroir, et l’outil le dit.
+        let speaker = output.speaker;
+        let url = playback.url;
+        let note = '';
+        if (speaker && isHlsAddress(url)) {
+          if (playback.directUrl) url = playback.directUrl;
+          else {
+            note = ` Ce flux ne se lit que sur le miroir, pas sur l’enceinte « ${speaker.room} ».`;
+            speaker = null;
+          }
+        }
+        // Le bandeau du lecteur remplace la carte ; l’outil suit l’accusé du miroir ou de
+        // l’enceinte.
         tool = await this.integrations.player!.play(
           {
             ...playback,
+            url,
             addonId: invoked.outcome.ok ? invoked.outcome.instance.addonId : '',
             instanceRef: invoked.outcome.ok ? invoked.outcome.instance.ref : null,
           },
           active.abort.signal,
+          speaker,
+          profileId !== null,
         );
+        if (note) tool = { ...tool, summary: tool.summary + note };
       } else if (invoked) {
         tool = invoked.tool;
         // Satellite : pas d’écran, le résumé du module suffit à la réponse parlée.

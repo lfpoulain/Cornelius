@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { toolFailure, toolResult, type AddonPlayback, type ToolResult } from '../shared/addons.js';
 import {
+  PLAYER_DUCK_RATIO,
   PLAYER_VOLUME_DEFAULT,
   PLAYER_VOLUME_MAX,
   PLAYER_VOLUME_STEP,
@@ -43,9 +44,37 @@ interface Current {
   startedAt: number;
   /** Appels d'outil qui attendent l'accusé du miroir. */
   waiters: ((outcome: 'playing' | { error: string }) => void)[];
+  /** Enceinte qui joue ; null : le miroir. */
+  speaker: PlayerSpeaker | null;
+  /** Volume de l’enceinte avant une conversation, rendu à sa fin. */
+  ducked: number | null;
+}
+
+/** Enceinte de Home Assistant choisie pour une lecture. */
+export interface PlayerSpeaker {
+  entityId: string;
+  room: string;
+}
+
+/** Commandes d’enceinte, données par Home Assistant (mêmes règles qu’une commande). */
+export interface RemoteSpeakers {
+  media(
+    entityId: string,
+    action:
+      | { type: 'play'; url: string; kind: 'live' | 'file' }
+      | { type: 'stop' }
+      | { type: 'volume'; level: number },
+    signal: AbortSignal,
+    recognized?: boolean,
+  ): Promise<
+    { ok: true; volume: number | null } | { ok: false; uncertain: boolean; message: string }
+  >;
+  mediaVolume(entityId: string, signal: AbortSignal): Promise<number | null>;
 }
 
 export interface PlayerOptions {
+  /** Enceintes de Home Assistant ; absent : seul le miroir joue. */
+  remote?: RemoteSpeakers;
   logs?: DiagnosticLog;
   now?: () => number;
   /** Le miroir est-il là pour jouer ? */
@@ -90,6 +119,7 @@ function reasonOf(value: unknown): string {
 export class Player {
   private current: Current | null = null;
   private last: PlayRequest | null = null;
+  private lastSpeaker: PlayerSpeaker | null = null;
   private volume = PLAYER_VOLUME_DEFAULT;
   private readonly listeners = new Set<() => void>();
   private readonly now: () => number;
@@ -119,12 +149,14 @@ export class Player {
       format: isHlsAddress(current.request.url) ? 'hls' : 'direct',
       status: current.status,
       volume: this.volume,
+      room: current.speaker?.room ?? null,
     };
   }
 
   /** Lecture en cours si `id` est la sienne : seule celle-là est relayée. */
   playing(id: string): PlayRequest | null {
-    return this.current?.id === id ? this.current.request : null;
+    // Une enceinte lit le flux elle-même : le serveur ne le relaie pas au miroir.
+    return this.current?.id === id && !this.current.speaker ? this.current.request : null;
   }
 
   playingAnything(): boolean {
@@ -135,7 +167,13 @@ export class Player {
    * Lance une lecture sur le miroir (elle remplace la précédente) et attend que le miroir
    * l'entende : `succeeded` s'il joue, `failed` s'il n'y arrive pas, `unknown` sans réponse.
    */
-  async play(request: PlayRequest, signal?: AbortSignal): Promise<ToolResult> {
+  async play(
+    request: PlayRequest,
+    signal?: AbortSignal,
+    speaker: PlayerSpeaker | null = null,
+    recognized = true,
+  ): Promise<ToolResult> {
+    if (speaker) return this.playOnSpeaker(request, speaker, signal, recognized);
     if (!this.options.mirrorConnected())
       return toolFailure('Le miroir n’est pas connecté : rien ne peut jouer.', 'unavailable', true);
     if (this.current) this.finish('nouvelle lecture');
@@ -145,9 +183,12 @@ export class Player {
       status: 'loading',
       startedAt: this.now(),
       waiters: [],
+      speaker: null,
+      ducked: null,
     };
     this.current = current;
     this.last = request;
+    this.lastSpeaker = null;
     this.options.logs?.write('info', 'player', 'Lecture demandée', {
       addonId: request.addonId,
       instanceRef: request.instanceRef,
@@ -182,6 +223,101 @@ export class Player {
         },
       });
     return toolFailure(`${what} ne peut pas être lu : ${outcome.error}`, 'unavailable', true);
+  }
+
+  /**
+   * Lecture sur une enceinte de Home Assistant : l’adresse du flux part à Home Assistant, et
+   * c’est l’enceinte qui la lit. Confirmée par l’état relu de l’enceinte.
+   */
+  private async playOnSpeaker(
+    request: PlayRequest,
+    speaker: PlayerSpeaker,
+    signal: AbortSignal | undefined,
+    recognized: boolean,
+  ): Promise<ToolResult> {
+    const remote = this.options.remote;
+    if (!remote)
+      return toolFailure('Les enceintes de Home Assistant ne sont pas disponibles.', 'unavailable');
+    if (this.current)
+      this.finish('nouvelle lecture', this.current.speaker?.entityId === speaker.entityId);
+    const current: Current = {
+      id: randomUUID(),
+      request,
+      status: 'loading',
+      startedAt: this.now(),
+      waiters: [],
+      speaker,
+      ducked: null,
+    };
+    this.current = current;
+    this.last = request;
+    this.lastSpeaker = speaker;
+    this.options.logs?.write('info', 'player', 'Lecture demandée sur une enceinte', {
+      addonId: request.addonId,
+      instanceRef: request.instanceRef,
+      host: hostOf(request.url),
+      kind: request.kind,
+      entityId: speaker.entityId,
+    });
+    this.changed();
+    const outcome = await remote.media(
+      speaker.entityId,
+      { type: 'play', url: request.url, kind: request.kind },
+      signal ?? new AbortController().signal,
+      recognized,
+    );
+    const where = `dans la pièce « ${speaker.room} »`;
+    if (this.current !== current)
+      return toolFailure('Lecture remplacée avant d’avoir commencé.', 'cancelled');
+    if (outcome.ok) {
+      current.status = 'playing';
+      if (outcome.volume !== null) this.volume = Math.round(outcome.volume * PLAYER_VOLUME_MAX);
+      this.changed();
+      return toolResult('succeeded', `${request.title} joue ${where}.`, {
+        result: { title: request.title, room: speaker.room, volume: this.volume },
+      });
+    }
+    if (outcome.uncertain) {
+      // Peut-être en train de jouer : la lecture reste affichée, sans être confirmée.
+      return toolResult(
+        'unknown',
+        `Lecture de ${request.title} demandée ${where}, sans confirmation.`,
+        {
+          result: { title: request.title, room: speaker.room },
+          error: { code: 'timeout', message: outcome.message, retryable: false },
+        },
+      );
+    }
+    this.finish('erreur', true);
+    return toolFailure(
+      `${request.title} ne peut pas être lu ${where} : ${outcome.message}`,
+      'unavailable',
+    );
+  }
+
+  /**
+   * Conversation ouverte ou fermée : une enceinte qui joue est baissée, puis retrouve son volume
+   * d’avant, comme le miroir baisse le sien.
+   */
+  async conversation(active: boolean): Promise<void> {
+    const current = this.current;
+    const remote = this.options.remote;
+    if (!current?.speaker || !remote) return;
+    const signal = AbortSignal.timeout(6_000);
+    if (active && current.ducked === null) {
+      const volume = await remote.mediaVolume(current.speaker.entityId, signal);
+      if (volume === null || this.current !== current) return;
+      current.ducked = volume;
+      await remote.media(
+        current.speaker.entityId,
+        { type: 'volume', level: volume * PLAYER_DUCK_RATIO },
+        signal,
+      );
+    } else if (!active && current.ducked !== null) {
+      const volume = current.ducked;
+      current.ducked = null;
+      await remote.media(current.speaker.entityId, { type: 'volume', level: volume }, signal);
+    }
   }
 
   /** Accusé du miroir pour la lecture `id` ; une lecture remplacée entre-temps est ignorée. */
@@ -228,10 +364,15 @@ export class Player {
     return true;
   }
 
-  private finish(cause: StopCause) {
+  private finish(cause: StopCause, keepSpeaker = false) {
     const current = this.current;
     if (!current) return;
     this.current = null;
+    // L’enceinte s’arrête aussi, sauf si elle enchaîne aussitôt une autre lecture.
+    if (current.speaker && !keepSpeaker && this.options.remote)
+      void this.options.remote
+        .media(current.speaker.entityId, { type: 'stop' }, AbortSignal.timeout(6_000))
+        .catch(() => undefined);
     this.settle(current, { error: 'Lecture interrompue.' });
     this.options.logs?.write('info', 'player', 'Lecture arrêtée', {
       addonId: current.request.addonId,
@@ -247,6 +388,19 @@ export class Player {
     const action = input.action;
     if (action === 'stop') {
       const title = this.current?.request.title;
+      const speaker = this.current?.speaker;
+      if (speaker && this.options.remote) {
+        // Arrêt confirmé par l’état relu de l’enceinte, comme une commande.
+        this.finish('voix', true);
+        const outcome = await this.options.remote.media(
+          speaker.entityId,
+          { type: 'stop' },
+          signal ?? AbortSignal.timeout(6_000),
+        );
+        return outcome.ok
+          ? toolResult('succeeded', `${title} est arrêté ${`dans la pièce « ${speaker.room} »`}.`)
+          : toolResult('unknown', `Arrêt demandé à l’enceinte : ${outcome.message}`);
+      }
       if (!this.stop('voix')) return toolResult('succeeded', 'Rien ne joue sur le miroir.');
       return toolResult('succeeded', `${title} est arrêté.`);
     }
@@ -264,7 +418,7 @@ export class Player {
           'not_found',
         );
       }
-      return this.play(this.last, signal);
+      return this.play(this.last, signal, this.lastSpeaker);
     }
     if (action === 'volume') {
       const level = input.level;
@@ -280,6 +434,22 @@ export class Player {
           'invalid_params',
         );
       this.volume = Math.min(PLAYER_VOLUME_MAX, Math.max(0, next));
+      const speaker = this.current?.speaker;
+      if (speaker && this.options.remote) {
+        const outcome = await this.options.remote.media(
+          speaker.entityId,
+          { type: 'volume', level: this.volume / PLAYER_VOLUME_MAX },
+          signal ?? AbortSignal.timeout(6_000),
+        );
+        this.changed();
+        if (!outcome.ok)
+          return toolResult('unknown', `Volume demandé à l’enceinte : ${outcome.message}`, {
+            result: { volume: this.volume },
+          });
+        return toolResult('succeeded', `Volume ${speaker.room} : ${this.volume} sur 10.`, {
+          result: { volume: this.volume, room: speaker.room },
+        });
+      }
       this.changed();
       return toolResult('succeeded', `Volume de la lecture : ${this.volume} sur 10.`, {
         result: { volume: this.volume },
