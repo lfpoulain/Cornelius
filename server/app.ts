@@ -80,6 +80,7 @@ import { AmbientModules } from './addons/ambient.js';
 import { AddonRuntime, defaultTimeZone } from './addons/runtime.js';
 import { fileURLToPath } from 'node:url';
 import { coreVersion, loadAddons, reservedAddonIds } from './addons/registry.js';
+import { webBuildReader } from './web-build.js';
 import { ModuleStore } from './module-store/store.js';
 import { CoreUpdater } from './core-update.js';
 import { registerModuleStore } from './module-store-api.js';
@@ -1279,7 +1280,13 @@ export async function createApp(
       return { ok: true };
     },
   );
-  app.get('/api/health', async () => ({ status: 'ok', version: coreVersion }));
+  // webBuild : empreinte de l’interface servie, pour que le miroir se recharge après une mise à jour.
+  const webBuild = webBuildReader(config.staticRoot);
+  app.get('/api/health', async () => ({
+    status: 'ok',
+    version: coreVersion,
+    webBuild: webBuild(),
+  }));
   app.get<{ Querystring: { role?: string } }>('/api/auth', async (request, reply) => {
     if (request.query.role === 'admin') {
       const id = adminIdentity(request);

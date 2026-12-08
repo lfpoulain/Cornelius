@@ -6,7 +6,9 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
-Rien pour l’instant.
+**Corrigé**
+
+- **Miroir : la page se recharge seule après une mise à jour.** Un écran en mode kiosque gardait l’ancienne interface après une mise à jour ou un `npm run build`, jusqu’à un rechargement à la main : les nouveautés de l’interface n’apparaissaient pas alors que le serveur était déjà à jour. `/api/health` donne maintenant l’empreinte de l’interface servie (`webBuild`) ; le miroir la vérifie chaque minute et à chaque redémarrage du serveur, et se recharge quand elle change, jamais pendant une conversation (il attend qu’elle se termine). Signalé et proposé par [CasaMora](https://github.com/CasaMora).
 
 ## 0.5.0 · 2026-12-07
 
