@@ -61,12 +61,13 @@ Aucun son n’est conservé ni journalisé. Les empreintes restent sur cet ordin
 
 ## Mesures
 
-Sur un i5-9400 sans GPU, avec des voix françaises enregistrées (trois mémorisées, deux inconnues) :
+Sur un i5-9400 sans GPU, au seuil par défaut (0,45 ; 0,35 sur le mot d’appel), avec **quatre voix mémorisées** tenant lieu de membres du foyer et **deux voix étrangères** (une en anglais) :
 
-| Extrait | Voix mémorisées reconnues | Voix inconnues refusées | Score moyen (mémorisée / inconnue) |
-| ------- | ------------------------- | ----------------------- | ---------------------------------- |
-| 0,8 s   | 89 sur 96                 | 15 sur 15               | 0,55 à 0,70 / 0,22                 |
-| 1,5 s   | 47 sur 48                 | 7 sur 7                 | 0,57 à 0,73 / 0,20                 |
-| 3 s     | 25 sur 25                 | 3 sur 3                 | 0,74 à 0,88 / 0,26                 |
+| Extrait du mot d’appel | Membre reconnu | Refus d’une bonne voix | Faux rattachement entre membres | Étrangers refusés |
+| ---------------------- | -------------- | ---------------------- | ------------------------------- | ----------------- |
+| 0,8 s (mot seul)       | 107 sur 111    | 4                      | **0**                           | 17 sur 17         |
+| 3 s (confirmation)     | 29 sur 29      | 0                      | **0**                           | 4 sur 4           |
 
-Sur un vrai miroir (micro intégré à la webcam), « Cornelius » dit à voix normale obtient de 0,41 à 0,49.
+Aucun faux rattachement entre membres à tous les seuils essayés (0,35 à 0,50). Les quelques refus à 0,8 s sont rattrapés par la confirmation sur les premières secondes de la demande. Une voix étrangère obtient de 0,17 à 0,28, bien sous le seuil. Sur un vrai miroir (micro intégré à la webcam), la voix d’un membre mémorisé obtient de 0,41 à 0,49, et une autre personne présente dans la pièce n’ouvre pas la conversation à sa place.
+
+Ces voix de démonstration sont des adultes bien distincts : chaque foyer peut resserrer le seuil et l’écart dans la carte si des proches se ressemblent.
