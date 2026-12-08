@@ -2091,3 +2091,29 @@ test('caméra seulement au mot d’appel, membres : voix, sinon visage reconnu, 
   assert.equal(f.state().session.mode, 2);
   assert.equal(f.controller.isCameraOnWake(), false);
 });
+
+test('mode « la caméra confirme » : la voix ouvre en provisoire, le visage donne les données', (t) => {
+  const f = voiceFixture(t, false);
+  f.controller.setCameraConfirms(true);
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
+  // Prénom et style : le profil est actif pour l’affichage…
+  assert.equal(f.state().activeProfile?.id, f.alice.id);
+  // …mais les données personnelles (mémoire, agents, courriels) attendent le visage.
+  assert.equal(f.controller.dataProfile(), null);
+  // La caméra ne reconnaît encore personne : l’identité reste provisoire (du foyer).
+  f.see([null]);
+  assert.equal(f.controller.dataProfile(), null);
+  // La caméra confirme le même visage : les données arrivent, sans redémarrer.
+  const before = f.transport.identified.length;
+  f.see([f.alice.id]);
+  assert.equal(f.controller.dataProfile()?.id, f.alice.id);
+  assert.equal(f.transport.identified.length, before + 1);
+  assert.deepEqual(f.transport.closed, []);
+});
+
+test('mode voix seule : la voix donne tout de suite accès aux données personnelles', (t) => {
+  const f = voiceFixture(t, false);
+  assert.equal(f.controller.isCameraConfirms(), false);
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
+  assert.equal(f.controller.dataProfile()?.id, f.alice.id);
+});

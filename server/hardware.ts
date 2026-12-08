@@ -296,21 +296,20 @@ export function registerHardware(
       return { ok: true };
     },
   );
-  app.put<{ Body: { threshold?: unknown; margin?: unknown } | undefined }>(
-    '/api/admin/voice-recognition',
-    { preHandler: requireAdmin },
-    async (req, reply) => {
-      const { threshold, margin } = req.body ?? {};
-      if (typeof threshold !== 'number' || typeof margin !== 'number')
-        return reply.code(400).send({ error: 'Seuil de la voix invalide.' });
-      try {
-        perception.setVoiceThreshold(threshold, margin);
-        return { ok: true };
-      } catch (error) {
-        return reply.code(400).send({ error: (error as Error).message });
-      }
-    },
-  );
+  app.put<{
+    Body: { threshold?: unknown; margin?: unknown; cameraConfirms?: unknown } | undefined;
+  }>('/api/admin/voice-recognition', { preHandler: requireAdmin }, async (req, reply) => {
+    const { threshold, margin, cameraConfirms } = req.body ?? {};
+    if (typeof threshold !== 'number' || typeof margin !== 'number')
+      return reply.code(400).send({ error: 'Seuil de la voix invalide.' });
+    try {
+      perception.setVoiceThreshold(threshold, margin);
+      if (typeof cameraConfirms === 'boolean') perception.setCameraConfirms(cameraConfirms);
+      return { ok: true };
+    } catch (error) {
+      return reply.code(400).send({ error: (error as Error).message });
+    }
+  });
   app.post('/api/media/offer', { preHandler: kiosk, bodyLimit: 65536 }, async (req, reply) => {
     if (!validateOffer(req.body))
       return reply.code(400).send({ error: 'Offre média indisponible ou invalide.' });

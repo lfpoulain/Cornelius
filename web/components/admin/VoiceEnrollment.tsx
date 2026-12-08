@@ -10,6 +10,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
+import { Switch } from '../ui/switch';
 
 /**
  * Texte lu à voix haute pour mémoriser une voix (environ 30 s). Des sons variés, et
@@ -58,10 +59,11 @@ export function VoiceEnrollment({
       <CardHeader>
         <CardTitle>Reconnaissance de la voix</CardTitle>
         <CardDescription>
-          Chaque personne lit un court texte près du miroir. Cornelius la reconnaît ensuite quand
-          elle dit « Cornelius », même sans caméra. Aucun son n’est conservé : seulement des
-          empreintes numériques, sur cet ordinateur. La voix personnalise, elle ne sert jamais de
-          mot de passe.
+          Chaque personne lit un court texte près du miroir, ici dans l’administration, et mémorise
+          ainsi sa voix. Cornelius la reconnaît ensuite quand elle dit « Cornelius », même sans
+          caméra. Aucun son n’est conservé : seulement des empreintes numériques, sur cet
+          ordinateur, effacées avec le profil ou par « Oublier », et retirées des sauvegardes. La
+          voix personnalise la conversation ; elle ne sert jamais de mot de passe.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -220,12 +222,38 @@ export function VoiceEnrollment({
           </div>
         )}
 
+        <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
+          <div className="space-y-1">
+            <Label htmlFor="voice-camera-confirms">La voix ouvre, la caméra confirme</Label>
+            <p className="text-xs text-muted-foreground" id="voice-camera-confirms-detail">
+              Par défaut, la voix seule suffit à reconnaître la personne, données personnelles
+              comprises (mémoire, rappels, courriels). C’est le plus simple, mais un enregistrement
+              de la voix peut tromper ce mode. Activez cette option pour qu’une conversation ouverte
+              à la voix reste au niveau du foyer tant que la caméra n’a pas confirmé le visage ;
+              sans caméra, elle reste au foyer.
+            </p>
+          </div>
+          <Switch
+            id="voice-camera-confirms"
+            aria-describedby="voice-camera-confirms-detail"
+            checked={voice.cameraConfirms}
+            onCheckedChange={(cameraConfirms) =>
+              void run(
+                cameraConfirms
+                  ? 'La caméra confirmera le visage avant les données personnelles.'
+                  : 'La voix seule suffit de nouveau.',
+                () => api.setVoiceSettings(voice.threshold, voice.margin, cameraConfirms),
+              )
+            }
+          />
+        </div>
+
         <form
           className="flex flex-wrap items-end gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             void run('Seuil de la voix enregistré.', () =>
-              api.setVoiceThreshold(Number(threshold), Number(margin)),
+              api.setVoiceSettings(Number(threshold), Number(margin), voice.cameraConfirms),
             );
           }}
         >

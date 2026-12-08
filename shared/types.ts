@@ -395,6 +395,8 @@ export interface VoiceRecognitionStatus {
   detail: string | null;
   threshold: number;
   margin: number;
+  /** « La voix ouvre, la caméra confirme » : les données personnelles attendent le visage. */
+  cameraConfirms: boolean;
   voices: { profileId: string; templates: number; enrolledAt: number }[];
   enrollment: {
     profileId: string;

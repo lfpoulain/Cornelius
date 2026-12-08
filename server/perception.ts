@@ -581,13 +581,20 @@ export class PerceptionBridge {
     });
     this.changed();
   }
-  private voicePreferences(): { voiceThreshold: number; voiceMargin: number } {
+  private voicePreferences(): {
+    voiceThreshold: number;
+    voiceMargin: number;
+    cameraConfirms: boolean;
+  } {
     const row = this.db
-      .prepare('SELECT threshold, margin FROM voice_recognition_preferences WHERE id = 1')
+      .prepare(
+        'SELECT threshold, margin, camera_confirms FROM voice_recognition_preferences WHERE id = 1',
+      )
       .get();
     return {
       voiceThreshold: Number(row?.threshold ?? 0.45),
       voiceMargin: Number(row?.margin ?? 0.08),
+      cameraConfirms: row?.camera_confirms === 1,
     };
   }
   private voiceTemplates(): { profileId: string; templates: number[][] }[] {
@@ -606,6 +613,7 @@ export class PerceptionBridge {
       detail: this.voiceDetail,
       threshold: preferences.voiceThreshold,
       margin: preferences.voiceMargin,
+      cameraConfirms: preferences.cameraConfirms,
       voices: this.db
         .prepare('SELECT profile_id, templates, enrolled_at FROM profile_voices')
         .all()
@@ -672,6 +680,14 @@ export class PerceptionBridge {
       .prepare('UPDATE voice_recognition_preferences SET threshold = ?, margin = ? WHERE id = 1')
       .run(threshold, margin);
     this.refreshProfiles();
+  }
+  /** Choix du mode : la voix seule, ou la voix ouvre et la caméra confirme avant les données. */
+  setCameraConfirms(enabled: boolean) {
+    this.db
+      .prepare('UPDATE voice_recognition_preferences SET camera_confirms = ? WHERE id = 1')
+      .run(Number(enabled));
+    this.controller.setCameraConfirms(enabled);
+    this.changed();
   }
   private endVoiceEnrollment(ok: boolean, message: string) {
     const enrollment = this.voiceEnrollment;

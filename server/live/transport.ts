@@ -491,14 +491,18 @@ export class LiveTransport implements SessionTransport {
       return;
     }
     // Profil rattaché au satellite (choisi dans l’administration), ou conversation anonyme.
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     const {
       client: _client,
       audio,
       ...config
-    } = this.configuration(profileId, !!active.satelliteId);
+    } = this.configuration(
+      profileId,
+      !!active.satelliteId,
+      this.controller.activeProfile()?.id ?? null,
+    );
     active.toolsProfileId = profileId;
-    // Mémoire personnelle seulement au nom d’un profil : une conversation anonyme ne laisse rien.
+    // Mémoire personnelle seulement au nom d’un profil confirmé : rien tant que c’est provisoire.
     if (profileId) this.memory?.open(active.scope);
     this.logs?.write(
       'info',
@@ -572,8 +576,23 @@ export class LiveTransport implements SessionTransport {
       throw new Error('Session média périmée.');
     return active;
   }
+  /**
+   * Style (ton, façon de s'adresser) depuis le profil reconnu ; le contexte personnel déclaré
+   * suit les données : retenu tant que le visage n'a pas confirmé (dataProfileId null).
+   */
+  private sessionPreferences(dataProfileId: string | null, styleProfileId: string | null) {
+    const style = this.integrations.personality?.(styleProfileId);
+    if (styleProfileId === dataProfileId) return style;
+    const data = this.integrations.personality?.(dataProfileId);
+    if (!style) return data;
+    return { ...style, personalContext: data?.personalContext };
+  }
   /** Configuration Live du profil, avec les réglages du foyer (recherche web, délégation). */
-  private configuration(profileId: string | null, voiceOnly = false) {
+  private configuration(
+    profileId: string | null,
+    voiceOnly = false,
+    styleProfileId: string | null = profileId,
+  ) {
     return liveConfiguration(
       this.toolDescriptors(profileId).filter((tool) =>
         // Le volume n’existe que sur un satellite ; le miroir garde ses propres outils.
@@ -582,7 +601,7 @@ export class LiveTransport implements SessionTransport {
           : !SATELLITE_EXCLUDED_TOOLS.test(tool.name) &&
             (profileId !== null || !ANONYMOUS_EXCLUDED_TOOLS.test(tool.name)),
       ),
-      this.integrations.personality?.(profileId),
+      this.sessionPreferences(profileId, styleProfileId),
       this.controller.getDelegationMode(),
       {
         webSearch: this.controller.isWebSearchEnabled(),
@@ -701,11 +720,19 @@ export class LiveTransport implements SessionTransport {
     if (active.response) return active.response;
     this.logs?.write('info', 'openai', 'Offre média reçue', { interactionId: scope.interactionId });
     active.offer = sdp;
-    this.memory?.open(active.scope);
-    active.toolsProfileId = this.controller.activeProfile()?.id ?? null;
+    if (this.controller.dataProfile()) this.memory?.open(active.scope);
+    active.toolsProfileId = this.controller.dataProfile()?.id ?? null;
     // No retry: a timed-out creation may still be open remotely.
     active.response = gateway
-      .create(this.configuration(active.toolsProfileId), sdp, active.abort.signal)
+      .create(
+        this.configuration(
+          active.toolsProfileId,
+          false,
+          this.controller.activeProfile()?.id ?? null,
+        ),
+        sdp,
+        active.abort.signal,
+      )
       .then(async (result) => {
         active.remoteId = result.session.id;
         if (this.disposed || active.finalized || this.active !== active) {
@@ -915,12 +942,14 @@ export class LiveTransport implements SessionTransport {
       scope.interactionId !== active.scope.interactionId
     )
       return;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
+    const styleProfileId = this.controller.activeProfile()?.id ?? null;
     if (!profileId) return;
     if (active.toolsProfileId !== profileId) {
-      const preferences = this.integrations.personality?.(profileId);
+      const preferences = this.sessionPreferences(profileId, styleProfileId);
       const homeBefore = this.homeTools(active.toolsProfileId);
-      const config = this.configuration(profileId);
+      const config = this.configuration(profileId, false, styleProfileId);
+      this.memory?.open(active.scope);
       if (config.delegation?.type !== 'responses') return;
       if (
         !this.deliver(active, {

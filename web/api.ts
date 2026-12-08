@@ -538,10 +538,10 @@ export const api = {
     request<{ ok: boolean }>(`/api/admin/profiles/${encodeURIComponent(id)}/voice`, {
       method: 'DELETE',
     }),
-  setVoiceThreshold: (threshold: number, margin: number) =>
+  setVoiceSettings: (threshold: number, margin: number, cameraConfirms: boolean) =>
     request<{ ok: boolean }>('/api/admin/voice-recognition', {
       method: 'PUT',
-      body: JSON.stringify({ threshold, margin }),
+      body: JSON.stringify({ threshold, margin, cameraConfirms }),
     }),
   forgetFace: (id: string) =>
     request<{ ok: boolean }>(`/api/admin/profiles/${encodeURIComponent(id)}/face`, {

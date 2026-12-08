@@ -29,6 +29,15 @@ Le son vient du micro du miroir, par le flux du mot d’appel : le miroir doit �
 - **Miroir** : le prénom reconnu s’affiche tout de suite, avant que la caméra ne s’allume. Quand elle voit une seule personne encore inconnue, c’est la personne reconnue à la voix : le miroir garde son prénom et la mémoire lui attribue la conversation.
 - **Réglage** : la carte montre les 20 dernières identifications (scores seulement) et règle le seuil et l’écart.
 
+## Les deux modes
+
+La reconnaissance de la voix est désactivée tant qu’aucune voix n’est mémorisée, et une voix ne se mémorise que depuis l’administration, par la personne. Ensuite, un choix dans la carte **Reconnaissance de la voix** :
+
+- **Voix seule** (défaut) : la voix suffit à reconnaître la personne, données personnelles comprises (mémoire, rappels, courriels, commandes réservées à un membre). C’est le plus simple. La carte prévient qu’un enregistrement de la voix peut tromper ce mode.
+- **La voix ouvre, la caméra confirme** : une conversation ouverte à la voix s’ouvre bien au nom de la personne (prénom et style), mais reste au niveau du **foyer** pour les données personnelles tant que la caméra n’a pas confirmé le visage. La caméra s’allume alors pendant la conversation (son voyant aussi) ; dès qu’elle reconnaît le visage, les données personnelles rejoignent la conversation, sans la redémarrer. Sans caméra, ou si le visage n’est pas reconnu, la conversation reste au foyer.
+
+La voix sert à personnaliser, jamais à autoriser une action sensible.
+
 ## Caméra seulement au mot d’appel
 
 **Caméra et reconnaissance** → **Caméra du miroir** → **Allumer la caméra seulement quand Cornelius entend son nom**. L’option est proposée quand « Cornelius » ouvre la conversation.

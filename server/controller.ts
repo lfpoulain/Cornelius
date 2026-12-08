@@ -96,6 +96,7 @@ export interface SessionPreferencesStore {
   setVoiceRecognition?(enabled: boolean): void;
   getCameraOnWake?(): boolean;
   setCameraOnWake?(enabled: boolean): void;
+  getCameraConfirms?(): boolean;
   getScreensaver?(): ScreensaverSettings;
   setScreensaver?(settings: ScreensaverSettings): void;
 }
@@ -287,6 +288,10 @@ export class SessionController {
   private voiceRecognition = false;
   /** Caméra seulement au mot d’appel : éteinte en veille avec « Cornelius ». */
   private cameraOnWake = false;
+  /** Mode « la voix ouvre, la caméra confirme » : les données personnelles attendent le visage. */
+  private cameraConfirms = false;
+  /** Identité donnée par la voix seule, pas encore confirmée par le visage : données retenues. */
+  private identityProvisional = false;
   /** Profil choisi par la voix pour la conversation en cours. */
   private voiceProfileId: string | null = null;
   /** Mot d’appel en attente d’un visage reconnu (voix non reconnue), jusqu’à cette date. */
@@ -351,6 +356,7 @@ export class SessionController {
     this.silenceClose = { ...(preferences?.getSilenceClose?.() ?? DEFAULT_SILENCE_CLOSE) };
     this.voiceRecognition = preferences?.getVoiceRecognition?.() ?? false;
     this.cameraOnWake = preferences?.getCameraOnWake?.() ?? false;
+    this.cameraConfirms = preferences?.getCameraConfirms?.() ?? false;
     this.replyClose = preferences?.getReplyClose?.() ?? false;
     this.endWord = preferences?.getEndWord?.() ?? false;
     this.endPhrases = cleanEndPhrases(preferences?.getEndPhrases?.() ?? []);
@@ -460,6 +466,22 @@ export class SessionController {
 
   isCameraOnWake(): boolean {
     return this.cameraOnWake;
+  }
+
+  isCameraConfirms(): boolean {
+    return this.cameraConfirms;
+  }
+  setCameraConfirms(enabled: boolean): void {
+    this.cameraConfirms = enabled;
+  }
+
+  /**
+   * Profil pour les données personnelles (mémoire, agents, courriels, rappels, commandes d'un
+   * membre). En mode « la caméra confirme », une identité donnée par la voix seule est provisoire :
+   * le prénom et le style restent, mais les données attendent que la caméra confirme le visage.
+   */
+  dataProfile(): Readonly<Profile> | null {
+    return this.identityProvisional ? null : this.profile;
   }
 
   /** Un mot d’appel attend la caméra pour savoir si c’est un membre du foyer. */
@@ -880,6 +902,17 @@ export class SessionController {
     // s’éteigne) ne montrent personne, au lieu d’une « Personne inconnue » sans profil.
     if (this.cameraOnWake && this.session.phase === 'idle' && this.observation)
       this.observation = { ...this.observation, presence: false, people: [] };
+    // La caméra confirme le visage de la personne reconnue à la voix : on lève la retenue et
+    // la session gagne ses données personnelles, sans redémarrer (chemin identify existant).
+    if (
+      this.identityProvisional &&
+      this.profile !== null &&
+      ['connecting', 'ready'].includes(this.session.phase) &&
+      people.some((person) => person.profileId === this.profile!.id)
+    ) {
+      this.identityProvisional = false;
+      this.transport.identify?.(this.scope());
+    }
     const only = this.observation?.people.length === 1 ? this.observation.people[0]! : null;
     if (
       ['connecting', 'ready', 'closing'].includes(this.session.phase) &&
@@ -1389,6 +1422,8 @@ export class SessionController {
     if (profile) {
       this.changeProfile(profile, 'automatic', false);
       this.voiceProfileId = profile.id;
+      // La voix seule ouvre en provisoire quand le foyer veut que la caméra confirme le visage.
+      this.identityProvisional = this.cameraConfirms;
     }
   }
 
@@ -1404,6 +1439,7 @@ export class SessionController {
     if (!profile) return;
     this.changeProfile(profile, 'automatic');
     this.voiceProfileId = profile.id;
+    this.identityProvisional = this.cameraConfirms;
     this.publish();
   }
 
@@ -1770,6 +1806,7 @@ export class SessionController {
     this.closingAt = null;
     this.voiceIdentityUntil = null;
     this.voiceProfileId = null;
+    this.identityProvisional = false;
     // Une conversation de satellite ne se rouvre pas d’elle-même : « Cornelius » suffit.
     const reopen = released ? null : this.reopenAfterClose;
     this.reopenAfterClose = null;

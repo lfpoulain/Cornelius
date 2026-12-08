@@ -13,6 +13,7 @@ Cette page dit ce qui reste sur l’ordinateur du miroir, ce qui part chez le fo
 
 - **Les images de la caméra.** La perception analyse la caméra du serveur, ou les images reçues du navigateur quand cette option est choisie. Les images restent en mémoire vive sur le serveur et ne sont jamais écrites sur le disque.
 - **Les visages.** L’enregistrement d’un visage garde des signatures numériques, calculées à partir des images : ce sont des nombres, pas des photos. Elles sont rangées dans la base. La reconnaissance se fait sur l’ordinateur.
+- **Les voix.** La reconnaissance de la voix (facultative) garde de la même façon des empreintes numériques, calculées à partir de la parole lue près du miroir, dans l’administration : des nombres, jamais du son. Comme les signatures de visage, elles restent sur cet ordinateur, ne partent jamais chez le fournisseur vocal, et sont effacées avec le profil ou par « Oublier la voix », et retirées des sauvegardes. La voix est une donnée biométrique plus facile à imiter qu’un visage : un enregistrement peut tromper le mode « voix seule ». Avec l’option « la voix ouvre, la caméra confirme », une conversation ouverte à la voix reste au niveau du foyer tant que la caméra n’a pas reconnu le visage : la caméra s’allume alors pendant la conversation, et son voyant s’allume avec elle. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
 - **La vision locale.** La description d’une image est calculée sur l’ordinateur par le modèle LFM2.5-VL. Seul le texte de cette description rejoint la conversation, donc le fournisseur vocal. Elle n’est jamais écrite dans la mémoire. Voir [La vision locale](../fonctionnalites/vision-locale.md).
 - **Le mot d’appel.** « Cornelius » est reconnu sur l’ordinateur, avec openWakeWord. Aucun service en ligne n’est appelé pour cela.
 - **Les images créées.** Par défaut, la génération d’images tourne sur l’ordinateur. Si vous choisissez « Avec OpenAI » dans le module, la description de l’image (jamais une image de la caméra) part chez OpenAI, qui renvoie l’image. Dans les deux cas, les trois dernières images sont gardées dans `data/generated-images/`, puis effacées au prochain démarrage du serveur.
@@ -47,7 +48,7 @@ Les conversations sont ouvertes avec l’option `store: false` d’OpenAI, qui d
 
 **Après une conversation**, si la personne était seule, reconnue, et que sa mémoire est autorisée, le texte de ce qu’elle a dit et ses souvenirs actuels sont envoyés au fournisseur mémoire choisi, qui propose quoi retenir. Ce choix est indépendant de celui de la conversation : il peut revenir à une API compatible OpenAI tenue à la maison, et alors aucun secours ne l’envoie ailleurs par défaut. Ce texte est ensuite effacé. Voir [La mémoire](../fonctionnalites/memoire.md).
 
-**À aucun moment** le fournisseur vocal ne reçoit d’image de la caméra, de signature de visage, ni le son de la veille.
+**À aucun moment** le fournisseur vocal ne reçoit d’image de la caméra, de signature de visage, ni empreinte vocale, ni le son de la veille.
 
 ## Ce qui part ailleurs
 
@@ -66,7 +67,7 @@ Tout est sur l’ordinateur du miroir, dans le dossier `data/` (voir [Configurat
 
 | Donnée | Où |
 |---|---|
-| Profils, signatures des visages, souvenirs, style et repères, sources et commandes, réglages | la base `data/cornelius.sqlite` |
+| Profils, signatures des visages, empreintes vocales, souvenirs, style et repères, sources et commandes, réglages | la base `data/cornelius.sqlite` |
 | Jeton Home Assistant et jeton de connexion de chaque agent | la base, **sans chiffrement** |
 | Réveils, minuteurs et rappels, avec leur texte | la base ; supprimer un profil supprime ses échéances. Le texte d’un rappel personnel n’est affiché et dit qu’à son propriétaire reconnu. |
 | Réglages d’envoi d’e-mail et adresses des destinataires | la base ; jamais diffusées au miroir ni données à la conversation. Supprimer un profil supprime son adresse. |
@@ -92,6 +93,7 @@ Quand on efface une donnée personnelle, elle disparaît aussi de ces copies :
 
 - **supprimer un profil** ;
 - **Oublier le visage** (**Le foyer et les visages → Reconnaissance des visages**) ;
+- **Oublier la voix** (**Le foyer et les visages → Reconnaissance de la voix**) ;
 - **Oublier** un souvenir ou **Tout oublier** (rubrique **Mémoire**).
 
 La base efface vraiment les données supprimées, au lieu de seulement libérer leur place. Une copie illisible est supprimée plutôt que gardée.
@@ -104,7 +106,7 @@ Il n’existe pas encore de sauvegarde chiffrée ni de restauration. Ne publiez 
 
 Dans **Le foyer et les visages**, **Supprimer** puis **Supprimer … définitivement** efface, sans retour possible :
 
-- le profil et ses signatures de visage ;
+- le profil, ses signatures de visage et ses empreintes vocales ;
 - ses souvenirs, son réglage de mémoire et le résultat de ses analyses ;
 - son style et ses repères ;
 - ses sources et commandes personnelles, avec leurs derniers relevés, leur historique et leurs confirmations en attente ;
@@ -118,7 +120,7 @@ Le journal (rubrique **Journal**, fichier `data/logs/cornelius.log`) ne note que
 
 - les clés OpenAI et Mistral, le mot de passe, les jetons de la perception, du générateur d’images, de Météo et de Transports ;
 - tout texte qui ressemble à une clé OpenAI ou à un jeton d’accès (`Bearer …`) ;
-- tout champ dont le nom évoque un jeton, un secret, un mot de passe, un cookie, une clé, une transcription, du son, une image ou une signature de visage.
+- tout champ dont le nom évoque un jeton, un secret, un mot de passe, un cookie, une clé, une transcription, du son, une image, une signature de visage ou une empreinte vocale.
 
 Il ne contient donc ni la parole, ni les images, ni le texte des conversations. Relisez-le tout de même avant de le joindre à une demande d’aide : il peut contenir des noms de profils, de sources ou d’adresses.
 
