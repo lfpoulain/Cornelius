@@ -1,6 +1,8 @@
 """Local openWakeWord inference for the Cornelius wake-word model (models/cornelius.onnx)."""
+import math
 import os
 import time
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +13,10 @@ FEATURES = ROOT / "models" / "openwakeword"
 
 # Modèles gardés en réserve entre deux flux : le miroir et quelques satellites.
 MAX_IDLE = 4
+# Fenêtre du diagnostic de l’administration, en secondes.
+DIAGNOSTIC_WINDOW = 5.0
+# Sous ce niveau, une trame est tenue pour du silence numérique.
+SILENCE_DBFS = -96.0
 
 
 class WakeDetector:
@@ -71,7 +77,8 @@ class WakeDetector:
         )
 
     def status(self):
-        return {"type": "wake_status", "ready": self.model is not None, "detail": self.detail}
+        return {"type": "wake_status", "ready": self.model is not None, "detail": self.detail,
+                "threshold": getattr(self, "threshold", None)}
 
     def stream(self):
         """A listening stream (the mirror or a satellite) with its own audio features."""
@@ -92,7 +99,65 @@ class WakeDetector:
         self.idle = [*self.idle, stream.model]
 
 
+def dbfs(rms):
+    """Niveau d’une trame 16 bits, en décibels sous la pleine échelle."""
+    if rms <= 0:
+        return SILENCE_DBFS
+    return max(SILENCE_DBFS, 20 * math.log10(rms / 32768))
+
+
+class WakeDiagnostic:
+    """Chiffres d’un flux sur quelques secondes, pour l’administration qui les lit.
+
+    Aucun son n’est gardé : seulement l’heure, le score et le niveau de chaque trame, oubliés
+    au-delà de la fenêtre et jetés dès que l’administration ne les demande plus.
+    """
+
+    def __init__(self, threshold, now):
+        self.threshold = threshold
+        self.started = now
+        self.frames = deque()
+        # Quasi-réveil en cours : meilleur score de l’épisode, et seuil atteint ou non.
+        self.near = None
+        self.crossed = False
+        self.near_misses = []
+
+    def add(self, now, score, rms):
+        self.frames.append((now, score, rms))
+        self.forget(now)
+        if score >= self.threshold / 2:
+            self.near = score if self.near is None else max(self.near, score)
+            self.crossed = self.crossed or score >= self.threshold
+        elif self.near is not None:
+            # Fin de l’épisode : un vrai réveil n’est pas un quasi-réveil.
+            if not self.crossed and len(self.near_misses) < 20:
+                self.near_misses.append(round(self.near, 4))
+            self.near, self.crossed = None, False
+
+    def forget(self, now):
+        while self.frames and now - self.frames[0][0] > DIAGNOSTIC_WINDOW:
+            self.frames.popleft()
+
+    def summary(self, now):
+        """Résumé de la fenêtre ; les quasi-réveils terminés ne sont rendus qu’une fois."""
+        self.forget(now)
+        span = min(DIAGNOSTIC_WINDOW, max(1.0, now - self.started))
+        levels = [rms for _, _, rms in self.frames]
+        near_misses, self.near_misses = self.near_misses, []
+        return {
+            "framesPerSecond": round(len(self.frames) / span, 2),
+            "rmsDbfs": round(dbfs(math.sqrt(sum(rms * rms for rms in levels) / len(levels))), 1)
+                if levels else None,
+            "peakDbfs": round(dbfs(max(levels)), 1) if levels else None,
+            "bestScore": round(max(score for _, score, _ in self.frames), 4) if self.frames else None,
+            "nearMisses": near_misses,
+        }
+
+
 class WakeStream:
+    # Diagnostic armé par l’administration, sinon rien n’est mesuré.
+    diagnostic = None
+
     def __init__(self, model, threshold):
         self.model = model
         self.threshold = threshold
@@ -101,9 +166,14 @@ class WakeStream:
     def process(self, pcm):
         if len(pcm) != 2560:
             return None
-        scores = self.model.predict(np.frombuffer(pcm, dtype="<i2"))
+        samples = np.frombuffer(pcm, dtype="<i2")
+        scores = self.model.predict(samples)
         score = float(next(iter(scores.values())))
         now = time.monotonic()
+        diagnostic = self.diagnostic
+        if diagnostic is not None:
+            rms = float(np.sqrt(np.mean(np.square(samples, dtype=np.float64))))
+            diagnostic.add(now, score, rms)
         if score >= self.threshold and now - self.last_detection >= 2.0:
             self.last_detection = now
             return score
