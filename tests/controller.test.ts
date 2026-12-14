@@ -2098,8 +2098,10 @@ test('mode « la caméra confirme » : la voix ouvre en provisoire, le visage do
   assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
   // Prénom et style : le profil est actif pour l’affichage…
   assert.equal(f.state().activeProfile?.id, f.alice.id);
-  // …mais les données personnelles (mémoire, agents, courriels) attendent le visage.
+  // …mais les données personnelles (mémoire, agents, courriels) attendent le visage. L’état publié
+  // porte dataProfileId à null : tout outil et toute annonce qui le lisent restent au foyer.
   assert.equal(f.controller.dataProfile(), null);
+  assert.equal(f.state().dataProfileId, null);
   // La caméra ne reconnaît encore personne : l’identité reste provisoire (du foyer).
   f.see([null]);
   assert.equal(f.controller.dataProfile(), null);
@@ -2107,6 +2109,7 @@ test('mode « la caméra confirme » : la voix ouvre en provisoire, le visage do
   const before = f.transport.identified.length;
   f.see([f.alice.id]);
   assert.equal(f.controller.dataProfile()?.id, f.alice.id);
+  assert.equal(f.state().dataProfileId, f.alice.id);
   assert.equal(f.transport.identified.length, before + 1);
   assert.deepEqual(f.transport.closed, []);
 });

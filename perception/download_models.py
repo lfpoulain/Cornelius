@@ -152,6 +152,8 @@ def main():
     selection.add_argument("--vision-only", action="store_true", help="Installe uniquement le modèle LFM sélectionné.")
     selection.add_argument("--no-vision", action="store_true",
                            help="Installe les seuls modèles de base, sans vision (Raspberry Pi).")
+    parser.add_argument("--voice", action="store_true",
+                        help="Installe le seul modèle de reconnaissance de la voix (avec requirements-voice.txt).")
     parser.add_argument("--json", action="store_true", help="Progression JSON ligne par ligne pour l’administration.")
     args = parser.parse_args()
     selected_variant = resolve_variant("gpu" if args.gpu else args.device)
@@ -169,6 +171,20 @@ def main():
         parser.error("Modèle de vision inconnu.")
     args.model = None if args.no_vision else resolve_model_selector(args.model, known_ids)
     for model in manifest:
+        # Le modèle de la voix ne vient qu'avec --voice (installé avec requirements-voice.txt) :
+        # il ne se télécharge pas avec les modèles de base. Et --voice ne prend que lui.
+        if model.get("voice"):
+            if not args.voice:
+                continue
+            path = target / model["name"]
+            if not path.exists() or digest(path) != model["sha256"]:
+                fetch(model["url"], path, model["sha256"])
+            save_license(target / (model["name"] + ".LICENSE"), model["name"], model["license"])
+            if not args.json:
+                print(model["name"] + " vérifié")
+            continue
+        if args.voice:
+            continue
         if "files" in model or "gpuFiles" in model:
             # Seul le modèle LFM sélectionné ; visages/VAD gérés plus bas.
             if args.model is None or model.get("id") != args.model:

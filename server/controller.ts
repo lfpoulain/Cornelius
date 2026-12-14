@@ -612,6 +612,7 @@ export class SessionController {
         observedAt: this.observation?.observedAt ?? null,
       },
       activeProfile: this.profile,
+      dataProfileId: this.dataProfile()?.id ?? null,
       selection: this.selection,
       profiles: this.profiles.list(),
       cards: visibleCards,

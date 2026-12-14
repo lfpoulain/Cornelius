@@ -164,6 +164,9 @@ export interface MirrorState {
   session: SessionState;
   presence: PresenceView;
   activeProfile: Profile | null;
+  /** Profil pour les données personnelles : null tant que l'identité n'est que provisoire.
+   *  Absent des anciens serveurs ; les lecteurs retombent alors sur « du foyer ». */
+  dataProfileId?: string | null;
   selection: 'household' | 'automatic' | 'explicit';
   profiles: Profile[];
   cards: DisplayCard[];

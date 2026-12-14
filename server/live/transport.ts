@@ -1727,7 +1727,7 @@ export class LiveTransport implements SessionTransport {
     args: unknown,
   ) {
     const bridge = this.integrations.agents!;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     let tool = toolFailure(
       'Une personne seule et reconnue doit être devant le miroir pour utiliser son agent.',
     );
@@ -1774,7 +1774,7 @@ export class LiveTransport implements SessionTransport {
     args: unknown,
   ) {
     const bridge = this.integrations.addons!;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     const rawRef = object(args).instanceRef;
     const instanceRef = typeof rawRef === 'string' && rawRef.trim() ? rawRef.trim() : null;
     let tool: ToolResult = toolFailure('Résultat indisponible.');
@@ -1872,7 +1872,7 @@ export class LiveTransport implements SessionTransport {
   ) {
     let result: ToolResult;
     // Une personne reconnue (ou choisie dans l’administration) doit être active à l’appel.
-    const recognized = this.controller.activeProfile() !== null;
+    const recognized = this.controller.dataProfile() !== null;
     try {
       result = await this.integrations.homeAssistant!.run(
         args,
@@ -1896,7 +1896,7 @@ export class LiveTransport implements SessionTransport {
     const parsed = object(args);
     const actionRef = typeof parsed.actionRef === 'string' ? parsed.actionRef : null;
     const confirmationId = typeof parsed.confirmationId === 'string' ? parsed.confirmationId : null;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     let tool: ToolResult;
     try {
       tool = actionRef
@@ -1920,7 +1920,7 @@ export class LiveTransport implements SessionTransport {
     this.finishTool(active, delegation);
   }
   private async runMail(active: ActiveSession, delegation: string, callId: string, args: unknown) {
-    const profile = this.controller.activeProfile();
+    const profile = this.controller.dataProfile();
     // « Cette image » : la carte image affichée dans cette conversation, s’il y en a une.
     const shown = this.controller
       .displayedCards()
@@ -1959,7 +1959,7 @@ export class LiveTransport implements SessionTransport {
     name: string,
     args: unknown,
   ) {
-    const profile = this.controller.activeProfile();
+    const profile = this.controller.dataProfile();
     let tool: ToolResult;
     try {
       const outcome = this.integrations.alarms!.run(
@@ -1993,7 +1993,7 @@ export class LiveTransport implements SessionTransport {
     callId: string,
     args: unknown,
   ) {
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     let tool: ToolResult;
     try {
       tool = await this.vision!.look(
@@ -2022,7 +2022,7 @@ export class LiveTransport implements SessionTransport {
     args: unknown,
   ) {
     const bridge = this.integrations.imageGeneration!;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     let outcome: { tool: ToolResult; card: ImageCard | null };
     try {
       if (name === 'image__recall') {
@@ -2079,7 +2079,7 @@ export class LiveTransport implements SessionTransport {
           { prompt, seed: null },
           abort.signal,
           true,
-          this.controller.activeProfile()?.id ?? null,
+          this.controller.dataProfile()?.id ?? null,
         );
         if (
           outcome.card &&

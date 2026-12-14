@@ -2230,7 +2230,7 @@ export async function createApp(
           agents.tick();
           alarms.tick();
           const state = controller.snapshot().state;
-          const profileId = state.activeProfile?.id;
+          const profileId = state.dataProfileId ?? undefined;
           // Ce qui sonne, puis ce qui a été manqué : une annonce à la fois.
           if (state.session.phase === 'ready')
             for (const notice of alarmTools.notices(state)) {
