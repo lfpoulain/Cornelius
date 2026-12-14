@@ -16,6 +16,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 - La version de Node.js demandée par les scripts Windows se lit désormais dans `package.json` (`engines`) au lieu d’être écrite en dur.
 
+### 2026-12-14 : diagnostic du mot d’appel
+
+**Ajouté**
+
+- **Diagnostic du mot d’appel** dans **Micro et haut-parleurs** : pour le miroir et chaque satellite qui écoute, les trames reçues par le serveur et analysées par la perception (12,5 par seconde attendues), le niveau du son (moyenne et pic en dBFS), le meilleur score des 5 dernières secondes face au seuil `CORNELIUS_WAKE_THRESHOLD`, et les quasi-réveils (au-dessus de la moitié du seuil sans l’atteindre), avec un conseil par appareil. Plus besoin d’instrumenter `wake.py` pour voir pourquoi « Cornelius » ne réveille pas. Aucun son n’est enregistré : la perception ne mesure que tant que la carte le demande (commande `wake_debug`, 5 s), et les quasi-réveils ne vivent que dans la page ouverte. La page des satellites y renvoie. Voir [Le mot d’appel](docs/fonctionnalites/mot-d-appel.md#le-diagnostic-du-mot-dappel) ([#70](https://github.com/lfpoulain/Cornelius/issues/70), [#77](https://github.com/lfpoulain/Cornelius/issues/77), demandé par [andrebegue54-droidD](https://github.com/andrebegue54-droidD)).
+
 ### 2026-12-14 : dépendances de sécurité
 
 **Corrigé**
