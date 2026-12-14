@@ -206,6 +206,8 @@ L’annulation d’écho reste toujours active : Cornelius écoute pendant qu’
 
 Ce choix appartient au navigateur où il est fait, et à l’adresse utilisée. Faites-le dans le navigateur qui affiche le miroir.
 
+Carte « Diagnostic du mot d’appel » : **Lancer le diagnostic** montre en direct, pour le miroir et chaque satellite qui écoute, les trames reçues et analysées par seconde (12,5 attendues), le niveau du son (moyenne et pic en dBFS), le meilleur score des 5 dernières secondes face au seuil `CORNELIUS_WAKE_THRESHOLD`, et les quasi-réveils (score au-dessus de la moitié du seuil sans l’atteindre). Un conseil sous chaque appareil dit ce qui cloche en premier. Aucun son n’est enregistré, et rien n’est calculé ni gardé une fois le diagnostic arrêté. Voir [Le mot d’appel](../fonctionnalites/mot-d-appel.md#le-diagnostic-du-mot-dappel).
+
 ## Caméra et reconnaissance
 
 *Le miroir.* La caméra du miroir, la reconnaissance des visages et le regard.
@@ -237,6 +239,7 @@ Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 
 - **Nouveaux satellites** (quand un satellite neuf attend) : « Faire clignoter », une pièce, puis « Associer » ; ou « Refuser ».
 - Une fiche par satellite : en ligne ou non, firmware, micro coupé ; la pièce et « Conversations au nom de » (« Le foyer » par défaut), avec « Enregistrer » ; puis, enregistrés aussitôt, le volume (0 à 10), la couleur et la luminosité de l’anneau, la veilleuse, l’écoute attentive et la fin de parole propre au satellite (« Comme le foyer » par défaut, ou 5 s à 1 min, valable à partir de la conversation suivante) ; à 0, le volume rend aussi muettes les sonneries du satellite ; enfin « Nouveau jeton » et « Retirer ».
+- Un satellite qui entend mal « Cornelius » se vérifie dans le diagnostic du mot d’appel, rubrique **Micro et haut-parleurs** (lien dans la description de la page).
 - Le formulaire « Pièce du nouveau satellite » crée un accès pour un satellite configuré à la main (développement) : le jeton est affiché une seule fois, avec les adresses et l’empreinte de la clé.
 
 ## État du système
