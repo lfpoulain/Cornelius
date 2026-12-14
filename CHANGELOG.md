@@ -6,6 +6,16 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-14 : installation Windows en une commande
+
+**Ajouté**
+
+- **`scripts\install-windows.ps1`**, l’équivalent Windows de `scripts/install-linux.sh`. Il vérifie Node.js (version de `package.json`), Python 3.12 et Git, et dit comment installer ce qui manque (`winget` ou site officiel) ; puis il installe les dépendances Node, crée `.env` s’il manque, compile l’interface, prépare la perception (`.venv`, paquets, modèles de visages et de voix) et propose de changer le mot de passe de départ. Options `-Vision`, `-Gpu auto|cpu|nvidia|directml`, `-Wake`, `-NoModels`, `-NoBuild`. Rejouable : il garde `.env`, `.venv` et les modèles, et ne refait `npm ci` que si les dépendances ont changé. Il ne touche ni au pare-feu ni au démarrage avec Windows, et le rappelle à la fin. [Installer sous Windows](docs/installation/windows.md) le présente en premier, les étapes à la main restent en alternative (suite à [#70](https://github.com/lfpoulain/Cornelius/issues/70)).
+
+**Modifié**
+
+- La version de Node.js demandée par les scripts Windows se lit désormais dans `package.json` (`engines`) au lieu d’être écrite en dur.
+
 ### 2026-12-14 : dépendances de sécurité
 
 **Corrigé**
