@@ -635,6 +635,7 @@ export async function createApp(
     broadcastDevices();
   });
   let lastDeviceLog = '';
+  let faceEnrolling = false;
   let imageGenerationRuntime!: ImageGenerationRuntime;
   const perception = new PerceptionBridge(
     db,
@@ -659,12 +660,20 @@ export async function createApp(
       broadcast({ schemaVersion: 1, type: 'devices', status }, true);
       if (kiosk?.socket.readyState === 1)
         kiosk.socket.send(JSON.stringify(perception.browserCameraConfig()));
+      // Début ou fin d’un enregistrement de visage : le miroir le sait, et ne se recharge pas
+      // pendant ce temps (la caméra du navigateur envoie les images de l’enregistrement).
+      const enrolling = perception.enrollingFace();
+      if (enrolling !== faceEnrolling) {
+        faceEnrolling = enrolling;
+        controller.publish();
+      }
     },
     now,
     // Raspberry Pi : les visages sont cherchés sur une image réduite, reconnus sur l’image entière.
     config.machine?.small ? SMALL_MACHINE_DETECTION_WIDTH : null,
   );
   // Miroir et satellites entendent parfois le même « Cornelius » : le meilleur score l’emporte.
+  controller.setFaceEnrollmentProjection(() => perception.enrollingFace());
   const wakeArbiter = new WakeArbiter(() => perception.wakeStreamCount());
   const satelliteStore = new SatelliteStore(db, now);
   const satellites = new SatelliteHub({

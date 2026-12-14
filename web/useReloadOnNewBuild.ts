@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { SessionPhase } from '../shared/types';
+import type { MirrorState } from '../shared/types';
 
 /** Intervalle de vérification de l’interface servie (aussi vérifiée à chaque redémarrage du serveur). */
 export const WEB_BUILD_CHECK_MS = 60_000;
@@ -12,7 +12,8 @@ export type WebBuildAction = 'remember' | 'reload' | 'wait' | 'none';
  * Décide quoi faire d’une empreinte lue sur /api/health.
  * - loaded : empreinte de la page affichée (undefined tant qu’aucune n’a été lue) ;
  * - served : empreinte servie maintenant (null sans interface construite, par exemple sous Vite) ;
- * - idle : aucune conversation en cours — on ne coupe jamais quelqu’un en pleine phrase.
+ * - idle : le miroir est au repos (voir `mirrorAtRest`) — on ne coupe jamais une conversation,
+ *   une radio ou un enregistrement de visage.
  */
 export function webBuildAction(
   loaded: string | undefined,
@@ -26,18 +27,36 @@ export function webBuildAction(
 }
 
 /**
+ * Le miroir est au repos et peut se recharger sans rien couper :
+ * - phase `idle`, ou `blocked` (services IA bloqués, Cornelius pas encore configuré) : personne
+ *   ne parle, comme pour le mot d’appel côté serveur ;
+ * - rien ne joue sur le miroir (une radio serait coupée net) ;
+ * - aucun visage en cours d’enregistrement (la caméra du navigateur envoie les images).
+ * Sans état encore reçu, rien n’est en cours.
+ */
+export function mirrorAtRest(
+  state: Pick<MirrorState, 'session' | 'player' | 'faceEnrollment'> | null | undefined,
+): boolean {
+  if (!state) return true;
+  return (
+    (state.session.phase === 'idle' || state.session.phase === 'blocked') &&
+    !state.player &&
+    !state.faceEnrollment
+  );
+}
+
+/**
  * Recharge le miroir quand le serveur sert une nouvelle interface (mise à jour, `npm run build`).
  * Sans cela, un écran en mode kiosque garde l’ancienne page jusqu’à un rechargement manuel, et
  * les nouveautés de l’interface n’apparaissent pas alors que le serveur est déjà à jour.
  */
 export function useReloadOnNewBuild(
-  phase: SessionPhase | undefined,
+  idle: boolean,
   bootId: string | undefined,
   reload: () => void = reloadPage,
 ) {
   const loaded = useRef<string | undefined>(undefined);
   const pending = useRef(false);
-  const idle = phase === undefined || phase === 'idle';
   const idleRef = useRef(idle);
   idleRef.current = idle;
 
@@ -66,7 +85,8 @@ export function useReloadOnNewBuild(
     if (bootId && loaded.current !== undefined) void check();
   }, [bootId, check]);
 
-  // Mise à jour repérée pendant une conversation : recharger dès qu’elle se termine.
+  // Mise à jour repérée pendant une conversation, une lecture ou un enregistrement de visage :
+  // recharger dès que le miroir revient au repos.
   useEffect(() => {
     if (pending.current && idle) {
       pending.current = false;

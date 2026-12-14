@@ -143,6 +143,10 @@ export class PerceptionBridge {
         ?.recognition_threshold,
     );
   }
+  /** Un enregistrement de visage est en cours. */
+  enrollingFace(): boolean {
+    return this.enrollment !== null;
+  }
   snapshot() {
     return {
       recognitionThreshold: this.recognitionThreshold,

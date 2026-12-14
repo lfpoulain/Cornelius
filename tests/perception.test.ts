@@ -602,3 +602,14 @@ test('mode voix : la caméra s’allume avec la conversation et s’éteint apr�
     .find((event) => event.type === 'camera_enabled');
   assert.equal(first?.enabled, false);
 });
+
+test('miroir : l’enregistrement d’un visage en cours est diffusé avec l’état, puis retiré', (t) => {
+  const f = fixture(t);
+  f.controller.setFaceEnrollmentProjection(() => f.bridge.enrollingFace());
+  assert.equal(f.controller.snapshot().state.faceEnrollment, false);
+  const profile = f.profiles.create('Visage');
+  f.bridge.enroll(profile.id);
+  assert.equal(f.controller.snapshot().state.faceEnrollment, true);
+  f.bridge.cancelEnrollment();
+  assert.equal(f.controller.snapshot().state.faceEnrollment, false);
+});

@@ -172,6 +172,11 @@ export interface MirrorState {
   alarms?: AlarmsMirrorState;
   /** Ce qui joue sur le miroir (radio, podcast d’un module) ; absent des anciens serveurs. */
   player?: PlayerMirrorState | null;
+  /**
+   * Un visage est en cours d’enregistrement (la caméra du navigateur envoie ses images) ;
+   * absent des anciens serveurs : non.
+   */
+  faceEnrollment?: boolean;
   voice: VoiceActivity;
   /** Recherche web hébergée en cours pour la conversation Live active. */
   webSearchActive?: boolean;
