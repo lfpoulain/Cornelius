@@ -81,8 +81,8 @@ class HeadPose:
     def pitch(self, frame, face):
         x, y, w, h = (float(value) for value in face[:4])
         # Cadre agrandi de 20 %, comme à l’entraînement du modèle.
-        left, top = int(max(0, x - 0.2 * h)), int(max(0, y - 0.2 * w))
-        right, bottom = int(min(frame.shape[1], x + w + 0.2 * h)), int(min(frame.shape[0], y + h + 0.2 * w))
+        left, top = int(max(0, x - 0.2 * w)), int(max(0, y - 0.2 * h))
+        right, bottom = int(min(frame.shape[1], x + w + 0.2 * w)), int(min(frame.shape[0], y + h + 0.2 * h))
         if right - left < 16 or bottom - top < 16:
             return float("nan")
         crop = cv2.cvtColor(frame[top:bottom, left:right], cv2.COLOR_BGR2RGB)
@@ -208,9 +208,9 @@ class Vision:
         with self.lock:
             self.tracks = {}
 
-    def analyze(self, frame):
+    def analyze(self, frame, enrolling=False):
         with self.lock:
-            return self._analyze(frame)
+            return self._analyze(frame, enrolling)
 
     def _quality(self, frame, face, pose):
         """Renvoie (problème pour l’enrôlement, image utilisable pour identifier)."""
@@ -241,7 +241,7 @@ class Vision:
             return "Restez immobile un instant pour une image nette.", usable
         return None, usable
 
-    def _analyze(self, frame):
+    def _analyze(self, frame, enrolling=False):
         now = time.monotonic()
         width = frame.shape[1]
         faces = self.detect(frame)
@@ -266,10 +266,14 @@ class Vision:
             span = right - left
             nose = float(face[8])
             pose = (nose - (left + right) / 2) / max(span, 1)
-            # Inclinaison verticale en degrés ; sa valeur de face varie selon le visage et la
-            # hauteur de la caméra : l’enregistrement la prend pour repère.
-            head_pose = getattr(self, "head_pose", None)
-            pitch = head_pose.pitch(frame, face) if head_pose else head_pitch(face, width, frame.shape[0])
+            # Inclinaison verticale en degrés, calculée seulement pendant un enregistrement (seul
+            # à s’en servir) : inutile sur chaque image le reste du temps, et coûteuse sur une
+            # petite machine. Sa valeur de face varie selon le visage et la hauteur de la caméra.
+            if enrolling:
+                head_pose = getattr(self, "head_pose", None)
+                pitch = head_pose.pitch(frame, face) if head_pose else head_pitch(face, width, frame.shape[0])
+            else:
+                pitch = float("nan")
             issue, usable = self._quality(frame, face, pose)
             scores = [(profile_score(vectors, feature), profile_id) for profile_id, vectors in self.profiles]
             identity = track.identity.update(

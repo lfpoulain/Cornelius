@@ -179,7 +179,9 @@ class Worker:
             self.repeated_frame = True
             _, people, engaged, embeddings = analyzed
         else:
-            people, engaged, embeddings = self.vision.analyze(frame)
+            people, engaged, embeddings = self.vision.analyze(
+                frame, getattr(self, "enrollment", None) is not None
+            )
             self.analyzed = (key, people, engaged, embeddings) if key is not None else None
         return captured, people, engaged, embeddings, "ok", boot
 

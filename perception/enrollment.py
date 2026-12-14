@@ -65,7 +65,6 @@ class Enrollment:
         self.baseline = None
         self.stage = 0
         self.direction = None
-        self.vertical = None
         self.last_sample_at = -1
         self.missed_since = None
         self.message = FRONT

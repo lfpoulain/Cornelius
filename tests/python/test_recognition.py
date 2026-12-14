@@ -299,3 +299,34 @@ class HeadPitchTests(unittest.TestCase):
         front = head_pitch(*self.project(0, camera_tilt=15))
         up = head_pitch(*self.project(10, camera_tilt=15))
         self.assertAlmostEqual(up - front, 10, delta=1.5)
+
+
+class PitchGateTests(unittest.TestCase):
+    """L'angle de la tête n'est calculé que pendant un enregistrement (coûteux, petite machine)."""
+
+    FACE = np.array(
+        [[100, 100, 180, 180, 140, 150, 240, 150, 190, 190, 150, 230, 230, 230, 0.99]],
+        dtype=np.float32,
+    )
+
+    def run_analyze(self, enrolling):
+        frame = np.zeros((480, 640, 3), dtype=np.uint8)
+        with good_quality(), \
+                patch("vision.cv2.FaceDetectorYN.create") as detector, \
+                patch("vision.cv2.FaceRecognizerSF.create") as recognizer, \
+                patch("vision.head_pitch", return_value=7.0) as fallback:
+            detector.return_value.detect.return_value = (1, self.FACE)
+            recognizer.return_value.feature.return_value = np.ones((1, 128), dtype=np.float32)
+            vision = Vision(Path("models"))  # pas de headpose.onnx en test : secours head_pitch
+            _, _, embeddings = vision.analyze(frame, enrolling)
+            return embeddings[0].pitch, fallback.call_count
+
+    def test_no_angle_outside_enrollment(self):
+        pitch, calls = self.run_analyze(False)
+        self.assertTrue(np.isnan(pitch))
+        self.assertEqual(calls, 0)
+
+    def test_angle_measured_during_enrollment(self):
+        pitch, calls = self.run_analyze(True)
+        self.assertEqual(pitch, 7.0)
+        self.assertEqual(calls, 1)

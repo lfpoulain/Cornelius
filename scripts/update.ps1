@@ -111,6 +111,15 @@ try {
       & $python -m pip install --disable-pip-version-check --quiet -r $requirements
       if ($LASTEXITCODE -ne 0) { throw "pip install a échoué (code $LASTEXITCODE)." }
     }
+    # Modèles de base manquants (visages, voix, angle de la tête…) : une mise à jour les installe,
+    # sans quoi l'installation resterait sur un calcul de secours. download_models.py vérifie les
+    # empreintes et ne retélécharge rien d'inchangé ; un échec réseau ne bloque pas la mise à jour.
+    if ((Test-Path -LiteralPath $python) -and (Test-Path -LiteralPath (Join-Path $Root 'models'))) {
+      & $python (Join-Path $Root 'perception\download_models.py') --no-vision
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host 'Modèles de base : téléchargement à refaire plus tard (réseau indisponible ?).'
+      }
+    }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restart -Build
     if ($LASTEXITCODE -ne 0) { throw "Le redémarrage a échoué (code $LASTEXITCODE)." }
     Write-UpdateResult $true "Cornelius $version installé." $script:old $Target
