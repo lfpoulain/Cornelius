@@ -133,7 +133,7 @@ Le script :
 
 Options : `-Build` recompile l’interface même si elle est à jour, `-NoPerception` ne lance pas la perception, `-TimeoutSeconds 60` change l’attente du serveur.
 
-Ouvrez ensuite `http://127.0.0.1:3000/admin` dans un navigateur de cet ordinateur et suivez [Premier démarrage](premier-demarrage.md). Le serveur n’écoute que sur l’ordinateur lui-même : l’administration et le miroir ne sont pas accessibles depuis un autre appareil du réseau. Pour afficher le miroir, utilisez **Activer et ouvrir le miroir** dans l’administration, puis passez le navigateur en plein écran avec F11.
+Ouvrez ensuite `http://127.0.0.1:3000/admin` dans un navigateur de cet ordinateur et suivez [Premier démarrage](premier-demarrage.md). Le port `3000` ne répond qu’à cet ordinateur. Les autres appareils du réseau local (téléphone, tablette) ouvrent le miroir et l’administration à l’adresse chiffrée `https://<adresse de l’ordinateur>:3443/`, une fois le mot de passe de départ changé et Node.js autorisé dans le pare-feu de Windows : voir [Accès depuis le réseau local](../utilisation/reseau-local.md). `CORNELIUS_LAN=0` dans `.env` réserve Cornelius à cet ordinateur. Pour afficher le miroir, utilisez **Activer et ouvrir le miroir** dans l’administration, puis passez le navigateur en plein écran avec F11.
 
 Cornelius ne démarre pas tout seul avec Windows : relancez `start.ps1` après un redémarrage de l’ordinateur.
 
