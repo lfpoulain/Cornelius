@@ -137,6 +137,8 @@ import { Announcer } from './announce.js';
 import { registerAnnounce } from './announce-api.js';
 import { AnnounceRepository } from './announce-store.js';
 import { synthesizeAnnouncement } from './announce-speech.js';
+import { PlayerOutputsRepository } from './player-outputs-store.js';
+import { MIRROR_ROOM, playerOutputsProblem, roomKey } from '../shared/player-outputs.js';
 
 type Role = 'admin' | 'kiosk';
 interface Login {
@@ -430,6 +432,12 @@ export async function createApp(
   const player = new Player({
     logs,
     now,
+    // Enceintes de Home Assistant : mêmes règles qu’une commande (sélection, personnes reconnues).
+    remote: {
+      media: (entityId, action, signal, recognized) =>
+        homeAssistant.media(entityId, action, signal, recognized),
+      mediaVolume: (entityId, signal) => homeAssistant.mediaVolume(entityId, signal),
+    },
     mirrorConnected: () => controller.isBrowserConnected(),
     // Reprendre : le module est encore chargé et sa source encore active.
     available: (request) =>
@@ -518,6 +526,33 @@ export async function createApp(
     creator: () => openaiImageCreator,
     blocked: () => preferences.getOpenAIBlocked(),
   });
+  // Sorties du lecteur : seules les enceintes encore cochées dans Home Assistant comptent.
+  const playerOutputs = new PlayerOutputsRepository(db);
+  const activeOutputs = () => {
+    const allowed = new Set(homeAssistant.mediaPlayers().map((entity) => entity.id));
+    const settings = playerOutputs.get();
+    const outputs = settings.outputs.filter((output) => allowed.has(output.entityId));
+    const fallback = outputs.find(
+      (output) =>
+        settings.defaultRoom !== null && roomKey(output.room) === roomKey(settings.defaultRoom),
+    );
+    return { outputs, fallback: fallback ?? null };
+  };
+  const playerOutputsBridge = {
+    rooms: () => activeOutputs().outputs.map((output) => output.room),
+    resolve: (room: string | null) => {
+      const { outputs, fallback } = activeOutputs();
+      if (room === null) return { speaker: fallback };
+      if (roomKey(room) === roomKey(MIRROR_ROOM)) return { speaker: null };
+      const match = outputs.find((output) => roomKey(output.room) === roomKey(room));
+      if (match) return { speaker: match };
+      return {
+        error: outputs.length
+          ? `Pas d’enceinte « ${room} ». Pièces possibles : ${[...outputs.map((output) => output.room), MIRROR_ROOM].join(', ')}.`
+          : 'Aucune enceinte de Home Assistant n’est réglée : la lecture se fait sur le miroir.',
+      };
+    },
+  };
   const live = new LiveTransport(
     voiceGateway(),
     () => preferences.getOpenAIBlocked(),
@@ -531,6 +566,7 @@ export async function createApp(
       mail: mailer,
       alarms: alarmTools,
       player,
+      playerOutputs: playerOutputsBridge,
       personality: (id) => personality.get(id),
       delegationModel,
       // Option propre à Localive : jamais envoyée à OpenAI. Envoyée active comme inactive, elle
@@ -633,6 +669,14 @@ export async function createApp(
   });
   controller.setAnnounceProjection(() => announcer.mirrorView());
   announcer.onChange(() => controller.publish());
+  // Une enceinte qui joue baisse pendant une conversation, puis retrouve son volume.
+  let conversationOpen = false;
+  controller.subscribe((event) => {
+    const open = ['connecting', 'ready'].includes(event.state.session.phase);
+    if (open === conversationOpen) return;
+    conversationOpen = open;
+    void player.conversation(open).catch(() => undefined);
+  });
   controller.setBrowserAudioReady(false);
   live.attach(controller);
   agents.onCapabilitiesChanged = (profileId) => live.refreshAgentTools(profileId);
@@ -1627,6 +1671,26 @@ export async function createApp(
         usage: announceRepository.usage(id),
       };
     },
+  });
+  // Enceintes du lecteur : les enceintes cochées dans Home Assistant, nommées par pièce.
+  const playerOutputsView = () => ({
+    ...playerOutputs.get(),
+    available: homeAssistant.mediaPlayers(),
+  });
+  app.get('/api/admin/player-outputs', { preHandler: requireAdmin }, async () =>
+    playerOutputsView(),
+  );
+  app.put('/api/admin/player-outputs', { preHandler: requireAdmin }, async (request, reply) => {
+    const problem = playerOutputsProblem(request.body);
+    if (problem) return reply.code(400).send({ error: problem });
+    const body = request.body as Parameters<typeof playerOutputs.set>[0];
+    const allowed = new Set(homeAssistant.mediaPlayers().map((entity) => entity.id));
+    if (body.outputs.some((output) => !allowed.has(output.entityId)))
+      return reply
+        .code(400)
+        .send({ error: 'Cochez d’abord l’enceinte dans la sélection Home Assistant.' });
+    playerOutputs.set(body);
+    return playerOutputsView();
   });
   // Déclencheur externe : même effet que le bouton Démarrer. Home Assistant l'appelle avec
   // le jeton CORNELIUS_TRIGGER_TOKEN (rest_command), par exemple au geste d'une baguette.

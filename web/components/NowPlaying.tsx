@@ -4,6 +4,11 @@ import { stopPlayer } from '../audio/player';
 
 /** État lisible de ce qui joue : en direct, baissé, en pause pendant une conversation. */
 export function nowPlayingState(player: PlayerMirrorState, context: PlayerContext): string {
+  // Sur une enceinte : la pièce, l’enceinte gère elle-même son son.
+  if (player.room) {
+    const room = player.room.charAt(0).toUpperCase() + player.room.slice(1);
+    return player.status === 'loading' ? `${room} · connexion…` : room;
+  }
   if (player.status === 'loading') return 'Connexion…';
   const quiet = context.conversation || context.speaking || context.alarm;
   if (quiet) return player.kind === 'file' ? 'En pause' : 'Son baissé';

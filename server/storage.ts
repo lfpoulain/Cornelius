@@ -48,6 +48,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { memoryMigration } from './memory-store.js';
 import { homeAssistantMigration } from './home-assistant-store.js';
 import { announceMigration } from './announce-store.js';
+import { playerOutputsMigration } from './player-outputs-store.js';
 import { agentsMigration } from './agents-store.js';
 import { addonRefsMigration } from './addons/migrations.js';
 import { adminPasswordMigration } from './admin-password.js';
@@ -521,6 +522,8 @@ ${googlePhotosMigration}`,
   INSERT OR IGNORE INTO xai_voice_preferences (id) VALUES (1);`,
   // Annonces vocales envoyées par Home Assistant : désactivées, 200 caractères au plus.
   announceMigration,
+  // Sorties du lecteur audio : enceintes de Home Assistant nommées par pièce ; aucune au départ.
+  playerOutputsMigration,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */
