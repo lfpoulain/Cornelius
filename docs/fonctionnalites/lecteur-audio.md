@@ -44,7 +44,9 @@ Le lecteur peut jouer sur une enceinte de Home Assistant (Sonos, Google Cast…)
 2. Dans **Enceintes du lecteur**, donnez-lui une pièce (« cuisine ») et, si vous voulez, faites-en la sortie par défaut. Sans réglage, le miroir joue, comme avant.
 3. Dites « mets France Inter dans la cuisine ». Sans pièce, la lecture va sur la sortie par défaut ; « sur le miroir » ramène la lecture au miroir.
 
-Les règles d’une commande Home Assistant s’appliquent : seule une enceinte cochée est proposée, l’option **Personnes reconnues** de Home Assistant vaut aussi pour elle, et la lecture n’est confirmée que lorsque Home Assistant relit l’enceinte en train de jouer. « Arrête la musique » arrête l’enceinte qui joue, « plus fort » règle son volume. Pendant une conversation, l’enceinte est baissée, puis retrouve son volume d’avant. Le bandeau du miroir montre ce qui joue et la pièce.
+Les règles d’une commande Home Assistant s’appliquent : seule une enceinte cochée est proposée, l’option **Personnes reconnues** de Home Assistant vaut aussi pour elle, et la lecture n’est confirmée que lorsque Home Assistant relit l’enceinte en train de jouer. « Arrête la musique » arrête l’enceinte qui joue, « plus fort » règle son volume. Pendant une conversation ou une annonce, l’enceinte est baissée, puis retrouve son volume d’avant. Le bandeau du miroir montre ce qui joue et la pièce.
+
+Cornelius ne suit pas l’état réel de l’enceinte : si elle s’arrête seule, ou joue autre chose depuis son application, il la croit toujours sur sa lecture, et « arrête la musique » couperait alors ce qu’elle joue.
 
 Un flux HLS (`.m3u8`) reste sur le miroir, car la plupart des enceintes ne le lisent pas, sauf si le module donne aussi une adresse directe du même programme (`directUrl`). Cornelius le dit dans sa réponse. Une seule enceinte joue à la fois.
 
@@ -69,7 +71,7 @@ Chaque lecture laisse une trace dans **Journal**, origine « Lecteur audio » : 
 
 ## Confidentialité
 
-Le serveur ouvre le flux et le transmet au miroir : le navigateur du miroir ne contacte jamais le service de la radio. Sur une enceinte de Home Assistant, c’est différent : l’adresse du flux part à Home Assistant, et c’est l’enceinte qui contacte le service de la radio, hors du relais du miroir. Seule une adresse `https` publique, déjà vérifiée par Cornelius, est envoyée. Pour un flux HLS, le serveur lit aussi la liste et chacun de ses morceaux ; le miroir ne voit que des adresses du serveur. Le service voit l’adresse de votre connexion à Internet, comme pour tout module. Rien de ce que vous écoutez n’est envoyé au modèle de langage, en dehors du titre rendu par l’outil.
+Le serveur ouvre le flux et le transmet au miroir : le navigateur du miroir ne contacte jamais le service de la radio. Sur une enceinte de Home Assistant, c’est différent : l’adresse du flux part à Home Assistant, et c’est l’enceinte qui contacte le service de la radio, hors du relais du miroir. Seule une adresse `https` publique est envoyée : juste avant l’envoi, Cornelius applique les règles du relais (https, sans identifiants, ni réseau local ni la machine elle-même), à l’adresse du flux comme à son adresse directe. Pour un flux HLS, le serveur lit aussi la liste et chacun de ses morceaux ; le miroir ne voit que des adresses du serveur. Le service voit l’adresse de votre connexion à Internet, comme pour tout module. Rien de ce que vous écoutez n’est envoyé au modèle de langage, en dehors du titre rendu par l’outil.
 
 ## Voir aussi
 

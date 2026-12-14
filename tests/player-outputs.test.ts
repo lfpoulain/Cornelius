@@ -117,6 +117,58 @@ test('volume et conversation : volume_set, puis le volume d’avant', async () =
   assert.equal(volume(), 0.8);
 });
 
+test('enceinte : adresse du réseau local, de la machine, http ou avec identifiants refusée avant l’envoi', async () => {
+  const { remote, calls } = speakers();
+  const player = new Player({ mirrorConnected: () => true, remote });
+  for (const url of [
+    'https://192.168.1.10/live.mp3',
+    'https://10.0.0.5/live.mp3',
+    'https://127.0.0.1/live.mp3',
+    'https://localhost/live.mp3',
+    'https://[::1]/live.mp3',
+    'https://[::ffff:192.168.1.10]/live.mp3',
+    'http://radio.example/live.mp3',
+    'https://moi:secret@radio.example/live.mp3',
+    'pas une adresse',
+  ]) {
+    const result = await player.play({ ...station, url }, undefined, kitchen);
+    assert.equal(result.status, 'failed', url);
+    assert.equal(result.error?.code, 'forbidden', url);
+  }
+  // L’adresse directe d’un flux HLS passe par les mêmes règles.
+  const direct = await player.play(
+    { ...station, directUrl: 'https://192.168.1.10/live.mp3' },
+    undefined,
+    kitchen,
+  );
+  assert.equal(direct.status, 'failed');
+  assert.match(direct.summary, /réseau local/u);
+  // Rien n’est parti à Home Assistant, et rien ne reste affiché.
+  assert.equal(calls.length, 0);
+  assert.equal(player.mirrorView(), null);
+  // Une adresse publique en https passe toujours.
+  assert.equal((await player.play(station, undefined, kitchen)).status, 'succeeded');
+  assert.equal(calls.length, 1);
+});
+
+test('annonce : l’enceinte baisse pendant l’annonce, puis retrouve son volume', async () => {
+  const { remote, volume } = speakers();
+  const player = new Player({ mirrorConnected: () => true, remote });
+  await player.play(station, undefined, kitchen);
+  await player.control({ action: 'volume', level: 8, change: null });
+  await player.announcement(true);
+  assert.ok(volume() < 0.2);
+  await player.announcement(false);
+  assert.equal(volume(), 0.8);
+  // Annonce pendant une conversation : le volume ne revient qu’une fois les deux finies.
+  await player.conversation(true);
+  await player.announcement(true);
+  await player.conversation(false);
+  assert.ok(volume() < 0.2);
+  await player.announcement(false);
+  assert.equal(volume(), 0.8);
+});
+
 test('enceinte qui refuse : échec clair, rien ne reste affiché', async () => {
   const { remote } = speakers({
     media: async () => ({

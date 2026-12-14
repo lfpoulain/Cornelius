@@ -46,6 +46,8 @@ export interface AnnounceView extends AnnounceSettings {
   /** Le fournisseur choisi sait lire un texte seul ; sinon, la raison est dite. */
   supported: boolean;
   reason: string | null;
+  /** Un jeton CORNELIUS_TRIGGER_TOKEN est configuré : sans lui, les annonces sont refusées. */
+  tokenConfigured: boolean;
   usage: AnnounceUsageView;
 }
 

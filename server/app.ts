@@ -134,7 +134,7 @@ import {
 import { PERSONALITY_MAX_LENGTH, PERSONAL_CONTEXT_MAX_LENGTH } from '../shared/personality.js';
 import { liveConfiguration } from './live/configuration.js';
 import { Announcer } from './announce.js';
-import { registerAnnounce } from './announce-api.js';
+import { announceTokenGuard, registerAnnounce } from './announce-api.js';
 import { AnnounceRepository } from './announce-store.js';
 import { synthesizeAnnouncement } from './announce-speech.js';
 import { PlayerOutputsRepository } from './player-outputs-store.js';
@@ -668,7 +668,15 @@ export async function createApp(
     logs,
   });
   controller.setAnnounceProjection(() => announcer.mirrorView());
-  announcer.onChange(() => controller.publish());
+  // Une enceinte qui joue baisse aussi pendant une annonce, comme la radio du miroir.
+  let announcing = false;
+  announcer.onChange(() => {
+    controller.publish();
+    const playing = announcer.mirrorView() !== null;
+    if (playing === announcing) return;
+    announcing = playing;
+    void player.announcement(playing).catch(() => undefined);
+  });
   // Une enceinte qui joue baisse pendant une conversation, puis retrouve son volume.
   let conversationOpen = false;
   controller.subscribe((event) => {
@@ -1653,10 +1661,12 @@ export async function createApp(
         error: 'Sans jeton, le déclencheur refuse les appels venant d’un navigateur.',
       });
   };
+  // Annonces : jeton obligatoire, contrairement au déclencheur « Démarrer » (announce-api.ts).
+  const announceGuard = announceTokenGuard(() => secretStore.get(TRIGGER_TOKEN_SECRET));
   registerAnnounce(app, {
     announcer,
     repository: announceRepository,
-    trigger: triggerGuard,
+    trigger: announceGuard,
     kiosk: async (req, reply) => {
       if (!currentKiosk(req))
         await reply.code(409).send({ error: 'Un autre onglet affiche déjà le miroir.' });
@@ -1668,6 +1678,7 @@ export async function createApp(
         ...announceRepository.get(),
         supported: !unsupported,
         reason: unsupported,
+        tokenConfigured: Boolean(secretStore.get(TRIGGER_TOKEN_SECRET)),
         usage: announceRepository.usage(id),
       };
     },

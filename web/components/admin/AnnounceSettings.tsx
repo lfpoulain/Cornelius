@@ -67,6 +67,13 @@ export function AnnounceSettings({ run }: { run: RunAction }) {
           }
         />
       </div>
+      {!view.tokenConfigured && (
+        <p className="text-xs text-destructive" role="status">
+          Les annonces exigent un jeton : configurez CORNELIUS_TRIGGER_TOKEN dans Clés et accès, et
+          envoyez-le depuis Home Assistant dans l’en-tête Authorization. Sans lui, chaque annonce
+          est refusée.
+        </p>
+      )}
       {!view.supported && view.reason && (
         <p className="text-xs text-destructive" role="status">
           {view.reason}

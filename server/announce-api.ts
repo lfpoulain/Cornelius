@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isAnnounceSettings, type AnnounceView } from '../shared/announce.js';
 import { compile } from '../shared/validation.js';
+import { equalSecret } from './admin-password.js';
 import type { Announcer } from './announce.js';
 import type { AnnounceRepository } from './announce-store.js';
 
@@ -17,10 +18,28 @@ const statusSchema = compile<{ id: string; status: 'ended' | 'error'; reason?: s
   },
 });
 
+/** Refus quand aucun jeton n’est configuré : dit à Home Assistant, et repris par l’administration. */
+export const ANNOUNCE_TOKEN_REQUIRED =
+  'Les annonces exigent un jeton : configurez CORNELIUS_TRIGGER_TOKEN dans l’administration (Clés et accès) et envoyez-le dans l’en-tête Authorization.';
+
+/**
+ * Garde des annonces : un texte libre, dit à voix haute et facturé à la synthèse. Contrairement
+ * au déclencheur « Démarrer », le réseau local ne suffit pas : sans jeton configuré, tout est
+ * refusé (403) ; avec, l’en-tête `Authorization: Bearer <jeton>` est exigé (401 sinon).
+ */
+export function announceTokenGuard(token: () => string | undefined | null): Guard {
+  return async (request, reply) => {
+    const expected = token();
+    if (!expected) return reply.code(403).send({ error: ANNOUNCE_TOKEN_REQUIRED });
+    if (!equalSecret(String(request.headers.authorization ?? ''), 'Bearer ' + expected))
+      return reply.code(401).send({ error: 'Jeton de déclenchement invalide.' });
+  };
+}
+
 /**
  * Routes des annonces vocales :
- * - `POST /api/announce` `{ "text", "source" }` : Home Assistant, avec le même jeton que
- *   `/api/trigger/start` (rest_command de la documentation) ;
+ * - `POST /api/announce` `{ "text", "source" }` : Home Assistant, avec le jeton
+ *   CORNELIUS_TRIGGER_TOKEN, obligatoire ici (rest_command de la documentation) ;
  * - `GET /api/announce/:id/audio` et `POST /api/announce/status` : le miroir seul ;
  * - `GET`/`PUT /api/admin/announce` : le réglage de l’administration.
  */
@@ -29,7 +48,7 @@ export function registerAnnounce(
   services: {
     announcer: Announcer;
     repository: AnnounceRepository;
-    /** Même garde que le déclencheur externe (jeton, ou réseau local sans navigateur). */
+    /** Jeton CORNELIUS_TRIGGER_TOKEN obligatoire : refus clair s’il n’est pas configuré. */
     trigger: Guard;
     kiosk: Guard;
     requireAdmin: Guard;

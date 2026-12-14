@@ -9,7 +9,11 @@ import {
 } from '../shared/announce.js';
 import type { VoiceProvider } from '../shared/voice-provider.js';
 import { Announcer, announceSource, type AnnouncerOptions } from '../server/announce.js';
-import { registerAnnounce } from '../server/announce-api.js';
+import {
+  ANNOUNCE_TOKEN_REQUIRED,
+  announceTokenGuard,
+  registerAnnounce,
+} from '../server/announce-api.js';
 import { AnnounceRepository } from '../server/announce-store.js';
 import {
   AnnounceSpeechError,
@@ -216,6 +220,7 @@ test('POST /api/announce : jeton du déclencheur, corps JSON ou texte, 202', asy
       ...repository.get(),
       supported: true,
       reason: null,
+      tokenConfigured: true,
       usage: repository.usage('openai'),
     }),
   });
@@ -249,5 +254,54 @@ test('POST /api/announce : jeton du déclencheur, corps JSON ou texte, 202', asy
     payload: { enabled: true, maxLength: 1000 },
   });
   assert.equal(settings.statusCode, 400);
+  await app.close();
+});
+
+test('POST /api/announce : sans jeton configuré, refus clair, même depuis le réseau local', async () => {
+  const { announcer } = setup();
+  const db = openDatabase(':memory:');
+  const repository = new AnnounceRepository(db);
+  let token: string | undefined;
+  const app = Fastify();
+  await app.register((await import('@fastify/rate-limit')).default, { global: false });
+  registerAnnounce(app, {
+    announcer,
+    repository,
+    trigger: announceTokenGuard(() => token),
+    kiosk: async () => {},
+    requireAdmin: async () => {},
+    view: () => ({
+      ...repository.get(),
+      supported: true,
+      reason: null,
+      tokenConfigured: Boolean(token),
+      usage: repository.usage('openai'),
+    }),
+  });
+  const post = (headers: Record<string, string> = {}) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/announce',
+      headers: { 'content-type': 'application/json', ...headers },
+      payload: JSON.stringify({ text: 'Bonjour' }),
+    });
+  // Aucun jeton : refus, avec ou sans en-tête, et l’administration le sait.
+  const none = await post();
+  assert.equal(none.statusCode, 403);
+  assert.equal(none.json().error, ANNOUNCE_TOKEN_REQUIRED);
+  assert.equal((await post({ authorization: 'Bearer quelconque' })).statusCode, 403);
+  assert.equal(
+    (await app.inject({ method: 'GET', url: '/api/admin/announce' })).json().tokenConfigured,
+    false,
+  );
+  // Jeton configuré : absent ou faux, 401 ; juste, l’annonce passe.
+  token = 'un-jeton-long-et-aleatoire';
+  assert.equal((await post()).statusCode, 401);
+  assert.equal((await post({ authorization: 'Bearer faux' })).statusCode, 401);
+  assert.equal((await post({ authorization: `Bearer ${token}` })).statusCode, 202);
+  assert.equal(
+    (await app.inject({ method: 'GET', url: '/api/admin/announce' })).json().tokenConfigured,
+    true,
+  );
   await app.close();
 });

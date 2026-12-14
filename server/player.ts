@@ -8,6 +8,7 @@ import {
   type PlayerMirrorState,
 } from '../shared/player.js';
 import type { DiagnosticLog } from './logs.js';
+import { remoteAddressProblem } from './player-stream.js';
 
 export const PLAYER_CONTROL_TOOL = 'player__control';
 
@@ -238,6 +239,20 @@ export class Player {
     const remote = this.options.remote;
     if (!remote)
       return toolFailure('Les enceintes de Home Assistant ne sont pas disponibles.', 'unavailable');
+    // Mêmes règles que le relais du miroir, juste avant l’envoi à Home Assistant : l’enceinte
+    // lirait sinon n’importe quelle adresse, réseau local compris. `directUrl` aussi, car il
+    // remplace `url` pour un flux HLS.
+    for (const address of [request.url, request.directUrl]) {
+      const problem = address ? remoteAddressProblem(address) : null;
+      if (problem) {
+        this.options.logs?.write('warn', 'player', 'Adresse refusée pour une enceinte', {
+          addonId: request.addonId,
+          host: hostOf(address!),
+          entityId: speaker.entityId,
+        });
+        return toolFailure(problem, 'forbidden');
+      }
+    }
     if (this.current)
       this.finish('nouvelle lecture', this.current.speaker?.entityId === speaker.entityId);
     const current: Current = {
@@ -295,11 +310,32 @@ export class Player {
     );
   }
 
+  /** Raisons de baisser l’enceinte en cours : une conversation, une annonce, ou les deux. */
+  private readonly duckReasons = new Set<'conversation' | 'annonce'>();
+
   /**
    * Conversation ouverte ou fermée : une enceinte qui joue est baissée, puis retrouve son volume
    * d’avant, comme le miroir baisse le sien.
    */
   async conversation(active: boolean): Promise<void> {
+    return this.duck('conversation', active);
+  }
+
+  /**
+   * Annonce lue ou terminée : l’enceinte baisse aussi, comme la radio du miroir. Elle ne
+   * retrouve son volume qu’une fois la conversation et l’annonce toutes deux finies.
+   */
+  async announcement(active: boolean): Promise<void> {
+    return this.duck('annonce', active);
+  }
+
+  private async duck(reason: 'conversation' | 'annonce', active: boolean): Promise<void> {
+    if (active) this.duckReasons.add(reason);
+    else this.duckReasons.delete(reason);
+    return this.applyDuck(this.duckReasons.size > 0);
+  }
+
+  private async applyDuck(active: boolean): Promise<void> {
     const current = this.current;
     const remote = this.options.remote;
     if (!current?.speaker || !remote) return;

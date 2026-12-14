@@ -154,7 +154,7 @@ La route n’accepte que le réseau local et limite les appels à 30 par minute.
 Une automatisation Home Assistant peut faire dire une phrase au miroir : « Quelqu’un sonne au portail », « Le lave-linge a terminé ». Cornelius la lit avec la voix du fournisseur choisi dans **Voix et modèles → Voix de Cornelius**, sur le haut-parleur du miroir, et l’orbe parle le temps de la lecture.
 
 1. **Activez les annonces** dans **Modules → Home Assistant → Annonces** (désactivées par défaut) et réglez la longueur maximale du texte (200 caractères par défaut, de 20 à 500).
-2. **Le jeton est celui du déclencheur** (voir plus haut) : la même commande REST, avec la même ligne `headers`, convient. Dans `configuration.yaml` :
+2. **Un jeton est obligatoire**, celui du déclencheur (voir plus haut) : une annonce est un texte libre, dit à voix haute et facturé à la synthèse, le réseau local ne suffit donc pas. Choisissez-le dans **Clés et accès → Clés et jetons → Jeton de déclenchement** ; sans lui, chaque annonce est refusée (`403`) et l’interrupteur **Annonces** de l’administration le signale. Dans `configuration.yaml` :
 
    ```yaml
    rest_command:
@@ -162,9 +162,13 @@ Une automatisation Home Assistant peut faire dire une phrase au miroir : « Quel
        url: "https://192.168.1.20:3443/api/announce"
        method: post
        verify_ssl: false
+       headers:
+         authorization: !secret cornelius_trigger
        content_type: "application/json"
        payload: '{"text": {{ text | tojson }}, "source": {{ source | default("home-assistant") | tojson }}}'
    ```
+
+   et dans `secrets.yaml` : `cornelius_trigger: "Bearer votre-jeton"`.
 
 3. Dans une automatisation, appelez l’action `rest_command.cornelius_announce` avec `text` et, si vous voulez, `source` (« Portail », « Buanderie ») :
 
@@ -175,7 +179,7 @@ Une automatisation Home Assistant peut faire dire une phrase au miroir : « Quel
      source: "Portail"
    ```
 
-La réponse `202` dit que l’annonce est en file (`position`). Sinon, un message clair : `403` annonces désactivées, `413` texte trop long, `409` miroir fermé, `503` services IA bloqués ou fournisseur vocal sans clé.
+La réponse `202` dit que l’annonce est en file (`position`). Sinon, un message clair : `401` jeton absent ou faux, `403` aucun jeton configuré ou annonces désactivées, `413` texte trop long, `409` miroir fermé, `503` services IA bloqués ou fournisseur vocal sans clé.
 
 **Les règles de Cornelius s’appliquent :**
 
@@ -183,7 +187,7 @@ La réponse `202` dit que l’annonce est en file (`position`). Sinon, un messag
 - Une annonce **ne coupe jamais une conversation** : elle attend 30 secondes au plus qu’elle se termine, puis elle est abandonnée et le journal le note. Les annonces passent une à une, dans l’ordre ; cinq au plus attendent, la plus ancienne part quand une sixième arrive.
 - **La voix du fournisseur choisi**, sans appel caché à un autre : OpenAI (ou le serveur compatible réglé à sa place, comme Localive), Mistral (Voxtral) ou xAI (Grok). Un serveur compatible qui ne sait pas lire un texte seul refuse l’annonce, et le journal le dit.
 - Le texte n’est gardé **ni dans la base ni dans le journal** : seuls la source et la longueur y sont notées. Il part chez le fournisseur vocal pour être lu (voir [Confidentialité](../reference/confidentialite.md)).
-- Pendant l’annonce, le lecteur audio du miroir se tait, comme quand Cornelius parle.
+- Pendant l’annonce, le lecteur audio du miroir se tait, comme quand Cornelius parle, et une enceinte de Home Assistant qui joue baisse, puis retrouve son volume.
 
 Le choix de l’appareil (miroir ou satellite d’une pièce) viendra plus tard.
 
