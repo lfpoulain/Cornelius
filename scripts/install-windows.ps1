@@ -30,8 +30,8 @@ param(
 . (Join-Path $PSScriptRoot 'lib.ps1')
 
 if ($Help) {
-  # L'aide est l'en-tête de ce fichier, sans sa première ligne.
-  foreach ($line in (Get-Content -LiteralPath $PSCommandPath | Select-Object -Skip 1)) {
+  # L'aide est le commentaire d'en-tête de ce fichier.
+  foreach ($line in (Get-Content -LiteralPath $PSCommandPath -Encoding UTF8)) {
     if ($line -notmatch '^#') { break }
     Write-Host ($line -replace '^# ?', '')
   }
@@ -163,8 +163,18 @@ $installedOnnx = "$installedOnnx".Trim()
 
 $pipQuiet = @('-m', 'pip', 'install', '--disable-pip-version-check')
 Invoke-Checked -What 'La mise à jour de pip' -FilePath $venvPython -Arguments ($pipQuiet + @('--quiet', '--upgrade', 'pip'))
+# Un moteur GPU déjà en place (et pas -Gpu cpu) reste tel quel : la version processeur de
+# requirements.txt l'abîmerait, comme dans update.ps1 (docs/installation/gpu.md).
+$requirements = Join-Path $Root 'perception\requirements.txt'
+if ($installedOnnx -and $Gpu -ne 'cpu') {
+  $filtered = Join-Path $RunDir 'install-requirements.txt'
+  Get-Content -LiteralPath $requirements |
+    Where-Object { $_ -notmatch '^onnxruntime==' } |
+    Set-Content -LiteralPath $filtered -Encoding ascii
+  $requirements = $filtered
+}
 Invoke-Checked -What 'L''installation des paquets de la perception' -FilePath $venvPython `
-  -Arguments ($pipQuiet + @('-r', 'perception\requirements.txt'))
+  -Arguments ($pipQuiet + @('-r', $requirements))
 
 # --- Moteur ONNX de la vision locale ---------------------------------------------------------
 Write-Step 'Vision locale : moteur ONNX'
