@@ -119,26 +119,49 @@ function Resolve-CorneliusNode {
   return $null
 }
 
+# Versions de Node.js admises, lues dans package.json (engines, de la forme « >=24.2.0 <25 »).
+function Get-CorneliusNodeRange {
+  $range = @{ Major = 24; Minor = 2; Below = 25 }
+  $package = Join-Path $Root 'package.json'
+  if (Test-Path -LiteralPath $package) {
+    $raw = Get-Content -LiteralPath $package -Raw
+    if ($raw -match '"node"\s*:\s*">=\s*(\d+)\.(\d+)(?:\.\d+)?\s*<\s*(\d+)') {
+      $range = @{ Major = [int]$Matches[1]; Minor = [int]$Matches[2]; Below = [int]$Matches[3] }
+    }
+  }
+  return $range
+}
+
+# Vérifie la version de Node.js ; renvoie le problème en une phrase, ou $null si elle convient.
+function Test-CorneliusNode {
+  param([string]$Node)
+  $range = Get-CorneliusNodeRange
+  $wanted = "$($range.Major).$($range.Minor)"
+  if (-not $Node) {
+    return "Node.js est introuvable dans le PATH : installez Node.js $($range.Major) (fichier .nvmrc), puis rouvrez PowerShell."
+  }
+  $version = (& $Node --version 2>$null) -replace '^v', ''
+  $parts = @($version -split '\.')
+  $major = 0
+  $minor = 0
+  if ($parts.Count -ge 2) {
+    [void][int]::TryParse($parts[0], [ref]$major)
+    [void][int]::TryParse($parts[1], [ref]$minor)
+  }
+  # Même règle que package.json (engines) et que les scripts Linux.
+  $tooOld = $major -lt $range.Major -or ($major -eq $range.Major -and $minor -lt $range.Minor)
+  if ($tooOld -or $major -ge $range.Below) {
+    return "Node.js $version détecté : Cornelius demande Node.js $($range.Major), à partir de $wanted (node:sqlite, --env-file-if-exists). Voir .nvmrc."
+  }
+  return $null
+}
+
 # Vérifie ce dont le serveur a besoin ; renvoie la liste des problèmes, vide si tout va bien.
 function Test-CorneliusPrerequisites {
   param([string]$Node)
   $problems = @()
-  if (-not $Node) {
-    $problems += 'Node.js est introuvable dans le PATH : installez Node.js 24 (fichier .nvmrc), puis rouvrez PowerShell.'
-  } else {
-    $version = (& $Node --version 2>$null) -replace '^v', ''
-    $parts = @($version -split '\.')
-    $major = 0
-    $minor = 0
-    if ($parts.Count -ge 2) {
-      [void][int]::TryParse($parts[0], [ref]$major)
-      [void][int]::TryParse($parts[1], [ref]$minor)
-    }
-    # Même règle que package.json (engines : >=24.2.0 <25) et que les scripts Linux.
-    if ($major -ne 24 -or $minor -lt 2) {
-      $problems += "Node.js $version détecté : Cornelius demande Node.js 24, à partir de 24.2 (node:sqlite, --env-file-if-exists). Voir .nvmrc."
-    }
-  }
+  $nodeProblem = Test-CorneliusNode -Node $Node
+  if ($nodeProblem) { $problems += $nodeProblem }
   if (-not (Test-Path -LiteralPath (Join-Path $Root '.env'))) {
     $problems += 'Fichier .env absent : lancez « npm run setup » à la racine du projet.'
   }
@@ -219,6 +242,34 @@ function Sync-CorneliusDependencies {
   if ($code -ne 0 -or -not (Test-CorneliusDependencies)) {
     throw ("L'installation des dépendances a échoué (npm ci, code $code). Fermez ce qui utilise le " +
       'dossier du projet (éditeur, autre terminal), supprimez le dossier node_modules, puis relancez.')
+  }
+}
+
+# Interface compilée (dist\web) absente ou plus ancienne que le code : après une mise à jour
+# (git pull), une source plus récente que la compilation demande de la refaire.
+function Test-CorneliusBuildStale {
+  $index = Join-Path $Root 'dist\web\index.html'
+  if (-not (Test-Path -LiteralPath $index)) { return $true }
+  $builtAt = (Get-Item -LiteralPath $index).LastWriteTime
+  $sources = @('web', 'shared', 'package.json', 'package-lock.json', 'vite.config.ts') |
+    ForEach-Object { Join-Path $Root $_ } |
+    Where-Object { Test-Path -LiteralPath $_ }
+  $newer = Get-ChildItem -LiteralPath $sources -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -gt $builtAt } |
+    Select-Object -First 1
+  return [bool]$newer
+}
+
+# Compile l'interface (npm run build) ; arrête le script en cas d'échec.
+function Invoke-CorneliusBuild {
+  $npm = Resolve-CorneliusNpm
+  if (-not $npm) { throw 'npm est introuvable dans le PATH.' }
+  Push-Location $Root
+  try {
+    & $npm run build
+    if ($LASTEXITCODE -ne 0) { throw "La compilation a échoué (code $LASTEXITCODE)." }
+  } finally {
+    Pop-Location
   }
 }
 
