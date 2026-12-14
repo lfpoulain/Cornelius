@@ -15,6 +15,7 @@ import { Badge } from '../ui/badge';
 import { Switch } from '../ui/switch';
 import { plural } from './format';
 import { ConfirmAction, ModulePanel, SaveBar, SearchInput } from './shared';
+import { AnnounceSettings } from './AnnounceSettings';
 import type { RunAction } from './types';
 
 const kindLabel = (entity: HomeAssistantEntity) =>
@@ -594,6 +595,7 @@ export function HomeAssistantSettings({
           >
             {assistWarning && <p className="text-xs text-muted-foreground">{assistWarning}</p>}
           </SaveBar>
+          <AnnounceSettings run={run} />
           <div>
             <Button variant="danger-outline" onClick={() => setRemoving(true)}>
               Supprimer la connexion

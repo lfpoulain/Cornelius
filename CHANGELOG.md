@@ -6,7 +6,9 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
-Rien pour l’instant.
+**Ajouté**
+
+- **Annonces vocales depuis Home Assistant.** Une automatisation fait dire une phrase au miroir par `POST /api/announce` (`{ "text", "source" }`), protégé par le jeton du déclencheur. Désactivées par défaut (**Modules → Home Assistant → Annonces**), avec une longueur maximale. La voix est celle du fournisseur choisi (OpenAI ou serveur compatible, Mistral, xAI), sans appel caché à un autre ; **Bloquer les services IA** les refuse, et une annonce n’interrompt jamais une conversation (30 s d’attente au plus, file de cinq). Le texte n’est gardé ni dans la base ni dans le journal ; la carte **Temps de conversation** compte les annonces du mois ([#76](https://github.com/lfpoulain/Cornelius/issues/76), proposé par [CasaMora](https://github.com/CasaMora)).
 
 ## 0.5.0 · 2026-12-07
 

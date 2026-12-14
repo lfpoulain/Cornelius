@@ -12,6 +12,7 @@ import { AlarmRinging } from './AlarmRinging';
 import { AlarmBand } from './AlarmBand';
 import { NowPlaying } from './NowPlaying';
 import { usePlayer } from '../audio/player';
+import { useAnnouncement } from '../audio/announce';
 import { Screensaver, type ScreensaverScene } from './Screensaver';
 import { screensaverWoken } from './screensaver-wake';
 import { useVoice } from '../audio/useVoice';
@@ -274,6 +275,8 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
   useMeasures(state, fresh, readAudio);
   // Le son joue même sous l’écran de veille : le lecteur ne dépend pas de l’affichage.
   const { player, context: playerContext, nowTitle } = usePlayer(state);
+  // Annonce de Home Assistant : lue sur le miroir, l’orbe parle le temps de la lecture.
+  const announcement = useAnnouncement(state);
   // Une conversation tenue par un satellite : le miroir reste au repos et dit seulement où.
   const satelliteName =
     fresh &&
@@ -423,7 +426,13 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
         fullscreen
         readAudio={readAudio}
         phase={phase}
-        activity={fresh && !satelliteName ? state?.voice : null}
+        activity={
+          announcement && phase === 'idle'
+            ? { phase: 'speaking', startedAt: announcement.startedAt, endsAt: null }
+            : fresh && !satelliteName
+              ? state?.voice
+              : null
+        }
         now={now}
         presence={!present && !voiceOnlyActive ? 'sleeping' : recognizedId ? 'recognized' : 'aware'}
         recognitionKey={recognizedId}

@@ -133,6 +133,10 @@ import {
 
 import { PERSONALITY_MAX_LENGTH, PERSONAL_CONTEXT_MAX_LENGTH } from '../shared/personality.js';
 import { liveConfiguration } from './live/configuration.js';
+import { Announcer } from './announce.js';
+import { registerAnnounce } from './announce-api.js';
+import { AnnounceRepository } from './announce-store.js';
+import { synthesizeAnnouncement } from './announce-speech.js';
 
 type Role = 'admin' | 'kiosk';
 interface Login {
@@ -171,7 +175,8 @@ const nameSchema = compile<{ name: string }>({
 const TRIGGER_TOKEN_SECRET = 'CORNELIUS_TRIGGER_TOKEN';
 /** Routes appelées par une machine avec un jeton : ni cookie ni en-tête Origin. */
 function triggerRoute(path: string): boolean {
-  return path.startsWith('/api/trigger/');
+  // Annonces : la seule route d'entrée ; le son et l'accusé restent réservés au miroir.
+  return path.startsWith('/api/trigger/') || path === '/api/announce';
 }
 /**
  * Chemin tel que le routeur le comprend : sans la requête, et décodé. Le routeur décode les
@@ -597,6 +602,37 @@ export async function createApp(
   alarms.onChange(() => controller.publish());
   controller.setPlayerProjection(() => player.mirrorView());
   player.onChange(() => controller.publish());
+  // Annonces vocales de Home Assistant : la voix du fournisseur choisi, jamais un autre.
+  const announceRepository = new AnnounceRepository(db, now, () => timeZone);
+  const announceProvider = () => {
+    const id = preferences.getVoiceProvider();
+    const unsupported = secretStore.get(voiceProviderKey(id))
+      ? null
+      : `Clé ${voiceProviderName(id)} absente : le fournisseur vocal choisi ne peut pas lire l’annonce.`;
+    return { id, unsupported };
+  };
+  const announcer = new Announcer({
+    settings: () => announceRepository.get(),
+    blocked: () => preferences.getOpenAIBlocked(),
+    conversationActive: () =>
+      ['connecting', 'ready', 'closing'].includes(controller.snapshot().state.session.phase),
+    mirrorConnected: () => controller.isBrowserConnected(),
+    provider: announceProvider,
+    synthesize: (text) => {
+      const id = preferences.getVoiceProvider();
+      return synthesizeAnnouncement(text, {
+        provider: id,
+        key: secretStore.get(voiceProviderKey(id)),
+        liveBaseUrl: liveEndpoint().effectiveBaseUrl,
+        liveVoice: controller.getSpeechVoice(),
+        xaiVoice: preferences.getXaiVoice(),
+      });
+    },
+    record: (provider, characters) => announceRepository.add(provider, characters),
+    logs,
+  });
+  controller.setAnnounceProjection(() => announcer.mirrorView());
+  announcer.onChange(() => controller.publish());
   controller.setBrowserAudioReady(false);
   live.attach(controller);
   agents.onCapabilitiesChanged = (profileId) => live.refreshAgentTools(profileId);
@@ -1409,7 +1445,7 @@ export async function createApp(
         ...describe(TRIGGER_TOKEN_SECRET),
         group: 'providers' as const,
         label: 'Jeton de déclenchement',
-        usedBy: 'Home Assistant : POST /api/trigger/start',
+        usedBy: 'Home Assistant : POST /api/trigger/start et /api/announce',
         url: null,
         note: 'Facultatif. Sans jeton, le réseau local suffit. Avec un jeton, Home Assistant l’envoie dans l’en-tête Authorization: Bearer.',
       },
@@ -1557,6 +1593,41 @@ export async function createApp(
       return controller.snapshot();
     },
   );
+  // Garde des appels de Home Assistant (déclencheur, annonces) : le jeton de déclenchement,
+  // ou, sans jeton, le réseau local hors navigateur.
+  const triggerGuard = async (request: FastifyRequest, reply: FastifyReply) => {
+    const token = secretStore.get(TRIGGER_TOKEN_SECRET);
+    if (token) {
+      if (!equalSecret(String(request.headers.authorization ?? ''), 'Bearer ' + token))
+        return reply.code(401).send({ error: 'Jeton de déclenchement invalide.' });
+      return;
+    }
+    // Sans jeton, le réseau local suffit ; une page web ne doit pas pouvoir l'appeler à
+    // l'insu de la personne : un navigateur envoie toujours Origin, pas Home Assistant.
+    if (request.headers.origin)
+      return reply.code(403).send({
+        error: 'Sans jeton, le déclencheur refuse les appels venant d’un navigateur.',
+      });
+  };
+  registerAnnounce(app, {
+    announcer,
+    repository: announceRepository,
+    trigger: triggerGuard,
+    kiosk: async (req, reply) => {
+      if (!currentKiosk(req))
+        await reply.code(409).send({ error: 'Un autre onglet affiche déjà le miroir.' });
+    },
+    requireAdmin,
+    view: () => {
+      const { id, unsupported } = announceProvider();
+      return {
+        ...announceRepository.get(),
+        supported: !unsupported,
+        reason: unsupported,
+        usage: announceRepository.usage(id),
+      };
+    },
+  });
   // Déclencheur externe : même effet que le bouton Démarrer. Home Assistant l'appelle avec
   // le jeton CORNELIUS_TRIGGER_TOKEN (rest_command), par exemple au geste d'une baguette.
   void app.register(async (scope) => {
@@ -1571,20 +1642,7 @@ export async function createApp(
       '/api/trigger/start',
       {
         config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
-        preHandler: async (request, reply) => {
-          const token = secretStore.get(TRIGGER_TOKEN_SECRET);
-          if (token) {
-            if (!equalSecret(String(request.headers.authorization ?? ''), 'Bearer ' + token))
-              return reply.code(401).send({ error: 'Jeton de déclenchement invalide.' });
-            return;
-          }
-          // Sans jeton, le réseau local suffit ; une page web ne doit pas pouvoir l'appeler à
-          // l'insu de la personne : un navigateur envoie toujours Origin, pas Home Assistant.
-          if (request.headers.origin)
-            return reply.code(403).send({
-              error: 'Sans jeton, le déclencheur refuse les appels venant d’un navigateur.',
-            });
-        },
+        preHandler: triggerGuard,
       },
       async () => {
         controller.command({ type: 'start' });
