@@ -52,6 +52,10 @@ export function VoiceEnrollment({
     (id && state.profiles.find((profile) => profile.id === id)?.name) || '—';
   const enrolling = voice.enrollment;
   const result = !enrolling ? voice.result : null;
+  // « Cornelius » encore attendus : la lecture continue après les 20 s de parole sans eux.
+  const missingWakes = enrolling
+    ? Math.max(0, (enrolling.requiredWakes ?? 0) - (enrolling.wakes ?? 0))
+    : 0;
   const enrolled = new Map(voice.voices.map((entry) => [entry.profileId, entry]));
 
   return (
@@ -92,12 +96,19 @@ export function VoiceEnrollment({
               {enrolling.requiredWakes
                 ? ` · « Cornelius » entendus : ${Math.min(enrolling.wakes ?? 0, enrolling.requiredWakes)} sur ${enrolling.requiredWakes}`
                 : ''}
-              . Relisez le texte si la barre n’est pas pleine.
+              .{' '}
+              {missingWakes > 0 && enrolling.speechSeconds >= enrolling.requiredSeconds
+                ? `Assez de parole : dites encore « Cornelius »${missingWakes > 1 ? ` (${missingWakes} fois)` : ''}, seul, près du miroir, ou continuez à relire le texte.`
+                : 'Relisez le texte si la barre n’est pas pleine.'}
             </p>
+            {/* Pleine seulement quand les deux conditions sont remplies : parole et « Cornelius ». */}
             <progress
               className="h-2 w-full"
-              max={enrolling.requiredSeconds}
-              value={Math.min(enrolling.speechSeconds, enrolling.requiredSeconds)}
+              max={enrolling.requiredSeconds + (enrolling.requiredWakes ?? 0)}
+              value={
+                Math.min(enrolling.speechSeconds, enrolling.requiredSeconds) +
+                Math.min(enrolling.wakes ?? 0, enrolling.requiredWakes ?? 0)
+              }
             />
             <Button
               size="sm"

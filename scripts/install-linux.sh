@@ -9,6 +9,8 @@
 #                         amd : MIGraphX, réservé aux Radeon dédiées prises en charge par ROCm ;
 #                         CPU seulement en ARM64)
 #   --wake                installe le mot d’appel local (openWakeWord)
+#   --voice               installe aussi la reconnaissance de la voix (sherpa-onnx et son
+#                         modèle, à part des modèles de base) ; comprend --wake
 #   --no-models           ne télécharge pas les modèles (visages, voix, vision 450m ; pas de
 #                         vision sur Raspberry Pi)
 #   --no-build            ne compile pas l’interface
@@ -24,6 +26,7 @@ set -euo pipefail
 system_deps=0
 gpu=auto
 wake=0
+voice=0
 models=1
 build=1
 systemd=0
@@ -32,10 +35,11 @@ while [ $# -gt 0 ]; do
     --system-deps) system_deps=1 ;;
     --gpu) gpu="${2:-}"; shift ;;
     --wake) wake=1 ;;
+    --voice) voice=1; wake=1 ;;
     --no-models) models=0 ;;
     --no-build) build=0 ;;
     --systemd) systemd=1 ;;
-    -h | --help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Option inconnue : $1 (voir --help)" >&2; exit 2 ;;
   esac
   shift
@@ -198,11 +202,16 @@ if [ "$wake" = 1 ]; then
   .venv/bin/python -m pip install --disable-pip-version-check -r perception/requirements-wake.txt
   .venv/bin/python -m pip install --disable-pip-version-check --no-deps openwakeword==0.6.0
   .venv/bin/python perception/install_wake_features.py
-  # Reconnaissance de la voix : qui dit « Cornelius » (docs/fonctionnalites/reconnaissance-de-la-voix.md).
-  # Le modèle vient avec son paquet, pas avec les modèles de base.
+  [ -f models/cornelius.onnx ] || warn "placez le modèle du mot d’appel dans models/cornelius.onnx (docs/fonctionnalites/mot-d-appel.md)."
+fi
+
+# Reconnaissance de la voix, sur demande seulement : qui dit « Cornelius »
+# (docs/fonctionnalites/reconnaissance-de-la-voix.md). Son paquet et son modèle s’installent à
+# part, jamais avec les modèles de base.
+if [ "$voice" = 1 ]; then
+  step "Reconnaissance de la voix"
   .venv/bin/python -m pip install --disable-pip-version-check -r perception/requirements-voice.txt
   .venv/bin/python perception/download_models.py --voice || warn "modèle de la voix non téléchargé (réseau ?)."
-  [ -f models/cornelius.onnx ] || warn "placez le modèle du mot d’appel dans models/cornelius.onnx (docs/fonctionnalites/mot-d-appel.md)."
 fi
 
 # --- Accès à la caméra --------------------------------------------------------------------

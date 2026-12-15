@@ -9,6 +9,8 @@
 #                      avec -Vision, NVIDIA si présente, sinon processeur ; directml : AMD ou
 #                      Intel par DirectX 12)
 #   -Wake              installe le mot d'appel local (openWakeWord)
+#   -Voice             installe aussi la reconnaissance de la voix (sherpa-onnx et son modèle,
+#                      à part des modèles de base) ; comprend -Wake
 #   -NoModels          ne télécharge pas les modèles (visages, voix, vision)
 #   -NoBuild           ne compile pas l'interface (start.ps1 le fera au premier démarrage)
 #   -Help              affiche cette aide
@@ -22,6 +24,7 @@ param(
   [ValidateSet('auto', 'cpu', 'nvidia', 'directml')]
   [string]$Gpu = 'auto',
   [switch]$Wake,
+  [switch]$Voice,
   [switch]$NoModels,
   [switch]$NoBuild,
   [switch]$Help
@@ -247,6 +250,8 @@ if ($NoModels) {
 }
 
 # --- Mot d'appel -----------------------------------------------------------------------------
+# La reconnaissance de la voix ne sert qu'avec le mot d'appel : -Voice l'installe aussi.
+if ($Voice) { $Wake = [switch]$true }
 if ($Wake) {
   Write-Step "Mot d'appel local"
   Invoke-Checked -What 'L''installation du mot d''appel' -FilePath $venvPython `
@@ -258,6 +263,17 @@ if ($Wake) {
   if (-not (Test-Path -LiteralPath (Join-Path $Root 'models\cornelius.onnx'))) {
     Write-Warning 'placez le modèle du mot d''appel dans models\cornelius.onnx (docs/fonctionnalites/mot-d-appel.md).'
   }
+}
+
+# --- Reconnaissance de la voix ---------------------------------------------------------------
+# Sur demande seulement : qui dit « Cornelius » (docs/fonctionnalites/reconnaissance-de-la-voix.md).
+# Son paquet et son modèle s'installent à part, jamais avec les modèles de base.
+if ($Voice) {
+  Write-Step 'Reconnaissance de la voix'
+  Invoke-Checked -What 'L''installation de la reconnaissance de la voix' -FilePath $venvPython `
+    -Arguments ($pipQuiet + @('-r', 'perception\requirements-voice.txt'))
+  & $venvPython perception\download_models.py --voice
+  if ($LASTEXITCODE -ne 0) { Write-Warning 'modèle de la voix non téléchargé (réseau ?).' }
 }
 
 # --- Mot de passe de l'administration --------------------------------------------------------

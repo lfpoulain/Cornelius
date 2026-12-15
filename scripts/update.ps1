@@ -120,6 +120,22 @@ try {
         Write-Host 'Modèles de base : téléchargement à refaire plus tard (réseau indisponible ?).'
       }
     }
+    # Reconnaissance de la voix déjà installée (install-windows.ps1 -Voice) : son paquet et son
+    # modèle suivent la mise à jour. Absente, elle le reste : elle s'installe à part, sur demande.
+    if (Test-Path -LiteralPath $python) {
+      & $python -m pip show --quiet sherpa-onnx 2>&1 | Out-Null
+      if ($LASTEXITCODE -eq 0) {
+        if ($changed -contains 'perception/requirements-voice.txt') {
+          Write-Host 'Reconnaissance de la voix modifiée : installation…'
+          & $python -m pip install --disable-pip-version-check --quiet -r (Join-Path $Root 'perception\requirements-voice.txt')
+          if ($LASTEXITCODE -ne 0) { throw "pip install a échoué (code $LASTEXITCODE)." }
+        }
+        & $python (Join-Path $Root 'perception\download_models.py') --voice
+        if ($LASTEXITCODE -ne 0) {
+          Write-Host 'Modèle de la voix : téléchargement à refaire plus tard (réseau indisponible ?).'
+        }
+      }
+    }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restart -Build
     if ($LASTEXITCODE -ne 0) { throw "Le redémarrage a échoué (code $LASTEXITCODE)." }
     Write-UpdateResult $true "Cornelius $version installé." $script:old $Target

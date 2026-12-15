@@ -153,5 +153,35 @@ class SpeakerTests(unittest.TestCase):
         self.assertEqual(enrollment.templates(FakeRecognizer()), (None, "short"))
 
 
+class UnavailableTests(unittest.TestCase):
+    """Voix installée à part : sans elle, la carte dit quoi lancer, pas un nom d'erreur."""
+
+    def test_missing_package_names_the_install_option(self):
+        saved = sys.modules.get("sherpa_onnx")
+        sys.modules["sherpa_onnx"] = None  # import refusé, comme sans le paquet
+        try:
+            recognizer = SpeakerRecognizer(Path("."))
+            self.assertFalse(recognizer.ready())
+        finally:
+            if saved is None:
+                del sys.modules["sherpa_onnx"]
+            else:
+                sys.modules["sherpa_onnx"] = saved
+        self.assertIn("non installée", recognizer.detail)
+        self.assertIn("-Voice" if sys.platform == "win32" else "--voice", recognizer.detail)
+        self.assertNotIn("Error", recognizer.detail)
+        self.assertLessEqual(len(recognizer.detail), 200)  # coupé au-delà par le serveur
+
+    def test_missing_model_names_the_download(self):
+        try:
+            import sherpa_onnx  # noqa: F401
+        except ImportError:
+            self.skipTest("sherpa-onnx absent")
+        recognizer = SpeakerRecognizer(Path(__file__).parent)  # dossier sans campplus.onnx
+        self.assertFalse(recognizer.ready())
+        self.assertIn("download_models.py --voice", recognizer.detail)
+        self.assertLessEqual(len(recognizer.detail), 200)
+
+
 if __name__ == "__main__":
     unittest.main()

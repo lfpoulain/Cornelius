@@ -60,6 +60,7 @@ Le script peut être relancé autant de fois que nécessaire. Il garde le fichie
 | `--system-deps` | Installe les paquets du système avec `sudo` : apt sur Debian et Ubuntu, pacman sur Arch. |
 | `--gpu auto\|cpu\|nvidia\|amd` | Moteur de calcul de la vision locale. `auto` (par défaut) choisit NVIDIA si une carte NVIDIA répond, sinon le processeur. `amd` est réservé aux Radeon dédiées avec ROCm. En ARM64, seuls `auto` et `cpu` sont acceptés. Voir [GPU](gpu.md). |
 | `--wake` | Installe l’écoute locale du mot d’appel « Cornelius ». |
+| `--voice` | Installe aussi la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md), à part des modèles de base. Comprend `--wake`. |
 | `--no-models` | Ne télécharge pas les modèles (visages, détection de la voix, vision 450M). |
 | `--no-build` | Ne compile pas l’interface. `scripts/start.sh` la compilera au premier démarrage. |
 | `--systemd` | Installe et démarre les deux services qui lancent Cornelius au démarrage de l’ordinateur, même sans session ouverte (demande le mot de passe `sudo`). |
@@ -73,7 +74,7 @@ Voici ce que fait réellement le script, dans l’ordre :
 4. Il crée l’environnement Python `.venv` en Python 3.12, la version validée. Ubuntu 24.04 fournit Python 3.12. Sur Debian 12 (Python 3.11), Debian 13 et Arch (versions plus récentes), il passe par [uv](https://docs.astral.sh/uv/), qui télécharge un Python 3.12 autonome sans toucher au Python du système. Un `.venv` existant est gardé ; s’il n’est pas en 3.12, un avertissement vous invite à le supprimer pour le recréer.
 5. Il installe la perception (`perception/requirements.txt`), puis le moteur de la vision choisi par `--gpu`.
 6. Il télécharge les modèles, chacun vérifié par son empreinte SHA-256, avec `perception/download_models.py --device auto`.
-7. Avec `--wake`, il installe openWakeWord et prévient si le modèle `models/cornelius.onnx` manque. Ce modèle est fourni dans le dépôt : voir [Mot d’appel](../fonctionnalites/mot-d-appel.md).
+7. Avec `--wake`, il installe openWakeWord et prévient si le modèle `models/cornelius.onnx` manque. Ce modèle est fourni dans le dépôt : voir [Mot d’appel](../fonctionnalites/mot-d-appel.md). Avec `--voice`, il installe en plus `perception/requirements-voice.txt` et le modèle `campplus.onnx`.
 8. Il liste les caméras `/dev/video*` et signale celles qui ne sont pas lisibles.
 9. Avec `--systemd`, il installe et démarre les services, puis les autorise à tourner sans session ouverte (voir plus bas).
 10. Si l’administration a encore le mot de passe de départ `cornelius`, il vous en demande un autre (8 caractères au moins, saisie masquée, Entrée pour le faire plus tard). Depuis un autre appareil, l’administration refuse de s’ouvrir avec le mot de passe de départ : sur une installation par SSH, c’est le moment de le changer. Hors d’un terminal (installation automatisée), il passe sans rien demander.

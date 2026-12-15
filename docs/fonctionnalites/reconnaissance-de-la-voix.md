@@ -4,9 +4,21 @@ Cornelius reconnaît la personne qui dit « Cornelius », sans caméra. Le profi
 
 ## Installer
 
-La reconnaissance de la voix accompagne le [mot d’appel](mot-d-appel.md). `scripts/install-linux.sh` l’installe avec lui, et l’application Home Assistant la reçoit à la construction de son image. Son paquet (`sherpa-onnx`) et son modèle (`campplus.onnx`) s’installent **à part** : ils ne sont pas téléchargés avec les modèles de base.
+La reconnaissance de la voix accompagne le [mot d’appel](mot-d-appel.md). Son paquet (`sherpa-onnx`) et son modèle (`campplus.onnx`) s’installent **à part**, sur demande : ils ne sont pas téléchargés avec les modèles de base, ni avec le mot d’appel seul. L’installateur les ajoute avec une option, qui installe aussi le mot d’appel :
 
-Sur une installation déjà en place (mise à jour par l’administration, `scripts/update.sh` ou `scripts/update.ps1`), ajoutez-les à la main.
+```sh
+scripts/install-linux.sh --voice
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Voice
+```
+
+L’application Home Assistant la reçoit à la construction de son image.
+
+Une mise à jour (par l’administration, `scripts/update.sh` ou `scripts/update.ps1`) n’installe jamais la reconnaissance de la voix. Si elle est déjà installée, elle la garde à jour : nouvelle version de `requirements-voice.txt` et modèle vérifié.
+
+Sur une installation déjà en place, relancez l’installateur avec l’option ci-dessus, ou ajoutez-les à la main.
 
 Sous Linux :
 
@@ -22,7 +34,7 @@ Sous Windows :
 .venv\Scripts\python perception\download_models.py --voice
 ```
 
-Puis relancez Cornelius. Sans ce paquet ou sans le modèle, la carte de l’administration indique que la reconnaissance de la voix est indisponible ; le reste fonctionne comme avant.
+Puis relancez Cornelius. Sans ce paquet ou sans le modèle, la carte de l’administration indique la commande à lancer ; le reste fonctionne comme avant.
 
 ## Mémoriser une voix
 

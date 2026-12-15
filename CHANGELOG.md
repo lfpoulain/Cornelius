@@ -6,6 +6,18 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-15 : reconnaissance de la voix, option d’installation
+
+**Ajouté**
+
+- **Option `-Voice` (Windows) et `--voice` (Linux) des installateurs**, qui installe la [reconnaissance de la voix](docs/fonctionnalites/reconnaissance-de-la-voix.md) avec le mot d’appel. Elle reste à part : `-Wake` et `--wake` n’installent plus que le mot d’appel, et une mise à jour ne l’installe jamais. Déjà installée, elle suit la mise à jour (paquet `sherpa-onnx` et modèle `campplus.onnx`).
+
+**Modifié**
+
+- **La carte Reconnaissance de la voix donne la commande à lancer** quand le paquet ou le modèle manque, au lieu du nom de l’erreur (« ModuleNotFoundError »).
+- **Mémoriser une voix** : la barre n’est pleine qu’avec les 20 s de parole et les trois « Cornelius », et la carte demande encore « Cornelius » quand il en manque.
+- **Vision locale et génération d’images sur ce PC** : l’étape **Activer** reste verrouillée tant que le modèle n’est pas installé, au lieu de proposer des choix sans effet. Dans les listes, une option indisponible est grisée.
+
 ### 2026-12-15 : vision locale plus rapide sur le processeur
 
 **Modifié**

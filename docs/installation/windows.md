@@ -43,6 +43,7 @@ Options :
 - `-Vision` télécharge aussi le modèle de vision locale (version 450M). Sans elle, la vision s’installe ensuite depuis l’administration.
 - `-Gpu nvidia` ou `-Gpu directml` installe le moteur ONNX d’une carte NVIDIA, ou d’une carte AMD ou Intel (DirectML) ; `-Gpu cpu` revient au processeur. Par défaut (`auto`), le script garde le moteur déjà installé et, avec `-Vision`, choisit NVIDIA si une carte NVIDIA répond. Voir [GPU](gpu.md).
 - `-Wake` installe le mot d’appel « Cornelius ».
+- `-Voice` installe aussi la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md), à part des modèles de base. Elle comprend `-Wake`.
 - `-NoModels` ne télécharge aucun modèle, `-NoBuild` ne compile pas l’interface (`start.ps1` le fera).
 - `-Help` affiche l’aide.
 

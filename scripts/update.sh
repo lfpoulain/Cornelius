@@ -124,6 +124,16 @@ apply() {
     "$python" perception/download_models.py --no-vision ||
       echo "Modèles de base : téléchargement à refaire plus tard (réseau indisponible ?)."
   fi
+  # Reconnaissance de la voix déjà installée (install-linux.sh --voice) : son paquet et son
+  # modèle suivent la mise à jour. Absente, elle le reste : elle s’installe à part, sur demande.
+  if [ -n "$python" ] && "$python" -m pip show --quiet sherpa-onnx >/dev/null 2>&1; then
+    if printf '%s\n' "$changed" | grep -q '^perception/requirements-voice.txt$'; then
+      echo "Reconnaissance de la voix modifiée : installation…"
+      "$python" -m pip install --disable-pip-version-check --quiet -r perception/requirements-voice.txt
+    fi
+    "$python" perception/download_models.py --voice ||
+      echo "Modèle de la voix : téléchargement à refaire plus tard (réseau indisponible ?)."
+  fi
   relaunch
 }
 

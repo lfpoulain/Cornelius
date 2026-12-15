@@ -292,7 +292,18 @@ export function VisionSettings({
             </div>
           )}
         </SetupStep>
-        <SetupStep number={3} title="Activer" done={currentInstalled && mode !== 'off'}>
+        <SetupStep
+          number={3}
+          title="Activer"
+          done={currentInstalled && mode !== 'off'}
+          locked={
+            vision &&
+            !currentInstalled &&
+            (installing
+              ? 'Disponible à la fin de l’installation.'
+              : 'Disponible une fois le modèle installé, à l’étape 2.')
+          }
+        >
           <div className="space-y-2">
             <Label htmlFor="vision-mode">Quand regarder</Label>
             <NativeSelect
@@ -307,20 +318,12 @@ export function VisionSettings({
               }}
             >
               {VISION_MODES.map((value) => (
-                <NativeSelectOption
-                  key={value}
-                  value={value}
-                  disabled={value !== 'off' && !currentInstalled}
-                >
+                <NativeSelectOption key={value} value={value}>
                   {modes[value].label}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <p className="text-sm text-muted-foreground">
-              {currentInstalled
-                ? modes[mode].detail
-                : 'Installez d’abord le modèle choisi pour que Cornelius puisse regarder.'}
-            </p>
+            <p className="text-sm text-muted-foreground">{modes[mode].detail}</p>
           </div>
           {vision?.lastDescription && (
             <p className="text-sm">

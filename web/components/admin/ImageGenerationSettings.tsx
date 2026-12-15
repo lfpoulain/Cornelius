@@ -602,12 +602,17 @@ export function ImageGenerationSettings({
               />
             )}
           </SetupStep>
-          <SetupStep number={3} title="Activer" done={!!generation?.enabled && currentInstalled}>
-            {!currentInstalled && (
-              <p className="text-sm text-muted-foreground">
-                Ces réglages sont disponibles une fois le modèle installé.
-              </p>
-            )}
+          <SetupStep
+            number={3}
+            title="Activer"
+            done={!!generation?.enabled && currentInstalled}
+            locked={
+              !currentInstalled &&
+              (installing
+                ? 'Disponible à la fin de l’installation.'
+                : 'Disponible une fois le modèle installé, à l’étape 2.')
+            }
+          >
             {enabledSwitch}
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1">
