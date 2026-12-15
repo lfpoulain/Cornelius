@@ -139,6 +139,26 @@ INSTRUCTIONS = {
 }
 
 
+VISION_THREADS_MAX = 32
+
+
+def vision_threads(provider, cpu_count=None, env=None):
+    """Fils de calcul de la vision locale.
+
+    Sur le processeur : la moitié des cœurs, entre 2 et 8 (un Raspberry Pi à 4 cœurs reste à 2,
+    un mini-PC à 16 cœurs passe à 8 ; au-delà, la description n'accélère plus). Avec une carte
+    graphique : 2, comme avant. CORNELIUS_VISION_THREADS force une valeur, de 1 à 32 ; une valeur
+    illisible est ignorée.
+    """
+    raw = str((os.environ if env is None else env).get("CORNELIUS_VISION_THREADS", "")).strip()
+    if raw.isdigit() and 1 <= int(raw) <= VISION_THREADS_MAX:
+        return int(raw)
+    if provider != CPU_PROVIDER[0]:
+        return 2
+    cores = cpu_count if cpu_count is not None else (os.cpu_count() or 2)
+    return max(2, min(8, cores // 2))
+
+
 class SceneUnavailable(RuntimeError):
     """The local vision model cannot run (missing files, invalid output, timeout)."""
 
@@ -465,7 +485,9 @@ class SceneCaptioner:
 
     def _session_options(self, ort, provider):
         options = ort.SessionOptions()
-        options.intra_op_num_threads = self.threads or 2
+        threads = self.threads or vision_threads(provider)
+        options.intra_op_num_threads = threads
+        print("Vision locale : " + str(threads) + " fils de calcul (" + provider + ").", file=sys.stderr, flush=True)
         options.inter_op_num_threads = 1
         if provider == "DmlExecutionProvider":
             # DirectML requires disabled memory patterns and sequential execution.

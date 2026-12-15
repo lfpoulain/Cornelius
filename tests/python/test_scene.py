@@ -23,6 +23,7 @@ from scene import (
     SceneUnavailable,
     SceneWorker,
     select_provider,
+    vision_threads,
     variant_files,
     visual_instruction,
 )
@@ -665,3 +666,25 @@ class ProviderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VisionThreadsTests(unittest.TestCase):
+    def test_processor_uses_half_the_cores_between_two_and_eight(self):
+        cpu = "CPUExecutionProvider"
+        self.assertEqual(vision_threads(cpu, cpu_count=4, env={}), 2)
+        self.assertEqual(vision_threads(cpu, cpu_count=2, env={}), 2)
+        self.assertEqual(vision_threads(cpu, cpu_count=12, env={}), 6)
+        self.assertEqual(vision_threads(cpu, cpu_count=16, env={}), 8)
+        self.assertEqual(vision_threads(cpu, cpu_count=64, env={}), 8)
+
+    def test_graphics_card_keeps_two_threads(self):
+        self.assertEqual(vision_threads("CUDAExecutionProvider", cpu_count=16, env={}), 2)
+
+    def test_variable_forces_a_value_within_bounds(self):
+        cpu = "CPUExecutionProvider"
+        self.assertEqual(vision_threads(cpu, cpu_count=16, env={"CORNELIUS_VISION_THREADS": "12"}), 12)
+        self.assertEqual(vision_threads("DmlExecutionProvider", env={"CORNELIUS_VISION_THREADS": " 4 "}), 4)
+        for ignored in ("0", "33", "-2", "huit", ""):
+            self.assertEqual(
+                vision_threads(cpu, cpu_count=16, env={"CORNELIUS_VISION_THREADS": ignored}), 8, ignored
+            )

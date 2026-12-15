@@ -44,6 +44,8 @@ Chaque modèle existe en deux versions : une pour la carte graphique (graphes «
 
 Changer de calcul peut télécharger l’autre version du modèle. Pour qu’une carte graphique soit utilisable, le bon moteur de calcul doit être installé dans l’environnement Python de la perception : voir [La carte graphique](../installation/gpu.md).
 
+Sur le processeur, la vision utilise la moitié des cœurs, entre 2 et 8 : un Raspberry Pi à 4 cœurs garde 2 fils de calcul, un mini-PC à 16 cœurs en prend 8 (au-delà, la description n’accélère plus). La variable `CORNELIUS_VISION_THREADS` impose un autre nombre, de 1 à 32. Le journal de la perception indique le nombre retenu au chargement du modèle. Avec une carte graphique, rien ne change.
+
 ## Installer et activer le modèle
 
 La carte **Vision** guide l’installation en trois étapes.

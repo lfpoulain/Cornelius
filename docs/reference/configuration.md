@@ -85,6 +85,7 @@ Les valeurs de `.env` ne sont jamais copiées dans la base ; un jeton saisi dans
 | `CORNELIUS_VISION_DEVICE` | `auto` | Calcul de la vision au démarrage : `auto` (carte graphique si disponible), `gpu` ou `cpu`. | perception, `perception/download_models.py` |
 | `CORNELIUS_VISION_PROVIDER` | choix automatique | Moteur ONNX imposé : `CUDAExecutionProvider`, `MIGraphXExecutionProvider`, `ROCMExecutionProvider` (anciennes versions d’ONNX Runtime), `DmlExecutionProvider` ou `CPUExecutionProvider`. | perception, `perception/download_models.py` |
 | `CORNELIUS_VISION_DEVICE_ID` | `0` | Numéro de la carte graphique utilisée par la vision. | perception |
+| `CORNELIUS_VISION_THREADS` | moitié des cœurs, entre 2 et 8 | Fils de calcul de la vision sur le processeur, de 1 à 32. Une valeur illisible est ignorée. Voir [La vision locale](../fonctionnalites/vision-locale.md#calcul-sur-la-carte-graphique-ou-le-processeur). | perception |
 
 `CORNELIUS_VISION_MODEL` et `CORNELIUS_VISION_DEVICE` ne donnent que la valeur de départ. Dès que la perception se connecte au serveur, le choix fait dans **Modules → Vision** (étape **Choisir le modèle** et réglage **Calcul**) les remplace. Voir [La vision locale](../fonctionnalites/vision-locale.md) et [Carte graphique](../installation/gpu.md).
 

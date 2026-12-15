@@ -6,6 +6,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-15 : vision locale plus rapide sur le processeur
+
+**Modifié**
+
+- **La vision locale utilise la moitié des cœurs du processeur, entre 2 et 8**, au lieu de 2 fils de calcul quelle que soit la machine. Sur un mini-PC à 16 cœurs, une description passe de 8,1 s à 5,9 s et repasse sous le délai de 10 s. Un Raspberry Pi garde 2 fils, et rien ne change avec une carte graphique. `CORNELIUS_VISION_THREADS` impose un autre nombre (de 1 à 32), et le journal de la perception indique celui retenu ([#87](https://github.com/lfpoulain/Cornelius/issues/87), mesuré par [CasaMora](https://github.com/CasaMora)).
+
 ### 2026-12-15 : annonces vocales et lecteur sur une enceinte de Home Assistant
 
 **Ajouté**
