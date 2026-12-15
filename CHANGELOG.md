@@ -6,6 +6,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-15 : affichage permanent sans présence détectée
+
+**Ajouté**
+
+- **Affichage permanent sans présence détectée.** Option de **Quand il écoute → Affichage permanent sans présence**, désactivée par défaut : les informations permanentes des sources du foyer restent affichées même quand personne n’est détecté devant le miroir. Avec « Caméra seulement au mot d’appel », la caméra est éteinte en veille et rien ne s’affichait plus avant une conversation. Sans personne reconnue, seules les sources du foyer sont affichées et collectées : jamais une source personnelle (agenda, messages) ni le texte d’un rappel personnel. Le mode vie privée et l’économiseur d’écran gardent la priorité. Nouvelle table `ambient_presence_preferences` ([#91](https://github.com/lfpoulain/Cornelius/issues/91), proposé par [CasaMora](https://github.com/CasaMora)).
+
 ### 2026-12-15 : vision locale plus rapide sur le processeur
 
 **Modifié**

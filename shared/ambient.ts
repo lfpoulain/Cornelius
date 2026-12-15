@@ -1,15 +1,21 @@
 import type { MirrorState } from './types.js';
 
-/** undefined : ne rien afficher ; null : sources du foyer uniquement. */
+/**
+ * undefined : ne rien afficher ; null : sources du foyer uniquement.
+ *
+ * Sans présence détectée (personne devant le miroir, caméra éteinte en veille ou indisponible),
+ * rien ne s'affiche, sauf si l'option « même sans présence détectée » est active : alors les
+ * sources du foyer seulement, jamais une source personnelle (#91).
+ */
 export function ambientProfile(state: MirrorState): string | null | undefined {
+  if (!state.browserConnected || (state.privacyMode && state.presence.peopleCount > 1))
+    return undefined;
   if (
-    !state.browserConnected ||
     state.presence.health !== 'ok' ||
     state.presence.state === 'absent' ||
-    state.presence.peopleCount === 0 ||
-    (state.privacyMode && state.presence.peopleCount > 1)
+    state.presence.peopleCount === 0
   )
-    return undefined;
+    return state.ambientWithoutPresence ? null : undefined;
   const profileId = state.dataProfileId ?? undefined;
   return profileId && state.presence.people.some((person) => person.profileId === profileId)
     ? profileId

@@ -56,6 +56,8 @@ export interface SessionPreferencesStore {
   setManualStop(stopped: boolean): void;
   getPrivacyMode?(): boolean;
   setPrivacyMode?(enabled: boolean): void;
+  getAmbientWithoutPresence?(): boolean;
+  setAmbientWithoutPresence?(enabled: boolean): void;
   getSessionMode?(): SessionMode;
   setSessionMode?(mode: SessionMode): void;
   getWakeWordEnabled?(): boolean;
@@ -280,6 +282,8 @@ export class SessionController {
   private diagnostic: string | null = null;
   private handledCalls = new Set<string>();
   private privacyMode = false;
+  /** Affichage permanent du foyer même sans présence détectée (#91). */
+  private ambientWithoutPresence = false;
   private wakeWordEnabled = false;
   private advancedAudioBuffer = false;
   private orbScale = ORB_SCALE_DEFAULT;
@@ -350,6 +354,7 @@ export class SessionController {
     this.session.manualStop = preferences?.getManualStop() ?? false;
     this.session.mode = preferences?.getSessionMode?.() ?? 3;
     this.privacyMode = preferences?.getPrivacyMode?.() ?? false;
+    this.ambientWithoutPresence = preferences?.getAmbientWithoutPresence?.() ?? false;
     this.wakeWordEnabled =
       this.session.mode === 4 || (preferences?.getWakeWordEnabled?.() ?? false);
     if (this.session.mode === 4) preferences?.setWakeWordEnabled?.(true);
@@ -554,6 +559,7 @@ export class SessionController {
       setup: { ...this.setup },
       openaiBlocked: this.isOpenAIBlocked(),
       privacyMode: this.privacyMode,
+      ambientWithoutPresence: this.ambientWithoutPresence,
       advancedAudioBuffer: this.advancedAudioBuffer,
       orbScale: this.orbScale,
       screensaver: {
@@ -1118,6 +1124,11 @@ export class SessionController {
     this.preferences?.setPresenceTimings?.(settings);
     this.timings = { ...settings };
     this.tick();
+  }
+  setAmbientWithoutPresence(enabled: boolean): void {
+    this.ambientWithoutPresence = enabled;
+    this.preferences?.setAmbientWithoutPresence?.(enabled);
+    this.publish();
   }
   setPrivacyMode(enabled: boolean): void {
     this.privacyMode = enabled;

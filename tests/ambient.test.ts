@@ -7,7 +7,12 @@ import { SessionController } from '../server/controller.js';
 import { AddonRuntime } from '../server/addons/runtime.js';
 import { AmbientModules } from '../server/addons/ambient.js';
 import { validateAddonDefinition } from '../server/addons/registry.js';
-import { AddonRepository, openDatabase, ProfileRepository } from '../server/storage.js';
+import {
+  AddonRepository,
+  openDatabase,
+  ProfileRepository,
+  SessionPreferences,
+} from '../server/storage.js';
 
 function fixture(t: TestContext, definition = addon) {
   const db = openDatabase(':memory:');
@@ -410,4 +415,76 @@ test('les configurations modifiées pendant une collecte ne réaffichent pas les
   await setImmediate();
   assert.equal(f.view()[0]?.content?.subtitle, 'nouveau');
   assert.equal(f.view()[0]?.content?.value, '3 places');
+});
+
+test('sans présence détectée : rien par défaut, les seules sources du foyer avec l’option (#91)', async (t) => {
+  const f = fixture(t);
+  f.add(f.alice.id, true, 'agenda-alice');
+  f.add(f.bob.id, true, 'messages-bob');
+  f.add(null, true, 'foyer');
+  // Page du miroir ouverte, personne devant (caméra éteinte en veille, par exemple) : rien,
+  // comme avant.
+  f.controller.heartbeat();
+  f.ambient.tick();
+  assert.deepEqual(f.view(), []);
+  assert.equal(f.calls.length, 0);
+
+  f.controller.setAmbientWithoutPresence(true);
+  assert.equal(f.controller.snapshot().state.ambientWithoutPresence, true);
+  await setImmediate();
+  f.ambient.tick();
+  await setImmediate();
+  // Le foyer seulement : ni l'agenda d'Alice ni les messages de Bob, jamais collectés.
+  assert.deepEqual(
+    f.view().map((entry) => entry.label),
+    ['foyer'],
+  );
+  assert.equal(f.calls.length, 1);
+  assert.ok(f.calls.every((call) => call.url.endsWith('/foyer')));
+
+  // Une personne non reconnue n'y change rien.
+  await f.recognize([null]);
+  assert.deepEqual(
+    f.view().map((entry) => entry.label),
+    ['foyer'],
+  );
+  // La personne reconnue retrouve sa source personnelle, et elle seule.
+  await f.recognize([f.alice.id]);
+  assert.deepEqual(
+    f
+      .view()
+      .map((entry) => entry.label)
+      .sort(),
+    ['agenda-alice', 'foyer'],
+  );
+  // Départ confirmé : retour au foyer seul, la source personnelle disparaît.
+  await f.advance(1_600, []);
+  await f.advance(1_600, []);
+  assert.deepEqual(
+    f.view().map((entry) => entry.label),
+    ['foyer'],
+  );
+  // Vie privée à plusieurs personnes : tout reste masqué, option ou non.
+  await f.recognize([f.alice.id, f.bob.id]);
+  f.controller.setPrivacyMode(true);
+  assert.deepEqual(f.view(), []);
+  // Page du miroir fermée : rien.
+  const state = f.controller.snapshot().state;
+  assert.deepEqual(
+    f.ambient.view({
+      ...state,
+      browserConnected: false,
+      presence: { ...state.presence, state: 'absent', peopleCount: 0, people: [] },
+    }),
+    [],
+  );
+});
+
+test('l’option « sans présence » est gardée et désactivée par défaut', (t) => {
+  const f = fixture(t);
+  assert.equal(f.controller.snapshot().state.ambientWithoutPresence, false);
+  const preferences = new SessionPreferences(f.db);
+  assert.equal(preferences.getAmbientWithoutPresence(), false);
+  preferences.setAmbientWithoutPresence(true);
+  assert.equal(preferences.getAmbientWithoutPresence(), true);
 });

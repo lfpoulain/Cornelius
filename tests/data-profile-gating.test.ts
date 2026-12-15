@@ -41,3 +41,24 @@ test('visage confirmé : modules personnels et rappels reviennent à la personne
   assert.equal(ambientProfile(confirme), PID);
   assert.equal(ownerAlone(confirme, PID), true);
 });
+
+test('sans présence : rien, ou le foyer seul avec l’option ; jamais un rappel personnel (#91)', () => {
+  const absent = {
+    ...mirror(null),
+    activeProfile: null,
+    presence: { health: 'ok', state: 'absent', peopleCount: 0, people: [] },
+  } as unknown as MirrorState;
+  assert.equal(ambientProfile(absent), undefined);
+  const option = { ...absent, ambientWithoutPresence: true } as MirrorState;
+  // null = sources et rappels du foyer seulement (les rappels personnels sont filtrés).
+  assert.equal(ambientProfile(option), null);
+  assert.equal(ownerAlone(option, PID), false);
+  // Caméra éteinte en veille ou indisponible : même règle.
+  const sansCamera = {
+    ...option,
+    presence: { ...option.presence, health: 'unavailable' },
+  } as unknown as MirrorState;
+  assert.equal(ambientProfile(sansCamera), null);
+  // Page du miroir fermée : rien, même avec l'option.
+  assert.equal(ambientProfile({ ...option, browserConnected: false } as MirrorState), undefined);
+});
