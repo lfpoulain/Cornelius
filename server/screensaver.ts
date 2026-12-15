@@ -194,11 +194,12 @@ export class ScreensaverLibrary {
   }
 
   private rows(): Row[] {
+    // Pour les photos ajoutées à la même milliseconde, le rowid conserve l’ordre d’insertion.
     return this.db
       .prepare(
         `SELECT id, type, title, credit, collection_key, width, height
          FROM screensaver_images LEFT JOIN screensaver_image_sizes USING (id)
-         ORDER BY created_at, id`,
+         ORDER BY created_at, screensaver_images.rowid`,
       )
       .all() as unknown as Row[];
   }

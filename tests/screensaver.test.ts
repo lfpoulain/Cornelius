@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { createApp } from '../server/app.js';
-import { imageSize, imageType, titleFromName } from '../server/screensaver.js';
+import { DiagnosticLog } from '../server/logs.js';
+import { imageSize, imageType, ScreensaverLibrary, titleFromName } from '../server/screensaver.js';
 import { openDatabase, SessionPreferences } from '../server/storage.js';
 import { screensaverCollection } from '../server/screensaver-collection.js';
 import {
@@ -319,6 +320,29 @@ test('réveil de l’orbe : au passage, ou selon ce qui ouvre la conversation', 
       'idle',
     ),
     true,
+  );
+});
+
+test('les photos ajoutées à la même milliseconde gardent leur ordre d’importation', (t) => {
+  const db = openDatabase(':memory:');
+  const root = mkdtempSync(join(tmpdir(), 'cornelius-screensaver-order-'));
+  t.after(() => {
+    db.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  // Les identifiants aléatoires sont ici dans l’ordre inverse des ajouts.
+  const ids = ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'];
+  const insert = db.prepare(
+    "INSERT INTO screensaver_images (id, type, created_at) VALUES (?, 'image/jpeg', 1234)",
+  );
+  for (const id of ids) {
+    writeFileSync(join(root, id + '.jpg'), jpegHeader(100, 100));
+    insert.run(id);
+  }
+  const library = new ScreensaverLibrary(db, root, new DiagnosticLog());
+  assert.deepEqual(
+    library.list().map((image) => image.id),
+    ids,
   );
 });
 
