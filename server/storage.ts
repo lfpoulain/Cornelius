@@ -574,6 +574,12 @@ ${googlePhotosMigration}`,
   INSERT INTO voice_usage_days_localive SELECT day, provider, seconds, sessions FROM voice_usage_days;
   DROP TABLE voice_usage_days;
   ALTER TABLE voice_usage_days_localive RENAME TO voice_usage_days;`,
+  // Affichage permanent du foyer même sans présence détectée (#91) : désactivé par défaut.
+  `CREATE TABLE IF NOT EXISTS ambient_presence_preferences (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    without_presence INTEGER NOT NULL DEFAULT 0 CHECK (without_presence IN (0, 1))
+  ) STRICT;
+  INSERT OR IGNORE INTO ambient_presence_preferences (id) VALUES (1);`,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */
@@ -740,6 +746,20 @@ export class SessionPreferences {
   setPrivacyMode(enabled: boolean): void {
     this.db
       .prepare('UPDATE session_preferences SET privacy_mode = ? WHERE id = 1')
+      .run(Number(enabled));
+  }
+
+  getAmbientWithoutPresence(): boolean {
+    return (
+      this.db
+        .prepare('SELECT without_presence FROM ambient_presence_preferences WHERE id = 1')
+        .get()?.without_presence === 1
+    );
+  }
+
+  setAmbientWithoutPresence(enabled: boolean): void {
+    this.db
+      .prepare('UPDATE ambient_presence_preferences SET without_presence = ? WHERE id = 1')
       .run(Number(enabled));
   }
 

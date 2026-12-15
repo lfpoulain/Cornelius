@@ -160,12 +160,14 @@ Ce qui s’affiche, et quand :
 - quatre sources au plus sont visibles, sur le fond noir, à part des cartes de conversation ;
 - ni le micro, ni une conversation, ni OpenAI ne sont nécessaires. Finir une conversation en restant devant le miroir garde l’affichage.
 
+Une option, désactivée par défaut, garde l’affichage même sans présence détectée : **Quand il écoute → Affichage permanent sans présence**. Elle sert surtout quand la caméra est éteinte en veille ([Caméra seulement au mot d’appel](../fonctionnalites/reconnaissance-de-la-voix.md#caméra-seulement-au-mot-dappel)) : sans elle, rien ne s’afficherait avant une conversation. Sans personne reconnue, seules les sources du foyer apparaissent (et sont collectées) ; une source personnelle, comme un agenda, et le texte d’un rappel personnel restent réservés à la personne reconnue. Le mode vie privée et l’économiseur d’écran gardent la priorité.
+
 Ce qui le retire :
 
 - le départ confirmé de la personne, la perte de sa reconnaissance, une panne de la caméra ou la fermeture de la page du miroir ;
 - le mode vie privée, dès que plusieurs personnes sont présentes : toute la zone est masquée.
 
-Les données se renouvellent seules, à la fin de leur durée de validité, tant que la source est visible. Ce qui dépend de l’heure suit l’heure sans attendre : l’horloge change à chaque minute, le compte à rebours des bus aussi, la météo passe au jour suivant à minuit, « Ce soir » apparaît à 17 h pour les poubelles. Les heures sont celles du foyer (`CORNELIUS_TIMEZONE`, Europe/Paris par défaut). Personne devant le miroir : aucune collecte. En cas de souci, le miroir indique « Actualisation… », « Aucune donnée disponible », « Source indisponible » ou « Dernière donnée connue » avec son ancienneté. Après une panne, les nouvelles tentatives s’espacent : 30 secondes, puis 1, 2 et 4 minutes, enfin 5 minutes au plus.
+Les données se renouvellent seules, à la fin de leur durée de validité, tant que la source est visible. Ce qui dépend de l’heure suit l’heure sans attendre : l’horloge change à chaque minute, le compte à rebours des bus aussi, la météo passe au jour suivant à minuit, « Ce soir » apparaît à 17 h pour les poubelles. Les heures sont celles du foyer (`CORNELIUS_TIMEZONE`, Europe/Paris par défaut). Personne devant le miroir : aucune collecte, sauf pour les sources du foyer quand l’option « sans présence » est active. En cas de souci, le miroir indique « Actualisation… », « Aucune donnée disponible », « Source indisponible » ou « Dernière donnée connue » avec son ancienneté. Après une panne, les nouvelles tentatives s’espacent : 30 secondes, puis 1, 2 et 4 minutes, enfin 5 minutes au plus.
 
 ## Écouter une radio ou un podcast
 

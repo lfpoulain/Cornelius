@@ -1969,6 +1969,16 @@ export async function createApp(
     controller.setPrivacyMode(request.body.enabled);
     return controller.snapshot();
   });
+  app.patch(
+    '/api/admin/ambient-without-presence',
+    { preHandler: requireAdmin },
+    async (request, reply) => {
+      if (!privacySchema(request.body))
+        return reply.code(400).send({ error: 'Réglage de l’affichage permanent invalide.' });
+      controller.setAmbientWithoutPresence(request.body.enabled);
+      return controller.snapshot();
+    },
+  );
   app.patch('/api/admin/presence-timings', { preHandler: requireAdmin }, async (request, reply) => {
     if (!isPresenceTimings(request.body))
       return reply.code(400).send({

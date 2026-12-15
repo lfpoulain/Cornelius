@@ -14,6 +14,7 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ### V1 en bêta
 
+- **Affichage sans présence.** Une option désactivée par défaut permet de laisser les informations du foyer sur le miroir quand la caméra est en veille. Les sources personnelles restent masquées tant qu’aucun visage autorisé n’est reconnu ([#91](https://github.com/lfpoulain/Cornelius/issues/91), par [CasaMora](https://github.com/CasaMora)).
 - **Première conversation.** Le guide distingue le regard, le mot « Cornelius » et l’identification facultative de la personne. Le diagnostic et les prérequis suivent le mode d’ouverture. Un parcours sans inscription est documenté pour Windows et Linux.
 - **Voix et modèles.** Choix du fournisseur et clé manquante réunis. Serveur Live, délégation et extraction des souvenirs sont repliés. La détection des modèles de mémoire ne modifie plus les choix enregistrés. Le blocage des services IA interrompt aussi la détection.
 - **Localive.** Choix direct dans _Voix et modèles_, adresse et jeton facultatif séparés d’OpenAI, découverte du moteur et des noms des voix. Les anciennes connexions Live conservent leurs réglages. La migration garde les choix précédents et compte le temps Localive séparément. [Configuration](docs/fonctionnalites/fournisseur-vocal.md#utiliser-localive).
