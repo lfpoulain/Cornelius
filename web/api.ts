@@ -1,4 +1,6 @@
 import type { VoiceUsageView } from '../shared/voice-usage';
+import type { AnnounceSettings, AnnounceView } from '../shared/announce';
+import type { PlayerOutputSettings, PlayerOutputsView } from '../shared/player-outputs';
 import type { GooglePhotosSettings, GooglePhotosView } from '../shared/google-photos';
 import type { CustomProviderSettings, CustomProviderView } from '../shared/custom-provider';
 import type { Opening } from '../shared/opening';
@@ -125,6 +127,18 @@ const slow = { timeoutMs: SLOW_REQUEST_TIMEOUT_MS };
 
 export const api = {
   voiceUsage: () => request<VoiceUsageView>('/api/admin/voice-usage'),
+  playerOutputs: () => request<PlayerOutputsView>('/api/admin/player-outputs'),
+  setPlayerOutputs: (settings: PlayerOutputSettings) =>
+    request<PlayerOutputsView>('/api/admin/player-outputs', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    }),
+  announce: () => request<AnnounceView>('/api/admin/announce'),
+  setAnnounce: (settings: AnnounceSettings) =>
+    request<AnnounceView>('/api/admin/announce', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    }),
   setVoicePrice: (perMinute: number | null, currency: '$' | '€', xaiPerMinute?: number | null) =>
     request<VoiceUsageView>('/api/admin/voice-usage/price', {
       method: 'PATCH',

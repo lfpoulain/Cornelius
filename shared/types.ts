@@ -10,6 +10,7 @@ import type { Opening } from './opening.js';
 import type { ScreensaverState } from './screensaver.js';
 import type { AlarmsMirrorState } from './alarms.js';
 import type { PlayerMirrorState } from './player.js';
+import type { AnnounceMirrorState } from './announce.js';
 
 export type { ModuleCard };
 
@@ -175,6 +176,8 @@ export interface MirrorState {
   alarms?: AlarmsMirrorState;
   /** Ce qui joue sur le miroir (radio, podcast d’un module) ; absent des anciens serveurs. */
   player?: PlayerMirrorState | null;
+  /** Annonce vocale à lire (Home Assistant) ; absent des anciens serveurs : rien. */
+  announcement?: AnnounceMirrorState | null;
   /**
    * Un visage est en cours d’enregistrement (la caméra du navigateur envoie ses images) ;
    * absent des anciens serveurs : non.

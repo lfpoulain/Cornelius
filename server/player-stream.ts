@@ -116,6 +116,24 @@ export function blockedHost(hostname: string): boolean {
   return isIP(host) !== 0 && blockedAddress(host);
 }
 
+/**
+ * Règles du relais pour une adresse donnée telle quelle à un autre lecteur (une enceinte de
+ * Home Assistant) : https, sans identifiants, hôte hors réseau local et hors machine. La raison
+ * du refus, ou null. L'enceinte résout le nom elle-même : seul l'hôte écrit est contrôlé ici.
+ */
+export function remoteAddressProblem(address: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return 'Adresse du flux illisible.';
+  }
+  if (url.protocol !== 'https:' || url.username || url.password)
+    return 'Seul un flux https sans identifiants est lu.';
+  if (blockedHost(url.hostname)) return 'Adresse du réseau local refusée.';
+  return null;
+}
+
 type LookupCallback = (
   error: NodeJS.ErrnoException | null,
   address: string | LookupAddress[],

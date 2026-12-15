@@ -29,6 +29,11 @@ export interface PlayerMirrorState {
   status: 'loading' | 'playing';
   /** Volume réglé, de 0 à 10. */
   volume: number;
+  /**
+   * Pièce de l’enceinte Home Assistant qui joue (« cuisine ») ; absent ou `null` : le miroir
+   * joue lui-même. Sur une enceinte, le miroir n’ouvre aucun flux et montre seulement le bandeau.
+   */
+  room?: string | null;
 }
 
 export interface PlayerContext {
@@ -38,6 +43,8 @@ export interface PlayerContext {
   speaking: boolean;
   /** Une alarme sonne sur le miroir. */
   alarm: boolean;
+  /** Une annonce vocale de Home Assistant est lue sur le miroir. */
+  announcing?: boolean;
 }
 
 /**
@@ -50,9 +57,10 @@ export function playerOutput(
   context: PlayerContext,
 ): { gain: number; paused: boolean } {
   const base = Math.min(1, Math.max(0, volume / PLAYER_VOLUME_MAX));
-  const quiet = context.conversation || context.speaking || context.alarm;
+  const speaking = context.speaking || context.announcing === true;
+  const quiet = context.conversation || speaking || context.alarm;
   if (!quiet) return { gain: base, paused: false };
   if (kind === 'file') return { gain: base, paused: true };
-  if (context.speaking || context.alarm) return { gain: 0, paused: false };
+  if (speaking || context.alarm) return { gain: 0, paused: false };
   return { gain: base * PLAYER_DUCK_RATIO, paused: false };
 }

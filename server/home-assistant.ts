@@ -52,6 +52,8 @@ const usefulAttributes = [
   'has_date',
   'has_time',
   'timestamp',
+  'volume_level',
+  'media_title',
 ];
 const timeUnits: Record<string, number> = { s: 1 / 60, min: 1, h: 60, d: 1440 };
 // Exposition par défaut des nouvelles entités, selon Home Assistant
@@ -893,6 +895,135 @@ export class HomeAssistant {
     if (!entity || entity.id !== id)
       throw new HomeAssistantError('malformed', 'État Home Assistant invalide.');
     return { ...entity, aliases: this.entities.get(id)?.aliases ?? [] };
+  }
+  /** Enceintes cochées dans la sélection : les seules sorties possibles du lecteur audio. */
+  mediaPlayers(): { id: string; name: string }[] {
+    if (!this.config.enabled) return [];
+    return this.config.selected
+      .map((id) => this.entities.get(id))
+      .filter((entity): entity is HomeAssistantEntity => entity?.domain === 'media_player')
+      .map((entity) => ({ id: entity.id, name: entity.name }));
+  }
+  /**
+   * Commande du lecteur audio sur une enceinte cochée, avec les règles d’une commande : réservée
+   * aux personnes reconnues si Home Assistant l’est, enceinte relue après la lecture demandée.
+   */
+  async media(
+    entityId: string,
+    action:
+      | { type: 'play'; url: string; kind: 'live' | 'file' }
+      | { type: 'stop' }
+      | { type: 'volume'; level: number },
+    signal: AbortSignal,
+    recognized = true,
+  ): Promise<
+    { ok: true; volume: number | null } | { ok: false; uncertain: boolean; message: string }
+  > {
+    if (this.config.knownPeopleOnly && !recognized)
+      return {
+        ok: false,
+        uncertain: false,
+        message: 'Home Assistant est réservé aux personnes reconnues du foyer.',
+      };
+    const config = this.config;
+    const authorized = () => this.mediaPlayers().some((player) => player.id === entityId);
+    if (!authorized())
+      return {
+        ok: false,
+        uncertain: false,
+        message: 'Cette enceinte n’est pas autorisée pour Cornelius.',
+      };
+    const combined = AbortSignal.any([signal, this.requests.signal]);
+    const [service, body] =
+      action.type === 'play'
+        ? [
+            'play_media',
+            {
+              entity_id: entityId,
+              media_content_id: action.url,
+              media_content_type: 'music',
+            },
+          ]
+        : action.type === 'stop'
+          ? ['media_stop', { entity_id: entityId }]
+          : [
+              'volume_set',
+              { entity_id: entityId, volume_level: Math.min(1, Math.max(0, action.level)) },
+            ];
+    let sent = false;
+    try {
+      sent = true;
+      const response = await this.http.fetch({
+        url: config.url + '/api/services/media_player/' + service,
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: combined,
+        timeoutMs: 6000,
+        maxBytes: 64 * 1024,
+      });
+      if (response.status < 200 || response.status >= 300)
+        return {
+          ok: false,
+          uncertain: response.status >= 500,
+          message:
+            response.status >= 500
+              ? 'Home Assistant a rencontré une erreur ; exécution incertaine.'
+              : 'Home Assistant a refusé la commande de l’enceinte.',
+        };
+      // Confirmation par l’état relu : l’enceinte joue, s’est arrêtée, ou a pris le volume.
+      const reached = (entity: HomeAssistantEntity) => {
+        const volume = entity.attributes?.volume_level;
+        if (action.type === 'play') return ['playing', 'buffering'].includes(entity.state);
+        if (action.type === 'stop') return !['playing', 'buffering'].includes(entity.state);
+        return typeof volume === 'number' && Math.abs(volume - action.level) < 0.03;
+      };
+      const deadline =
+        Date.now() + Math.max(this.confirmWindowMs, action.type === 'play' ? 8000 : 0);
+      let observed = await this.readState(config, entityId, combined);
+      while (!reached(observed) && Date.now() < deadline && !combined.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        observed = await this.readState(config, entityId, combined);
+      }
+      this.entities.set(observed.id, observed);
+      const volume =
+        typeof observed.attributes?.volume_level === 'number'
+          ? observed.attributes.volume_level
+          : null;
+      this.logs?.write('info', 'home-assistant', 'Commande d’enceinte traitée', {
+        entityId,
+        service,
+        confirmed: reached(observed),
+      });
+      if (!reached(observed))
+        return {
+          ok: false,
+          uncertain: true,
+          message:
+            action.type === 'play'
+              ? 'L’enceinte n’a pas confirmé la lecture.'
+              : 'Commande envoyée à l’enceinte ; nouvel état non confirmé.',
+        };
+      return { ok: true, volume };
+    } catch (error) {
+      const failure = homeAssistantError(error);
+      return {
+        ok: false,
+        uncertain: sent && !combined.aborted,
+        message: sent ? 'Envoi interrompu ; exécution incertaine.' : failure.message,
+      };
+    }
+  }
+  /** Volume actuel d’une enceinte cochée (0 à 1), relu dans Home Assistant. */
+  async mediaVolume(entityId: string, signal: AbortSignal): Promise<number | null> {
+    if (!this.mediaPlayers().some((player) => player.id === entityId)) return null;
+    try {
+      const entity = await this.readState(this.config, entityId, signal);
+      const volume = entity.attributes?.volume_level;
+      return typeof volume === 'number' ? volume : null;
+    } catch {
+      return null;
+    }
   }
   /** Entrée réservée au pont vocal : respecte toujours les autorisations de Luna. */
   run(
