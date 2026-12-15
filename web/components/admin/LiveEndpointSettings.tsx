@@ -1,5 +1,4 @@
-import { LoaderCircle } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   DEFAULT_LIVE_BASE_URL,
   liveBaseUrlError,
@@ -7,8 +6,8 @@ import {
 } from '../../../shared/live-endpoint';
 import { api } from '../../api';
 import type { RunAction } from './types';
-import { Field, LoadError } from './shared';
-import { reloadLiveEndpoint, setLiveEndpoint, useLiveEndpoint } from './liveEndpointStore';
+import { Field } from './shared';
+import { useUnsavedChanges } from './unsaved';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -27,22 +26,25 @@ function sourceLabel(view: LiveEndpointView): string {
 }
 
 /** Serveur Live : OpenAI par défaut, ou un serveur compatible tenu à la maison (Localive…). */
-export function LiveEndpointSettings({ run }: { run: RunAction }) {
-  const { view, error } = useLiveEndpoint();
-  if (!view)
-    return error ? (
-      <LoadError error={error} onRetry={reloadLiveEndpoint} />
-    ) : (
-      <div className="admin-loading" data-admin-loading="" aria-busy="true">
-        <LoaderCircle className="size-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
-        <p role="status">Lecture du serveur Live…</p>
-      </div>
-    );
-  return <LiveEndpointForm key={view.effectiveBaseUrl} view={view} run={run} />;
-}
-
-function LiveEndpointForm({ view, run }: { view: LiveEndpointView; run: RunAction }) {
+export function LiveEndpointSettings({
+  view,
+  run,
+  busy,
+  onDirty,
+  onSaved,
+}: {
+  view: LiveEndpointView;
+  run: RunAction;
+  busy: boolean;
+  onDirty: (editing: boolean) => void;
+  onSaved: (view: LiveEndpointView) => void;
+}) {
   const [value, setValue] = useState(view.baseUrl);
+  const dirty = value.trim() !== view.baseUrl;
+  useUnsavedChanges(dirty);
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
   const error = value.trim() ? liveBaseUrlError(value) : null;
   const save = (baseUrl: string) =>
     run(
@@ -50,13 +52,13 @@ function LiveEndpointForm({ view, run }: { view: LiveEndpointView; run: RunActio
       async () => {
         const saved = await api.saveLiveEndpoint(baseUrl);
         setValue(saved.baseUrl);
-        setLiveEndpoint(saved);
+        onSaved(saved);
       },
       { key: 'live-endpoint' },
     );
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!error) void save(value.trim());
+    if (!busy && !error && dirty) void save(value.trim());
   };
   return (
     <form className="space-y-3" onSubmit={submit}>
@@ -66,14 +68,16 @@ function LiveEndpointForm({ view, run }: { view: LiveEndpointView; run: RunActio
         error={error}
         help={
           <>
-            Vide : {view.envBaseUrl ? `celui du fichier .env (${view.envBaseUrl})` : 'OpenAI'}. Pour
-            Localive ou un autre serveur compatible, son adresse avec /v1. La clé OpenAI lui est
-            envoyée. S’applique à la prochaine conversation.
+            Si le champ reste vide, Cornelius utilise{' '}
+            {view.envBaseUrl ? `le serveur du fichier .env (${view.envBaseUrl})` : 'OpenAI'}. Pour
+            un serveur compatible, indiquez son adresse avec /v1. La clé OpenAI lui est envoyée.
+            Pour Localive, choisissez directement ce fournisseur dans la liste.
           </>
         }
       >
         <Input
           id="live-endpoint"
+          disabled={busy}
           type="url"
           inputMode="url"
           spellCheck={false}
@@ -84,11 +88,22 @@ function LiveEndpointForm({ view, run }: { view: LiveEndpointView; run: RunActio
         />
       </Field>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Button type="submit" size="sm" disabled={!!error || value.trim() === view.baseUrl}>
+        <Button type="submit" size="sm" disabled={busy || !!error || !dirty}>
           Enregistrer
         </Button>
-        {view.baseUrl && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => void save('')}>
+        {dirty && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => setValue(view.baseUrl)}>
+            Annuler
+          </Button>
+        )}
+        {view.baseUrl && !dirty && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => void save('')}
+          >
             Revenir à {view.envBaseUrl ? '.env' : 'OpenAI'}
           </Button>
         )}

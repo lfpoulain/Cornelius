@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import type { ModelDownload } from '../../../shared/types';
 import { cn } from '@/lib/utils';
 import { Badge } from '../ui/badge';
@@ -65,15 +65,18 @@ export function SetupStep({
   number,
   title,
   done = false,
+  locked,
   children,
 }: {
   number: number;
   title: string;
   done?: boolean;
+  /** Étape pas encore accessible : ses réglages sont cachés, seule la raison s’affiche. */
+  locked?: string | false;
   children: ReactNode;
 }) {
   return (
-    <li className="space-y-3 rounded-lg border p-4">
+    <li className={cn('space-y-3 rounded-lg border p-4', locked && 'border-dashed')}>
       {/* h4 : l’étape est rangée dans un ModulePanel, dont le résumé porte le h3. */}
       <h4 className="flex items-center gap-2 text-sm font-semibold">
         <span
@@ -85,14 +88,23 @@ export function SetupStep({
         >
           {number}
         </span>
-        <span>
+        <span className={cn(locked && 'text-muted-foreground')}>
           <span className="sr-only">Étape {number} : </span>
           {title}
           {done && <span className="sr-only"> (fait)</span>}
         </span>
         {done && <Check className="size-4 text-primary" aria-hidden="true" />}
       </h4>
-      {children}
+      {/* Rien à choisir tant que l’étape précédente n’est pas faite : un réglage visible mais
+          sans effet laisserait croire qu’il fonctionne. */}
+      {locked ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Lock className="size-4 shrink-0" aria-hidden="true" />
+          {locked}
+        </p>
+      ) : (
+        children
+      )}
     </li>
   );
 }

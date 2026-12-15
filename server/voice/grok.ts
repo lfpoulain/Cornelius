@@ -12,7 +12,7 @@ import type { VoiceConfiguration, VoiceEvent, VoiceProviderAdapter } from './pro
  * traduire ces événements pour createVoiceGateway (live-bridge.ts), partagé avec Mistral.
  * La session est ouverte par le serveur : la clé ne quitte jamais le serveur. Le son reste en PCM16
  * mono 16 kHz de bout en bout (xAI l'accepte en entrée et en sortie), sans rééchantillonnage.
- * Documentation : https://docs.x.ai/docs/guides/voice/agent
+ * Documentation : https://docs.grok.com/developers/model-capabilities/audio/speech-to-speech
  */
 export const GROK_BASE_URL = 'https://api.x.ai/v1';
 /** Modèle épinglé ; grok-voice-latest en est l'alias chez xAI. */
@@ -93,7 +93,6 @@ export function createGrokVoiceAdapter(
         let ready = false;
         let closed = false;
         let speaking = false;
-        let responding = false;
         let maximumDuration: ReturnType<typeof setTimeout> | undefined;
         const started = Date.now();
         const notify = (event: VoiceEvent) => {
@@ -128,13 +127,39 @@ export function createGrokVoiceAdapter(
         let playedUntil = 0;
         let pacer: ReturnType<typeof setTimeout> | undefined;
         let turnTimer: ReturnType<typeof setTimeout> | undefined;
-        /** xAI a fini sa réponse ; le tour se termine quand le navigateur l'a jouée. */
-        let turnDone = false;
+        // Les résultats, même tardifs, repartent vers xAI par call_id. Seuls les outils de
+        // la réponse en cours peuvent en demander la suite.
+        const newResponse = (id?: unknown) => ({
+          id,
+          done: false,
+          resume: false,
+          waiting: new Set<string>(),
+        });
+        let response: ReturnType<typeof newResponse> | null = newResponse();
+        const cancelContinuation = () => {
+          clearTimeout(turnTimer);
+          turnTimer = undefined;
+          response = null;
+        };
         const finishTurn = () => {
           turnTimer = undefined;
+          if (!response || closed) return;
+          const { resume } = response;
+          response = null;
           speaking = false;
+          if (resume) {
+            send({ type: 'response.create' });
+            notify({ type: 'state', state: 'thinking' });
+            return;
+          }
           notify({ type: 'turn_completed' });
           notify({ type: 'state', state: 'listening' });
+        };
+        // response.done marque la fin de génération, pas celle de la lecture. Attendre
+        // la dernière trame, y compris celle déjà envoyée au miroir ou au satellite.
+        const finishAfterPlayback = () => {
+          if (!response?.done || response.waiting.size || outgoing.length || turnTimer) return;
+          turnTimer = setTimeout(finishTurn, Math.max(0, Math.ceil(playedUntil - Date.now())));
         };
         const pace = () => {
           pacer = undefined;
@@ -146,10 +171,7 @@ export function createGrokVoiceAdapter(
             playedUntil += chunk.length / BYTES_PER_MS;
           }
           if (outgoing.length) pacer = setTimeout(pace, 40);
-          else if (turnDone && !turnTimer) {
-            turnDone = false;
-            turnTimer = setTimeout(finishTurn, Math.max(0, playedUntil - Date.now()));
-          }
+          else finishAfterPlayback();
         };
         const queueSpeech = (pcm: Buffer) => {
           for (let offset = 0; offset < pcm.length; offset += CHUNK_BYTES)
@@ -160,17 +182,13 @@ export function createGrokVoiceAdapter(
         const dropSpeech = () => {
           outgoing.length = 0;
           clearTimeout(pacer);
-          clearTimeout(turnTimer);
           pacer = undefined;
-          turnTimer = undefined;
-          turnDone = false;
+          cancelContinuation();
           playedUntil = Date.now();
         };
 
         /** Appels de fonction en attente de leur résultat, par call_id. */
         const pending = new Map<string, ReturnType<typeof setTimeout>>();
-        /** Résultats rendus pendant que la réponse se termine : une seule relance, après elle. */
-        let resumeAfterDone = false;
 
         const close = (): Promise<void> => {
           if (closed) return Promise.resolve();
@@ -246,6 +264,7 @@ export function createGrokVoiceAdapter(
         });
 
         realtime.on('event', (raw) => {
+          if (closed) return;
           const event = record(raw);
           switch (event.type) {
             case 'session.updated':
@@ -269,12 +288,16 @@ export function createGrokVoiceAdapter(
             // Un bruit peut s'arrêter sans qu'aucune réponse suive : « réfléchit » n'est annoncé
             // qu'à la création d'une vraie réponse, sinon la fin sur silence ne viendrait jamais.
             case 'response.created':
-              responding = true;
+              cancelContinuation();
+              response = newResponse(record(event.response).id);
               flushHeard();
               notify({ type: 'state', state: 'thinking' });
               break;
             case 'response.output_audio.delta':
             case 'response.audio.delta': {
+              // Une trame tardive ne doit pas refaire parler la réponse interrompue.
+              if (!response || response.done) break;
+              if (response.id && event.response_id && event.response_id !== response.id) break;
               const delta = typeof event.delta === 'string' ? event.delta : '';
               if (!delta || delta.length > MAX_AUDIO_DELTA) break;
               if (!speaking) {
@@ -311,9 +334,12 @@ export function createGrokVoiceAdapter(
               break;
             }
             case 'response.function_call_arguments.done': {
+              if (!response || response.done) break;
+              if (response.id && event.response_id && event.response_id !== response.id) break;
               const id = typeof event.call_id === 'string' ? event.call_id.slice(0, 128) : '';
               const name = typeof event.name === 'string' ? event.name.slice(0, 128) : '';
               if (!id || !name || pending.has(id)) break;
+              response.resume = true;
               const args = typeof event.arguments === 'string' ? event.arguments : '{}';
               if (pending.size >= MAX_PENDING_TOOLS || args.length > MAX_ARGUMENTS) {
                 // Refusé sans l'exécuter : Grok reçoit l'erreur comme résultat de l'outil.
@@ -325,7 +351,6 @@ export function createGrokVoiceAdapter(
                     output: JSON.stringify({ error: 'Appel d’outil refusé (limite atteinte).' }),
                   },
                 });
-                if (pending.size === 0) resumeAfterDone = true;
                 break;
               }
               const timer = setTimeout(() => {
@@ -333,20 +358,21 @@ export function createGrokVoiceAdapter(
               }, TOOL_TIMEOUT_MS);
               timer.unref();
               pending.set(id, timer);
+              response.waiting.add(id);
               notify({ type: 'tool_call', id, name, arguments: args });
               break;
             }
-            case 'response.done':
-              responding = false;
-              if (resumeAfterDone && pending.size === 0) {
-                resumeAfterDone = false;
-                send({ type: 'response.create' });
-              } else if (pending.size === 0) {
-                // Le tour se termine quand le navigateur a joué toute la réponse.
-                turnDone = true;
-                if (!pacer) pace();
+            case 'response.done': {
+              const done = record(event.response);
+              if (!response || (response.id && done.id && done.id !== response.id)) break;
+              if (done.status === 'cancelled' || done.status === 'failed') {
+                response.resume = false;
+                response.waiting.clear();
               }
+              response.done = true;
+              finishAfterPlayback();
               break;
+            }
             case 'error': {
               // Code seulement : un message d'erreur peut citer la conversation.
               const error = record(event.error);
@@ -398,11 +424,7 @@ export function createGrokVoiceAdapter(
               type: 'conversation.item.create',
               item: { type: 'function_call_output', call_id: id, output },
             });
-            // Une seule relance, quand tous les résultats de la réponse sont rendus.
-            if (pending.size === 0) {
-              if (responding) resumeAfterDone = true;
-              else send({ type: 'response.create' });
-            }
+            if (response?.waiting.delete(id)) finishAfterPlayback();
           },
           async update(config: VoiceConfiguration, toolsChanged = true) {
             if (!closed)

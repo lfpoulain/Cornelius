@@ -19,12 +19,11 @@ import type { SessionMode } from './types.js';
  * | « Cornelius »| tout le monde | 4     | non       | oui         | éteinte          |
  * | « Cornelius »| membres       | 2     | non       | oui         | allumée          |
  *
- * « Cornelius » réservé aux membres garde la caméra allumée en veille : c’est le seul moyen de
- * savoir, au mot d’appel, qui parle avant d’ouvrir la conversation.
+ * « Cornelius » réservé aux membres garde par défaut la caméra allumée en veille.
  *
  * Option « caméra seulement au mot d’appel » : avec « Cornelius », la caméra
  * dort en veille dans tous les cas (étape 4) ; la reconnaissance de la voix dit qui parle, et
- * « membres » devient l’étape 4 avec « personnes reconnues » (une voix reconnue est exigée).
+ * « membres » devient l’étape 4 avec « personnes reconnues » (voix reconnue ou visage reconnu après le mot).
  */
 export const OPENING_TRIGGERS = ['presence', 'gaze', 'voice'] as const;
 export type OpeningTrigger = (typeof OPENING_TRIGGERS)[number];
@@ -132,6 +131,13 @@ export function sameOpeningSettings(a: OpeningSettings, b: OpeningSettings): boo
 export function cameraWatchesInStandby(opening: Opening): boolean {
   if (opening.trigger === 'voice' && opening.cameraOnWake) return false;
   return !voiceOnlyOpening(opening) || opening.recognizeVoice;
+}
+
+/** Une voix mémorisée peut alors ouvrir sans attendre la caméra. */
+export function voiceOrFaceOpening(opening: Opening): boolean {
+  return (
+    opening.trigger === 'voice' && opening.audience === 'members' && opening.cameraOnWake === true
+  );
 }
 
 /**

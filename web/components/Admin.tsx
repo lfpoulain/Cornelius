@@ -1,5 +1,5 @@
 import { VoiceEnrollment } from './admin/VoiceEnrollment';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -18,9 +18,7 @@ import type { MirrorConnection } from '../useMirror';
 import { Memory } from './admin/Memory';
 import { Personality } from './admin/Personality';
 import { Profiles } from './admin/Profiles';
-import { Addons } from './admin/Addons';
 import { Agents } from './admin/Agents';
-import { DelegationSettings } from './admin/DelegationSettings';
 import { Diagnostics } from './admin/Diagnostics';
 import { AdminPasswordCard, RestartServerCard } from './admin/ServerControls';
 import { ModuleStore } from './admin/ModuleStore';
@@ -56,6 +54,25 @@ import {
 import { openMirrorWindow } from '../mirror-window';
 import './Admin.css';
 
+// Le premier démarrage n’a pas besoin des éditeurs de tous les modules.
+// Après une mise à jour, l’ancien fichier peut avoir disparu du serveur.
+const Addons = lazy(async () => {
+  try {
+    const { Addons } = await import('./admin/Addons');
+    return { default: Addons };
+  } catch {
+    return {
+      default: () => (
+        <Alert role="alert">
+          <AlertDescription>
+            Impossible de charger les modules. Vérifiez la connexion, puis rechargez cette page.
+          </AlertDescription>
+        </Alert>
+      ),
+    };
+  }
+});
+
 // Six groupes, dans l’ordre où l’on s’en sert : installer, régler la conversation, les personnes,
 // ce que Cornelius sait faire, le matériel, puis le dépannage. Une rubrique ne porte que ce que
 // dit son titre : « Mise en route » est la seule liste d’étapes, les clés et les accès ont la leur.
@@ -70,8 +87,7 @@ const sections = [
     id: 'access',
     group: 'Pour commencer',
     label: 'Clés et accès',
-    description:
-      'Les clés des services, le mot de passe de cet espace et l’accès depuis les autres appareils de la maison.',
+    description: 'Gérez vos clés, votre mot de passe et l’accès à distance.',
   },
   {
     id: 'voice',
@@ -84,7 +100,7 @@ const sections = [
     group: 'Conversation',
     label: 'Voix et modèles',
     description:
-      'Le fournisseur de la conversation, la voix de Cornelius, le modèle de ses recherches et le temps passé à converser.',
+      'Choisissez qui écoute et répond. La mémoire et les images gardent leurs propres réglages.',
   },
   {
     id: 'personality',
@@ -96,7 +112,7 @@ const sections = [
     id: 'profiles',
     group: 'Les personnes',
     label: 'Le foyer et les visages',
-    description: 'Les personnes que Cornelius connaît, et le visage de chacune.',
+    description: 'Ajoutez une personne, puis choisissez de mémoriser son visage ou sa voix.',
   },
   {
     id: 'memory',
@@ -108,7 +124,7 @@ const sections = [
     id: 'modules',
     group: 'Ce qu’il sait faire',
     label: 'Modules',
-    description: 'Les sources de ses réponses et les commandes qu’il peut lancer.',
+    description: 'Réglez les sources et les commandes de Cornelius.',
   },
   {
     id: 'catalogue',
@@ -172,7 +188,14 @@ const readingSections: ReadonlySet<Section> = new Set(['diagnostic', 'logs']);
 // reconnexion ou le bouton Précédent ramènent au même endroit. Sans rubrique dans l’adresse,
 // l’arrivée attend l’état du miroir (voir landing).
 function readLocation(): { section: Section; moduleView: ModuleView; known: boolean } {
-  const [id, view] = decodeURIComponent(location.hash.slice(1)).split('/');
+  // Les identifiants sont en ASCII. Un lien tronqué ne doit pas faire échouer le rendu.
+  let hash = location.hash.slice(1);
+  try {
+    hash = decodeURIComponent(hash);
+  } catch {
+    hash = '';
+  }
+  const [id, view] = hash.split('/');
   const match = sections.find((item) => item.id === id)?.id;
   const section = match ?? 'start';
   return {
@@ -487,9 +510,8 @@ export function Admin({
           <div className="admin-data-note">
             <p className="admin-eyebrow">Où vont les données</p>
             <p>
-              Visages et description de la scène : traités chez vous. Seule la conversation parlée
-              et son contexte passent par le fournisseur vocal choisi (OpenAI ou Mistral). Les
-              demandes confiées à un agent connecté lui sont aussi transmises.
+              Les visages sont analysés chez vous. Le service vocal reçoit la conversation et son
+              contexte. La mémoire, les images et les agents ont leurs propres destinataires.
             </p>
           </div>
         </aside>
@@ -531,13 +553,16 @@ export function Admin({
                 </Button>
                 <Button
                   variant="outline"
+                  title="Se déconnecter"
                   disabled={loggingOut}
                   onClick={() => {
                     if (confirmLeave()) void onLogout();
                   }}
                 >
                   <LogOut aria-hidden="true" />
-                  {loggingOut ? 'Déconnexion…' : 'Se déconnecter'}
+                  <span className="admin-logout-label">
+                    {loggingOut ? 'Déconnexion…' : 'Se déconnecter'}
+                  </span>
                 </Button>
               </div>
             </div>
@@ -619,9 +644,6 @@ export function Admin({
                   )}
                   {section === 'access' && <PortableAccess run={run} />}
                   {section === 'assistant' && <VoiceSettings state={state} run={run} />}
-                  {section === 'assistant' && (state.voiceProvider ?? 'openai') === 'openai' && (
-                    <DelegationSettings state={state} run={run} />
-                  )}
                   {section === 'assistant' && (
                     <VoiceUsageCard
                       phase={state.session.phase}
@@ -662,12 +684,14 @@ export function Admin({
                   {section === 'screensaver' && <OrbScaleSettings state={state} run={run} />}
                   {section === 'screensaver' && <ScreensaverSettings state={state} run={run} />}
                   {section === 'modules' && (
-                    <Addons
-                      state={state}
-                      run={run}
-                      status={devices}
-                      openCommands={moduleView === 'commands'}
-                    />
+                    <Suspense fallback={<LoadingCard label="Chargement des modules…" />}>
+                      <Addons
+                        state={state}
+                        run={run}
+                        status={devices}
+                        openCommands={moduleView === 'commands'}
+                      />
+                    </Suspense>
                   )}
                   {section === 'satellites' && (
                     <Satellites profiles={state.profiles} network={devices?.network} run={run} />

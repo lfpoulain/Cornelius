@@ -1,246 +1,306 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import {
-  DEFAULT_XAI_VOICE,
+  voiceProviderKey,
+  voiceProviderName,
+  type VoiceProvider,
   voiceProviderLabel,
   VOICE_PROVIDERS,
-  XAI_VOICES,
 } from '../../../shared/voice-provider';
-import type { MirrorState } from '../../../shared/types';
-import {
-  DEFAULT_LIVE_VOICE,
-  FRENCH_VOICES,
-  LIVE_VOICES,
-  LOCALIVE_VOICE_BY_GENDER,
-  isLiveVoice,
-  localiveGender,
-  voiceLabel,
-  type LiveVoice,
-} from '../../../shared/voices';
+import type { MirrorState, SecretView } from '../../../shared/types';
+import { DEFAULT_LIVE_VOICE, isLiveVoice } from '../../../shared/voices';
+import { WaitForReplyField, SpeechVoiceField, XaiVoiceField } from './VoiceFields';
 import { api } from '../../api';
 import type { RunAction } from './types';
-import { Field } from './shared';
-import { LiveEndpointSettings } from './LiveEndpointSettings';
+import { CollapsibleSection, Field, Fold, ResourceState } from './shared';
+import { isSessionActive } from './format';
+import { useAdminResource } from './useAdminResource';
+import { MemoryProviderSettings } from './MemoryProviderSettings';
+import { DelegationSettings } from './DelegationSettings';
+import { SecretField } from './Secrets';
+import { Button } from '../ui/button';
+import { LocaliveSettings } from './LocaliveSettings';
+import { LiveEndpointSettings, liveServerLabel } from './LiveEndpointSettings';
 import { useLiveEndpoint } from './liveEndpointStore';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 
-/** Voix de Cornelius : les voix françaises du catalogue OpenAI d’abord. */
-export function VoiceSettings({ state, run }: { state: MirrorState; run: RunAction }) {
-  const voice = isLiveVoice(state.speechVoice) ? state.speechVoice : DEFAULT_LIVE_VOICE;
+interface VoiceProps {
+  state: MirrorState;
+  run: RunAction;
+}
+
+/** Un seul inventaire des clés pour la conversation et la mémoire. */
+export function VoiceSettings({ state, run }: VoiceProps) {
+  const [selected, setSelected] = useState<VoiceProvider | null>(null);
+  const keys = useAdminResource(api.secrets);
+  const [updated, setUpdated] = useState<SecretView[] | null>(null);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Voix de Cornelius</CardTitle>
-        <CardDescription>
-          La nouvelle voix s’entend à la prochaine conversation : celle en cours garde la sienne.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        <Field
-          id="voice-provider"
-          label="Fournisseur de la conversation"
-          help="Ajoutez sa clé dans Clés et accès → Clés et jetons. Le changement s’applique à la prochaine conversation."
-        >
-          <NativeSelect
-            id="voice-provider"
-            value={state.voiceProvider ?? 'openai'}
-            onChange={(event) => {
-              const provider = event.target.value;
-              void run('Fournisseur vocal enregistré.', () => api.voiceProvider(provider), {
-                key: 'voice-provider',
-                payload: provider,
-              });
-            }}
-          >
-            {VOICE_PROVIDERS.map((provider) => (
-              <NativeSelectOption key={provider} value={provider}>
-                {voiceProviderLabel(provider)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        {state.voiceProvider === 'mistral' ? (
-          <p className="text-sm text-muted-foreground">
-            Voxtral 3 écoute et répond en français avec la voix Marie. La clé OpenAI reste
-            disponible pour les images.
-          </p>
-        ) : state.voiceProvider === 'xai' ? (
-          <XaiVoiceField run={run} />
-        ) : (
+    <ResourceState resource={keys} loadingLabel="Lecture des services vocaux…">
+      {({ secrets }) => {
+        const credentials = { secrets: updated ?? secrets, run, onChanged: setUpdated };
+        return (
           <>
-            <LiveEndpointSettings run={run} />
-            <SpeechVoiceField voice={voice} run={run} />
-            <WaitForReplyField enabled={state.waitForReply === true} run={run} />
+            <Conversation
+              key={state.voiceProvider ?? 'openai'}
+              state={state}
+              choice={selected ?? state.voiceProvider ?? 'openai'}
+              setChoice={setSelected}
+              {...credentials}
+            />
+            <MemoryProviderSettings
+              voiceKey={voiceProviderKey(selected ?? state.voiceProvider ?? 'openai')}
+              {...credentials}
+              blocked={state.openaiBlocked}
+            />
           </>
-        )}
-      </CardContent>
-    </Card>
+        );
+      }}
+    </ResourceState>
   );
 }
 
-/**
- * Localive seulement : le micro est ignoré de la fin de la demande au début de la réponse.
- * Localive l’applique lui-même, au moment où il valide la fin de la phrase.
- */
-function WaitForReplyField({ enabled, run }: { enabled: boolean; run: RunAction }) {
-  const { view } = useLiveEndpoint();
-  if (view?.kind !== 'localive') return null;
+function Conversation({
+  state,
+  run,
+  secrets,
+  onChanged,
+  choice,
+  setChoice,
+}: VoiceProps & {
+  choice: VoiceProvider;
+  setChoice: (choice: VoiceProvider | null) => void;
+  secrets: SecretView[];
+  onChanged: (secrets: SecretView[]) => void;
+}) {
+  const active = state.voiceProvider ?? 'openai';
+
+  const [saving, setSaving] = useState(false);
+  const [editingUrl, setEditingUrl] = useState(false);
+  const [editingKey, setEditingKey] = useState(false);
+  const [accessRevision, setAccessRevision] = useState(0);
+  const voice = isLiveVoice(state.speechVoice) ? state.speechVoice : DEFAULT_LIVE_VOICE;
+  const secret = secrets.find((item) => item.env === voiceProviderKey(choice));
+  const pending = active !== choice;
+  const busy = isSessionActive(state);
+  const endpoint = useLiveEndpoint(
+    active === 'openai' && !!secret?.configured && !pending && !state.openaiBlocked,
+  );
+  const { view } = endpoint;
+  const server = view && view.kind !== 'openai' ? liveServerLabel(view) : null;
+  const customLive = choice === 'openai' && server !== null;
+  const name = (provider: VoiceProvider) =>
+    provider === 'openai' && server ? server : voiceProviderName(provider);
+  const apply = async () => {
+    setSaving(true);
+    try {
+      const ok = await run('Fournisseur vocal enregistré.', () => api.voiceProvider(choice), {
+        key: 'voice-provider',
+        payload: choice,
+      });
+      if (ok) setChoice(null);
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
-    <label className="admin-mode-option admin-wake-option">
-      <input
-        type="checkbox"
-        aria-label="Attendre la réponse avant de réécouter"
-        aria-describedby="wait-for-reply-detail"
-        checked={enabled}
-        onChange={(event) => {
-          const next = event.target.checked;
-          void run(
-            next
-              ? 'Cornelius attendra sa réponse avant de réécouter.'
-              : 'Cornelius écoute aussi pendant qu’il réfléchit.',
-            () => api.waitForReply(next),
-            { key: 'wait-for-reply', payload: { enabled: next } },
-          );
-        }}
-      />
-      <span className="admin-mode-card">
-        <span className="admin-mode-top">
-          <strong>Attendre la réponse avant de réécouter</strong>
-          <span className="admin-checkbox" aria-hidden="true" />
-        </span>
-        <span className="admin-mode-detail" id="wait-for-reply-detail">
-          Une fois votre demande comprise, Cornelius n’écoute plus pendant qu’il réfléchit : une
-          voix dans la pièce ne peut ni l’interrompre ni remplacer votre demande. Une phrase
-          d’attente (« Je cherche ça… ») ne rouvre pas le micro ; la réponse le rouvre, et vous
-          pouvez alors la couper. S’applique à la prochaine conversation.
-        </span>
-      </span>
-    </label>
-  );
-}
-
-const others = LIVE_VOICES.filter((item) => !FRENCH_VOICES.includes(item));
-
-/**
- * Voix demandée au serveur Live. OpenAI parle avec la voix choisie ; Localive avec ses propres
- * voix (Phonon), dont il ne retient que le genre : on ne propose alors que ce choix.
- */
-function SpeechVoiceField({ voice, run }: { voice: LiveVoice; run: RunAction }) {
-  const { view } = useLiveEndpoint();
-  const choose = (next: LiveVoice, label: string) =>
-    void run(label, () => api.speechVoice(next), { key: 'speech-voice', payload: next });
-  if (view?.kind === 'localive') {
-    const gender = localiveGender(voice);
-    return (
-      <Field
-        className="max-w-sm"
-        id="speech-voice"
-        label="Voix de Localive"
-        help="Localive parle avec ses propres voix : choisissez-les dans son administration (Voix). Cornelius lui demande seulement la voix féminine ou masculine."
-      >
-        <NativeSelect
-          id="speech-voice"
-          wrapperClassName="w-full"
-          className="w-full"
-          value={gender}
-          onChange={(event) => {
-            const next = event.target.value === 'male' ? 'male' : 'female';
-            choose(
-              LOCALIVE_VOICE_BY_GENDER[next],
-              next === 'male' ? 'Voix masculine de Localive.' : 'Voix féminine de Localive.',
-            );
-          }}
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Voix de Cornelius</CardTitle>
+          <CardDescription>
+            {pending
+              ? name(active) + ' reste sélectionné jusqu’à la validation.'
+              : 'La voix choisie s’entendra à la prochaine conversation.'}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-4">
+            <Field
+              id="voice-provider"
+              label="Fournisseur de la conversation"
+              className="min-w-0 flex-1 basis-56"
+              help={
+                busy
+                  ? 'Terminez la conversation pour changer de fournisseur.'
+                  : editingKey
+                    ? 'Enregistrez ou effacez votre saisie avant de changer de fournisseur.'
+                    : editingUrl
+                      ? 'Enregistrez ou annulez le changement de serveur avant de changer de fournisseur.'
+                      : undefined
+              }
+            >
+              <NativeSelect
+                id="voice-provider"
+                wrapperClassName="w-full"
+                disabled={busy || saving || editingUrl || editingKey}
+                value={choice}
+                onChange={(event) =>
+                  setChoice(
+                    event.target.value === active ? null : (event.target.value as VoiceProvider),
+                  )
+                }
+              >
+                {VOICE_PROVIDERS.map((provider) => (
+                  <NativeSelectOption key={provider} value={provider}>
+                    {provider === 'openai' && server
+                      ? server + ' · Live (adresse personnalisée)'
+                      : voiceProviderLabel(provider)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+            {!pending && choice !== 'localive' && (
+              <div className="min-w-0 flex-1 basis-56">
+                {active === 'mistral' ? (
+                  <p className="text-sm text-muted-foreground">
+                    Voxtral 3 parle français avec la voix Marie.
+                  </p>
+                ) : active === 'xai' ? (
+                  <XaiVoiceField run={run} />
+                ) : (
+                  view && <SpeechVoiceField voice={voice} run={run} kind={view.kind} />
+                )}
+              </div>
+            )}
+          </div>
+          {choice === 'localive' && (
+            <>
+              <LocaliveSettings
+                accessRevision={accessRevision}
+                active={!pending}
+                busy={busy || editingKey}
+                blocked={state.openaiBlocked}
+                run={run}
+                onDirty={setEditingUrl}
+                onApplied={() => setChoice(null)}
+              />
+              {secret && (
+                <Fold
+                  summary="Jeton Localive"
+                  hint={secret.configured ? 'Renseigné' : 'Facultatif'}
+                >
+                  <div className="space-y-2 text-sm">
+                    <p className="text-muted-foreground">
+                      Laissez ce champ vide si Localive ne demande aucun jeton. La clé OpenAI reste
+                      séparée.
+                    </p>
+                    <SecretField
+                      key={String(secret.configured)}
+                      secret={secret}
+                      run={run}
+                      onDraftChange={setEditingKey}
+                      onChanged={(next) => {
+                        setAccessRevision((value) => value + 1);
+                        setEditingKey(false);
+                        onChanged(next);
+                      }}
+                    />
+                  </div>
+                </Fold>
+              )}
+              {pending && !editingUrl && !editingKey && (
+                <Button type="button" variant="ghost" onClick={() => setChoice(null)}>
+                  Annuler
+                </Button>
+              )}
+              {!pending && <WaitForReplyField enabled={state.waitForReply === true} run={run} />}
+            </>
+          )}
+          {choice === 'openai' && (
+            <ResourceState resource={endpoint.resource} loadingLabel="Lecture du serveur Live…">
+              {() =>
+                view && (
+                  <>
+                    {server && (
+                      <p className="break-all text-sm text-warning">
+                        {server} reçoit le son et la clé OpenAI à l’adresse {view.effectiveBaseUrl}.
+                        Vérifiez que cette clé lui est destinée.
+                        {view.kind === 'localive' &&
+                          ' Pour utiliser un jeton séparé, choisissez Localive dans la liste des fournisseurs.'}
+                      </p>
+                    )}
+                    <Fold summary="Serveur Live" hint={server ?? 'OpenAI · réglage avancé'}>
+                      <LiveEndpointSettings
+                        key={view.baseUrl}
+                        view={view}
+                        run={run}
+                        busy={busy}
+                        onDirty={setEditingUrl}
+                        onSaved={endpoint.update}
+                      />
+                    </Fold>
+                  </>
+                )
+              }
+            </ResourceState>
+          )}
+          {choice === 'localive' ||
+          (choice === 'openai' && (!view || editingUrl)) ? null : secret && !secret.configured ? (
+            <div className="space-y-2 border-t pt-4 text-sm">
+              <strong>{customLive ? 'Clé du serveur Live' : secret.label}</strong>
+              <p className="text-muted-foreground">
+                {customLive
+                  ? 'Utilisez une clé dédiée à ce serveur. Sans authentification, saisissez une valeur fictive de huit caractères au moins. Ce champ sert aussi à la mémoire et aux images réglées sur OpenAI.'
+                  : 'Vous pourrez remplacer cette clé dans Clés et accès.'}
+              </p>
+              <SecretField
+                key={secret.env}
+                secret={secret}
+                inline={customLive}
+                onDraftChange={setEditingKey}
+                run={run}
+                onChanged={onChanged}
+              />
+            </div>
+          ) : (
+            secret && <p className="text-sm text-muted-foreground">{secret.label} renseignée</p>
+          )}
+          {pending && choice !== 'localive' && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={
+                  !secret?.configured ||
+                  busy ||
+                  saving ||
+                  editingUrl ||
+                  (choice === 'openai' && !view)
+                }
+                onClick={() => void apply()}
+              >
+                Utiliser {name(choice)}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving || editingUrl || editingKey}
+                onClick={() => setChoice(null)}
+              >
+                Annuler
+              </Button>
+            </div>
+          )}
+          {active === 'openai' && !pending && view?.kind === 'localive' && (
+            <WaitForReplyField enabled={state.waitForReply === true} run={run} />
+          )}
+        </CardContent>
+      </Card>
+      {active === 'openai' && !pending && view && (
+        <CollapsibleSection
+          icon={SlidersHorizontal}
+          title="Réglages avancés"
+          defaultOpen={false}
+          description={'Recherches et actions · ' + liveServerLabel(view)}
         >
-          <NativeSelectOption value="female">Voix féminine</NativeSelectOption>
-          <NativeSelectOption value="male">Voix masculine</NativeSelectOption>
-        </NativeSelect>
-      </Field>
-    );
-  }
-  const compatible = view?.kind === 'compatible';
-  return (
-    <Field
-      className="max-w-sm"
-      id="speech-voice"
-      label="Voix"
-      help={
-        compatible
-          ? 'Voix d’OpenAI : un serveur compatible peut la remplacer par la sienne.'
-          : FRENCH_VOICES.includes(voice)
-            ? 'Voix française : Brise est féminine, Sillage est masculine. Écoutez un essai pour choisir le timbre.'
-            : 'Le rendu et l’accent varient selon la voix. Brise et Sillage sont les voix françaises du catalogue OpenAI.'
-      }
-    >
-      <NativeSelect
-        id="speech-voice"
-        wrapperClassName="w-full"
-        className="w-full"
-        value={voice}
-        onChange={(event) => {
-          const next = event.target.value as LiveVoice;
-          choose(next, `Voix : ${voiceLabel(next)}.`);
-        }}
-      >
-        <optgroup label="Conseillées pour le français">
-          {FRENCH_VOICES.map((item) => (
-            <NativeSelectOption key={item} value={item}>
-              {voiceLabel(item)}
-              {item === DEFAULT_LIVE_VOICE ? ' (par défaut)' : ''}
-            </NativeSelectOption>
-          ))}
-        </optgroup>
-        <optgroup label="Autres voix">
-          {others.map((item) => (
-            <NativeSelectOption key={item} value={item}>
-              {voiceLabel(item)}
-              {item === DEFAULT_LIVE_VOICE ? ' (par défaut)' : ''}
-            </NativeSelectOption>
-          ))}
-        </optgroup>
-      </NativeSelect>
-    </Field>
-  );
-}
-
-/** Voix de Grok Voice : enregistrée sur le serveur, entendue à la prochaine conversation. */
-function XaiVoiceField({ run }: { run: RunAction }) {
-  const [voice, setVoice] = useState<string>(DEFAULT_XAI_VOICE);
-  useEffect(() => {
-    let active = true;
-    void api
-      .xaiVoice()
-      .then((value) => {
-        if (active) setVoice(value.voice);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-  return (
-    <Field
-      id="xai-voice"
-      label="Voix de Grok"
-      help="Grok Voice (xAI) écoute et répond directement. La clé OpenAI reste disponible pour les images."
-    >
-      <NativeSelect
-        id="xai-voice"
-        value={voice}
-        onChange={(event) => {
-          const next = event.target.value;
-          setVoice(next);
-          void run('Voix de Grok enregistrée.', () => api.setXaiVoice(next), {
-            key: 'xai-voice',
-            payload: next,
-          });
-        }}
-      >
-        {XAI_VOICES.map((item) => (
-          <NativeSelectOption key={item.id} value={item.id}>
-            {item.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-    </Field>
+          <DelegationSettings
+            state={state}
+            run={run}
+            view={view}
+            reloadModels={endpoint.reloadModels}
+          />
+        </CollapsibleSection>
+      )}
+    </>
   );
 }

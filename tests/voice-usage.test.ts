@@ -2,6 +2,56 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openDatabase } from '../server/storage.js';
 import { VoiceUsage, voiceUsageMeasure } from '../server/voice-usage.js';
+import {
+  isVoiceProvider,
+  usesLiveProtocol,
+  voiceProviderKey,
+  voiceProviderRequiresKey,
+  VOICE_PROVIDERS,
+} from '../shared/voice-provider.js';
+
+test('Localive utilise le protocole Live et son propre jeton facultatif', () => {
+  assert.equal(isVoiceProvider('localive'), true);
+  assert.equal(voiceProviderKey('localive'), 'LOCALIVE_API_KEY');
+  assert.equal(new Set(VOICE_PROVIDERS.map(voiceProviderKey)).size, VOICE_PROVIDERS.length);
+  assert.deepEqual(
+    VOICE_PROVIDERS.filter((id) => !voiceProviderRequiresKey(id)),
+    ['localive'],
+  );
+  assert.deepEqual(VOICE_PROVIDERS.filter(usesLiveProtocol), ['openai', 'localive']);
+});
+
+test('la durée de Localive reste distincte en base et ne majore aucun tarif à la minute', () => {
+  const db = openDatabase(':memory:');
+  try {
+    const usage = new VoiceUsage(
+      db,
+      () => Date.UTC(2026, 11, 1),
+      () => 'UTC',
+      () => 'localive',
+    );
+    usage.setPrice(0.1, '€', 0.2);
+    usage.add(60, 'mistral');
+    usage.add(60, 'xai');
+    usage.add(15, 'openai');
+    usage.add(180, 'localive');
+    assert.equal(usage.view().provider, 'localive');
+    assert.deepEqual(usage.view().today, {
+      seconds: 315,
+      sessions: 4,
+      meteredSeconds: 60,
+      cost: 0.1,
+      xaiSeconds: 60,
+      xaiCost: 0.2,
+    });
+    assert.equal(
+      db.prepare("SELECT seconds FROM voice_usage_days WHERE provider = 'localive'").get()?.seconds,
+      180,
+    );
+  } finally {
+    db.close();
+  }
+});
 
 test('temps de conversation : par jour du foyer et par fournisseur, coût du seul Mistral', () => {
   const db = openDatabase(':memory:');
@@ -51,7 +101,7 @@ test('temps de conversation : par jour du foyer et par fournisseur, coût du seu
     assert.equal(view.meteredProvider, 'mistral');
     usage.setPrice(0.05, '$');
     view = usage.view();
-    // Le temps passé avec OpenAI (facturé aux jetons) n’entre pas dans le coût.
+    // Le temps passé avec OpenAI n’entre pas dans le coût de Mistral.
     assert.equal(view.month.cost, 0.1);
     assert.equal(view.previousMonth.cost, 0.08);
     // Plus de 70 jours : effacé.

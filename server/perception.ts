@@ -37,6 +37,7 @@ const VOICE_HISTORY = 20;
 export const VOICE_MESSAGES = {
   saved: 'Voix mémorisée.',
   cancelled: 'Enregistrement de la voix annulé.',
+  microphone: 'Le micro du miroir a été interrompu. Réactivez la voix et recommencez la lecture.',
   expired: 'Temps écoulé : relisez le texte, près du miroir, sans bruit autour.',
   silence: 'Aucune parole entendue : vérifiez le micro du miroir.',
   short: 'Pas assez de parole : relisez le texte en entier.',
@@ -50,6 +51,8 @@ export type WakeSpeaker = { profileId: string | null } | undefined;
 
 /** Fenêtre du diagnostic du mot d’appel, comme dans la perception. */
 const WAKE_WINDOW_MS = 5000;
+/** Même délai pour déclarer un flux actif dans le diagnostic et démarrer une lecture. */
+const WAKE_RECENT_MS = 1500;
 /** Le diagnostic s’arrête quand l’administration ne le lit plus depuis ce délai. */
 const WAKE_DEBUG_MS = 5000;
 /** Quasi-réveils gardés pour l’administration, le temps qu’elle les relève. */
@@ -66,6 +69,7 @@ interface WakeEntry {
   slot: number;
   detected: (score: number, speaker: WakeSpeaker) => void;
   source: WakeSource;
+  lastForwardedAt: number | null;
   /** Heures des trames reçues et transmises, seulement pendant le diagnostic. */
   received: number[];
   forwarded: number[];
@@ -162,6 +166,7 @@ export class PerceptionBridge {
   private voiceDetail: string | null = null;
   private voiceEnrollment: {
     id: string;
+    streamId: string;
     profileId: string;
     expiresAt: number;
     speechSeconds: number;
@@ -227,6 +232,9 @@ export class PerceptionBridge {
   /** Un enregistrement de visage est en cours. */
   enrollingFace(): boolean {
     return this.enrollment !== null;
+  }
+  enrollingVoice(): boolean {
+    return this.voiceEnrollment !== null;
   }
   snapshot() {
     return {
@@ -312,6 +320,8 @@ export class PerceptionBridge {
     this.cameraApplied = cameraEnabled;
     if (!cameraEnabled) this.camera.suspend();
     this.audioInteraction = null;
+    this.voiceReady = false;
+    this.voiceDetail = null;
     this.wakeReady = false;
     this.controller.setSetup({ perception: true });
     this.controller.setWakeWordAvailability(false, 'Chargement du modèle Cornelius.');
@@ -324,8 +334,10 @@ export class PerceptionBridge {
     this.vision?.attach((value) => this.send(value));
     this.vision?.onWorkerConnected();
     // Les flux de veille survivent à une perception relancée : elle les reprend tels quels.
-    for (const [streamId, { slot }] of this.wakeStreams)
-      this.send({ type: 'wake_start', streamId, slot });
+    for (const [streamId, stream] of this.wakeStreams) {
+      stream.lastForwardedAt = null;
+      this.send({ type: 'wake_start', streamId, slot: stream.slot });
+    }
     socket.on('message', (data, binary) => {
       if (this.worker !== socket) return;
       if (binary) {
@@ -390,6 +402,7 @@ export class PerceptionBridge {
           this.controller.setWakeWordAvailability(event.ready, event.detail);
         } else if (
           event.type === 'wake_detected' &&
+          !this.voiceEnrollment &&
           this.wakeReady &&
           typeof event.streamId === 'string' &&
           this.wakeStreams.has(event.streamId) &&
@@ -550,6 +563,7 @@ export class PerceptionBridge {
       slot,
       detected,
       source,
+      lastForwardedAt: null,
       received: [],
       forwarded: [],
       summary: null,
@@ -564,6 +578,9 @@ export class PerceptionBridge {
     if (!stream || pcm.length !== 2560) return;
     const measured = this.now() < this.wakeDebugUntil;
     if (measured) stream.received.push(this.now());
+    // Le moteur d’enregistrement traite tous les flux qu’il reçoit. N’envoyer que celui
+    // du miroir choisi au démarrage, même si un satellite entend aussi le texte.
+    if (this.voiceEnrollment && this.voiceEnrollment.streamId !== streamId) return;
     if (!this.wakeReady || this.worker?.readyState !== 1) return;
     const frame = Buffer.allocUnsafe(2562);
     frame[0] = 0x57;
@@ -571,7 +588,8 @@ export class PerceptionBridge {
     pcm.copy(frame, 2);
     if (this.worker.bufferedAmount < 16_384 * this.wakeStreams.size) {
       this.worker.send(frame);
-      if (measured) stream.forwarded.push(this.now());
+      stream.lastForwardedAt = this.now();
+      if (measured) stream.forwarded.push(stream.lastForwardedAt);
     }
   }
 
@@ -603,11 +621,11 @@ export class PerceptionBridge {
       return Math.round((times.length / span) * 10) / 10;
     };
     // Sans résumé récent de la perception, rien n’y a été analysé (après un court délai).
-    const settled = now - this.wakeDebugSince >= 1500;
+    const settled = now - this.wakeDebugSince >= WAKE_RECENT_MS;
     const streams = [...this.wakeStreams.entries()].map(([id, stream]) => {
       stream.nearMisses = stream.nearMisses.filter((miss) => now - miss.at <= NEAR_MISS_MS);
       const summary =
-        stream.summary && now - stream.summary.receivedAt <= 1500 ? stream.summary : null;
+        stream.summary && now - stream.summary.receivedAt <= WAKE_RECENT_MS ? stream.summary : null;
       return {
         id,
         kind: stream.source.kind,
@@ -667,6 +685,10 @@ export class PerceptionBridge {
 
   endWakeStream(streamId: string): void {
     if (!this.wakeStreams.delete(streamId)) return;
+    if (streamId === this.voiceEnrollment?.streamId) {
+      this.send({ type: 'voice_cancel' });
+      this.endVoiceEnrollment(false, VOICE_MESSAGES.microphone);
+    }
     this.send({ type: 'wake_end', streamId });
   }
 
@@ -712,13 +734,21 @@ export class PerceptionBridge {
       !!this.db.prepare('SELECT id FROM profiles WHERE id = ?').get(profileId);
     if (this.enrollment && !exists(this.enrollment.profileId))
       this.endEnrollment('cancelled', ENROLLMENT_MESSAGES.cancelled);
+    if (this.voiceEnrollment && !exists(this.voiceEnrollment.profileId))
+      this.cancelVoiceEnrollment();
     // Un profil supprimé ne laisse aucune trace de son dernier enregistrement.
     if (this.result && !exists(this.result.profileId)) this.result = null;
+    if (this.voiceResult && !exists(this.voiceResult.profileId)) this.voiceResult = null;
     this.knownProfiles = new Set(
       this.db
         .prepare('SELECT id FROM profiles')
         .all()
         .map((row) => String(row.id)),
+    );
+    this.voiceHistory = this.voiceHistory.filter(
+      (entry) =>
+        (!entry.profileId || this.knownProfiles.has(entry.profileId)) &&
+        (!entry.closestProfileId || this.knownProfiles.has(entry.closestProfileId)),
     );
     const profiles = this.faceTemplates();
     this.lookalikes = lookalikes(profiles);
@@ -798,14 +828,25 @@ export class PerceptionBridge {
     if (!this.voiceReady) throw new Error(this.voiceDetail ?? VOICE_MESSAGES.unavailable);
     if (!this.db.prepare('SELECT id FROM profiles WHERE id = ?').get(profileId))
       throw new Error('Profil introuvable.');
-    if (this.wakeStreams.size === 0)
-      throw new Error('Le micro du miroir n’écoute pas : ouvrez le miroir, mot d’appel activé.');
-    if (['connecting', 'ready'].includes(this.controller.sessionState().phase))
+    if (this.voiceEnrollment) throw new Error('Un enregistrement de voix est déjà en cours.');
+    if (['connecting', 'ready', 'closing'].includes(this.controller.sessionState().phase))
       throw new Error('Attendez la fin de la conversation en cours.');
+    const now = this.now();
+    const mirror = [...this.wakeStreams.entries()].findLast(
+      ([, stream]) =>
+        stream.source.kind === 'mirror' &&
+        stream.lastForwardedAt !== null &&
+        now - stream.lastForwardedAt <= WAKE_RECENT_MS,
+    );
+    if (!this.wakeReady || !mirror)
+      throw new Error(
+        'Le micro du miroir n’écoute pas. Ouvrez le miroir, activez la voix et le mot d’appel, puis réessayez.',
+      );
     this.voiceEnrollment = {
       id: randomUUID(),
+      streamId: mirror[0],
       profileId,
-      expiresAt: this.now() + VOICE_ENROLLMENT_MS,
+      expiresAt: now + VOICE_ENROLLMENT_MS,
       speechSeconds: 0,
       requiredSeconds: 20,
       wakes: 0,
@@ -829,21 +870,24 @@ export class PerceptionBridge {
     );
     this.refreshProfiles();
   }
-  setVoiceThreshold(threshold: number, margin: number) {
+  /** Les seuils et la confirmation du visage sont reçus et enregistrés ensemble. */
+  setVoiceSettings(
+    threshold: number,
+    margin: number,
+    cameraConfirms = this.controller.isCameraConfirms(),
+  ): string | null {
     if (!(threshold >= 0.2 && threshold <= 0.9) || !(margin >= 0 && margin <= 0.5))
       throw new Error('Seuil de la voix invalide.');
+    const conflict = this.controller.cameraConfirmationConflict(cameraConfirms);
+    if (conflict) return conflict;
     this.db
-      .prepare('UPDATE voice_recognition_preferences SET threshold = ?, margin = ? WHERE id = 1')
-      .run(threshold, margin);
+      .prepare(
+        'UPDATE voice_recognition_preferences SET threshold = ?, margin = ?, camera_confirms = ? WHERE id = 1',
+      )
+      .run(threshold, margin, Number(cameraConfirms));
+    this.controller.setCameraConfirms(cameraConfirms);
     this.refreshProfiles();
-  }
-  /** Choix du mode : la voix seule, ou la voix ouvre et la caméra confirme avant les données. */
-  setCameraConfirms(enabled: boolean) {
-    this.db
-      .prepare('UPDATE voice_recognition_preferences SET camera_confirms = ? WHERE id = 1')
-      .run(Number(enabled));
-    this.controller.setCameraConfirms(enabled);
-    this.changed();
+    return null;
   }
   private endVoiceEnrollment(ok: boolean, message: string) {
     const enrollment = this.voiceEnrollment;
@@ -855,6 +899,8 @@ export class PerceptionBridge {
   private completeVoiceEnrollment(event: { id?: unknown; templates?: unknown }) {
     const enrollment = this.voiceEnrollment;
     if (!enrollment || event.id !== enrollment.id) return;
+    if (enrollment.expiresAt <= this.now())
+      return this.endVoiceEnrollment(false, VOICE_MESSAGES.expired);
     const received = Array.isArray(event.templates) ? (event.templates as unknown[]) : [];
     const templates: number[][] = [];
     for (const vector of received.length >= 4 && received.length <= 16 ? received : []) {
@@ -865,7 +911,7 @@ export class PerceptionBridge {
       )
         break;
       const norm = Math.hypot(...(vector as number[]));
-      if (!(norm > 0.01)) break;
+      if (!Number.isFinite(norm) || norm <= 0.01) break;
       templates.push((vector as number[]).map((v) => v / norm));
     }
     if (templates.length < 4 || templates.length !== received.length)

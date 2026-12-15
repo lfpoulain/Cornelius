@@ -1,53 +1,64 @@
 # La reconnaissance de la voix
 
-Cornelius reconnaît la personne qui dit « Cornelius », sans caméra. Le profil reconnu ouvre la conversation avec sa mémoire, ses sources et ses agents, comme un visage reconnu. Tout se passe sur cet ordinateur.
+Dire « Cornelius » ouvre la conversation si vous avez choisi le [mot d’appel](mot-d-appel.md). Mémoriser une voix permet en plus de reconnaître **qui** vient de parler. Cette étape est facultative et ne change pas la voix avec laquelle Cornelius vous répond.
+
+La reconnaissance se fait sur l’ordinateur de Cornelius. Une voix reconnue permet d’utiliser le prénom et le style de la personne avant même que la caméra s’allume. L’accès aux données dépend du [mode choisi](#les-deux-modes). Sur le miroir, la [mémoire des conversations](memoire.md) exige toujours que la caméra reconnaisse une personne seule.
 
 ## Installer
 
-La reconnaissance de la voix accompagne le [mot d’appel](mot-d-appel.md). `scripts/install-linux.sh` l’installe avec lui, et l’application Home Assistant la reçoit à la construction de son image. Son paquet (`sherpa-onnx`) et son modèle (`campplus.onnx`) s’installent **à part** : ils ne sont pas téléchargés avec les modèles de base.
+Choisissez le niveau dont vous avez besoin. Pour le mot d’appel seul, utilisez `--wake` sous Linux ou `-Wake` sous Windows. Pour reconnaître aussi la personne, la commande suivante installe les deux fonctions. Lancez uniquement celle de votre système depuis le dossier de Cornelius.
 
-Sur une installation déjà en place (mise à jour par l’administration, `scripts/update.sh` ou `scripts/update.ps1`), ajoutez-les à la main.
+```sh
+scripts/install-linux.sh --voice
+```
 
-Sous Linux :
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Voice
+```
+
+L’application Home Assistant intègre la reconnaissance de la voix lors de sa construction.
+
+Si Cornelius est déjà installé, vous pouvez relancer cette même commande. Les mises à jour depuis l’administration ou les scripts de mise à jour entretiennent la reconnaissance de la voix si elle est déjà installée. Elles ne l’ajoutent pas automatiquement.
+
+<details>
+<summary>Installation manuelle du paquet et du modèle</summary>
+
+Ces commandes ajoutent `sherpa-onnx` et `campplus.onnx` à une installation où le mot d’appel fonctionne déjà.
+
+**Linux**
 
 ```sh
 .venv/bin/python -m pip install -r perception/requirements-voice.txt
 .venv/bin/python perception/download_models.py --voice
 ```
 
-Sous Windows :
+**Windows**
 
 ```powershell
 .venv\Scripts\python -m pip install -r perception\requirements-voice.txt
 .venv\Scripts\python perception\download_models.py --voice
 ```
 
-Puis relancez Cornelius. Sans ce paquet ou sans le modèle, la carte de l’administration indique que la reconnaissance de la voix est indisponible ; le reste fonctionne comme avant.
+</details>
+
+Relancez Cornelius. Si un élément manque, ouvrez **Le foyer et les visages → Reconnaissance de la voix** pour retrouver la commande adaptée à votre installation.
 
 ## Mémoriser une voix
 
-Administration → **Le foyer et les visages** → **Reconnaissance de la voix** → **Mémoriser la voix**. La personne lit le texte affiché, près du miroir. Il faut 20 s de parole et trois « Cornelius » entendus ; un compteur suit la lecture. Pendant la lecture, « Cornelius » n’ouvre pas de conversation.
+1. Dans **Quand il écoute**, choisissez le mot d’appel « Cornelius ». Ouvrez le miroir, touchez **Activer la voix** si le bouton apparaît et attendez la fin de toute conversation.
+2. Gardez le miroir ouvert. Dans l’administration, ajoutez la personne au foyer si nécessaire. Dépliez **Le foyer et les visages → Reconnaissance de la voix**, puis sélectionnez **Mémoriser la voix** à côté de son nom.
+3. Lisez le texte à voix haute, seul, près du **micro du miroir**. Le compteur vise 20 secondes de parole et trois « Cornelius ». Continuez à lire si des mots manquent. Après 35 secondes de parole, Cornelius essaie de mémoriser la voix même sans les trois appels. La lecture prend fin au bout de deux minutes au maximum.
 
-Le son vient du micro du miroir, par le flux du mot d’appel : le miroir doit être ouvert, mot d’appel activé. C’est le même micro qui sert ensuite à reconnaître la voix.
-
-## Fonctionnement
-
-- **Moteur** : empreinte vocale CAM++ de 3D-Speaker (entraînée sur VoxCeleb, Apache 2.0, 29 Mo), calculée par [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) sur le processeur : 17 ms pour 1,5 s de son sur un i5-9400.
-- **Mémorisation** : la parole (détectée par Silero) est découpée en fenêtres de 3 s, une empreinte par fenêtre ; celles qui s’éloignent du centre sont écartées. Les « Cornelius » lus dans le texte donnent jusqu’à 4 empreintes courtes, comparables au mot d’appel. Au plus 16 empreintes par profil, dans la table `profile_voices`.
-- **Au mot d’appel** : la perception garde les 2 dernières secondes de chaque flux de veille. À la détection, le passage parlé est gardé d’un seul tenant, avec 100 ms de marge, puis comparé aux empreintes des profils : score = moyenne des trois meilleures ressemblances (cosinus). Il faut dépasser le seuil (0,45 ; 0,35 sur le mot seul, qui dure moins d’une seconde) et distancer le second profil (écart 0,08). Le profil est choisi avant l’ouverture.
-- **Sur la demande** : si la conversation est encore anonyme, les 3 premières secondes de parole confirment. Dans les étapes 1 et 4, le profil rejoint la conversation sans la redémarrer.
-- **Priorités** : un choix explicite et un visage reconnu devant le miroir l’emportent sur la voix.
-- **Miroir** : le prénom reconnu s’affiche tout de suite, avant que la caméra ne s’allume. Quand elle voit une seule personne encore inconnue, c’est la personne reconnue à la voix : le miroir garde son prénom et la mémoire lui attribue la conversation.
-- **Réglage** : la carte montre les 20 dernières identifications (scores seulement) et règle le seuil et l’écart.
+Pendant cette étape, le mot d’appel ne déclenche aucune conversation. Les micros des satellites ne participent pas à la lecture. Si le miroir perd son micro ou si un autre onglet prend la main, réactivez le micro sur le miroir voulu et recommencez. Une lecture interrompue garde l’ancienne empreinte.
 
 ## Les deux modes
 
-La reconnaissance de la voix est désactivée tant qu’aucune voix n’est mémorisée, et une voix ne se mémorise que depuis l’administration, par la personne. Ensuite, un choix dans la carte **Reconnaissance de la voix** :
+Dans **Reconnaissance de la voix**, l’option **La voix ouvre, la caméra confirme** détermine quelles données Cornelius peut utiliser quand il reconnaît votre voix. Modifiez cette option entre deux conversations pour qu’elle s’applique dès la suivante.
 
-- **Voix seule** (défaut) : la voix suffit à reconnaître la personne, données personnelles comprises (mémoire, rappels, courriels, commandes réservées à un membre). C’est le plus simple. La carte prévient qu’un enregistrement de la voix peut tromper ce mode.
-- **La voix ouvre, la caméra confirme** : une conversation ouverte à la voix s’ouvre bien au nom de la personne (prénom et style), mais reste au niveau du **foyer** pour les données personnelles tant que la caméra n’a pas confirmé le visage. La caméra s’allume alors pendant la conversation (son voyant aussi) ; dès qu’elle reconnaît le visage, les données personnelles rejoignent la conversation, sans la redémarrer. Sans caméra, ou si le visage n’est pas reconnu, la conversation reste au foyer.
+- **Voix seule** (par défaut). Une voix reconnue peut donner accès aux sources, rappels, courriels et commandes réservées à un membre. Un enregistrement de la voix peut tromper ce mode.
+- **La voix ouvre, la caméra confirme.** Cornelius utilise le prénom et le style de la personne. Seules les données du **foyer** sont disponibles tant que la caméra n’a pas confirmé le visage. Cette vérification allume la caméra pendant la conversation. La reconnaissance du visage donne accès aux données sans avoir à redémarrer la conversation. Sans caméra ou sans visage reconnu, la conversation reste au niveau du foyer.
 
-La voix sert à personnaliser, jamais à autoriser une action sensible.
+Dans les deux modes, la consultation et la création de souvenirs sur le miroir exigent aussi le consentement de la personne et la reconnaissance de son visage par la caméra pendant qu’elle est seule. Un prénom à l’écran ne prouve pas l’identité de la personne qui parle.
 
 ## Caméra seulement au mot d’appel
 
@@ -58,7 +69,13 @@ La voix sert à personnaliser, jamais à autoriser une action sensible.
 - Cornelius salue comme d’habitude : on dit « Cornelius », puis on attend son bonjour.
 - Réservé aux membres du foyer : une voix reconnue ouvre tout de suite. Sinon (aucune voix mémorisée, voix trop basse, reconnaissance non installée), la caméra s’allume et un visage reconnu dans les 6 s ouvre encore la conversation, après le temps de démarrage de la caméra. Ni voix ni visage reconnu : rien ne s’ouvre, et l’administration affiche « Mot d’appel sans suite ».
 
-Techniquement, l’option est l’étape 4 ; réservée aux membres, elle garde « personnes reconnues » (voir `shared/opening.ts`). Les pages **Caméra et reconnaissance** et **Le foyer et les visages** gardent la caméra allumée tant qu’elles sont ouvertes, le temps des réglages.
+Les pages **Caméra et reconnaissance** et **Le foyer et les visages** gardent la caméra allumée tant qu’elles sont ouvertes, le temps des réglages. Quittez ces pages pour vérifier le comportement en veille.
+
+## Si plusieurs personnes parlent
+
+**L’empreinte aide à choisir le profil à l’ouverture. Elle ne filtre pas le son de la conversation.** Si Alice dit « Cornelius » puis que Paul pose une question à côté, le service vocal peut entendre Paul et lui répondre dans la conversation d’Alice. Lorsque les deux parlent ensemble, le micro peut capter les deux voix.
+
+La confirmation par le visage limite l’accès aux données avant confirmation. Elle ne détermine pas qui prononce chaque phrase. De même, le réglage de Localive **Attendre la réponse avant de réécouter** ne couvre que le temps de réflexion. Si une conversation privée commence à côté du miroir, terminez la session. Augmenter le seuil de reconnaissance ne supprimera pas les voix voisines.
 
 ## Limites
 
@@ -69,6 +86,19 @@ Techniquement, l’option est l’étape 4 ; réservée aux membres, elle garde 
 ## Vie privée
 
 Aucun son n’est conservé ni journalisé. Les empreintes restent sur cet ordinateur. Elles sont effacées avec le profil, ou par **Oublier la voix**, et retirées aussi des sauvegardes de la base.
+
+## Fonctionnement
+
+Dans **Réglages avancés**, les scores des 20 dernières identifications aident à comprendre pourquoi un profil a été retenu. Gardez les valeurs par défaut pour commencer.
+
+| Réglage | Valeur par défaut | Rôle |
+|---|---|---|
+| Seuil | 0,45 | Ressemblance minimale avec un profil. Pour le mot d’appel seul, le seuil est réduit de 0,10. |
+| Écart avec le second | 0,08 | Différence minimale entre les deux meilleurs profils. En dessous, Cornelius ne choisit personne. |
+
+Le service de perception garde en mémoire vive les deux dernières secondes de chaque flux de veille. Au mot d’appel, il isole le passage parlé avec 100 ms de marge et le compare aux empreintes des profils. Le score est la moyenne des trois meilleures ressemblances cosinus. Si la conversation reste anonyme, les trois premières secondes de parole peuvent encore permettre l’identification sans redémarrer la conversation.
+
+L’empreinte vocale CAM++ de 3D-Speaker est calculée sur le processeur par [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Lors de la mémorisation, Silero repère la parole. Chaque fenêtre de trois secondes donne une empreinte et les plus éloignées du centre sont écartées. Les « Cornelius » lus dans le texte donnent jusqu’à quatre empreintes courtes, pour un maximum de seize empreintes par profil dans `profile_voices`.
 
 ## Mesures
 

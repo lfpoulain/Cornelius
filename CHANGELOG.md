@@ -6,6 +6,29 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### V1 en bêta
+
+- **Première conversation.** Le guide distingue le regard, le mot « Cornelius » et l’identification facultative de la personne. Le diagnostic et les prérequis suivent le mode d’ouverture. Un parcours sans inscription est documenté pour Windows et Linux.
+- **Voix et modèles.** Choix du fournisseur et clé manquante réunis. Serveur Live, délégation et extraction des souvenirs sont repliés. La détection des modèles de mémoire ne modifie plus les choix enregistrés. Le blocage des services IA interrompt aussi la détection.
+- **Localive.** Choix direct dans *Voix et modèles*, adresse et jeton facultatif séparés d’OpenAI, découverte du moteur et des noms des voix. Les anciennes connexions Live conservent leurs réglages. La migration garde les choix précédents et compte le temps Localive séparément. [Configuration](docs/fonctionnalites/fournisseur-vocal.md#utiliser-localive).
+- **Fournisseurs vocaux.** Passage à `gpt-live-1.1` chez OpenAI, sans changement de modèle sur les serveurs compatibles. Les satellites gardent leurs outils audio après une actualisation. Grok attend la fin de la lecture avant de reprendre après une commande. Une perte audio isolée ne coupe plus Mistral. Les consignes limitent le bavardage pendant les recherches.
+- **Modules et clés.** Les favoris, les sources configurées et les affichages permanents ont chacun un filtre. Les brouillons gardent leur propriétaire. Modifier le nom ou l’affichage conserve le dernier relevé. Le catalogue distingue les modules indisponibles des changements en attente de redémarrage. *Clés et accès* affiche les clés configurées et permet d’en ajouter une à la fois.
+- **Vie privée.** Le profil de conversation, l’accès aux données et les conditions pour mémoriser sont vérifiés séparément. La caméra peut confirmer la voix même sans vision locale. Le bouton de démarrage et le déclencheur Home Assistant respectent aussi l’accès réservé au foyer avec caméra au mot d’appel. Seul le micro actif du miroir sert à mémoriser une voix.
+- **Son.** Le miroir attend la fin des activités avant rechargement et libère le micro quand un autre onglet prend le relais. Les alarmes locales restent audibles si l’IA est bloquée. Les annonces revérifient la disponibilité du miroir avant la lecture.
+- **Installation et mise à jour.** [Index des commandes](scripts/README.md), vérification du serveur, des processus et des redémarrages, meilleure remontée des échecs et protection contre les installations concurrentes.
+
+### 2026-12-15 : reconnaissance de la voix, option d’installation
+
+**Ajouté**
+
+- **Option `-Voice` (Windows) et `--voice` (Linux) des installateurs**, qui installe la [reconnaissance de la voix](docs/fonctionnalites/reconnaissance-de-la-voix.md) avec le mot d’appel. Elle reste à part : `-Wake` et `--wake` n’installent plus que le mot d’appel, et une mise à jour ne l’installe jamais. Déjà installée, elle suit la mise à jour (paquet `sherpa-onnx` et modèle `campplus.onnx`).
+
+**Modifié**
+
+- **La carte Reconnaissance de la voix donne la commande à lancer** quand le paquet ou le modèle manque, au lieu du nom de l’erreur (« ModuleNotFoundError »).
+- **Mémoriser une voix** : la barre n’est pleine qu’avec les 20 s de parole et les trois « Cornelius », et la carte demande encore « Cornelius » quand il en manque.
+- **Vision locale et génération d’images sur ce PC** : l’étape **Activer** reste verrouillée tant que le modèle n’est pas installé, au lieu de proposer des choix sans effet. Dans les listes, une option indisponible est grisée.
+
 ### 2026-12-15 : vision locale plus rapide sur le processeur
 
 **Modifié**

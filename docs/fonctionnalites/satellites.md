@@ -80,7 +80,7 @@ N’appuyez pas sur **RST** en tenant **BOOT** : la carte passerait en mode de p
 ## Où va le son
 
 - **En veille**, le satellite envoie le son de son micro à l’ordinateur de Cornelius, par le réseau local et chiffré, seulement quand Cornelius écoute « Cornelius ». C’est l’ordinateur qui cherche le mot, avec le même modèle que pour le miroir. Rien ne part sur Internet.
-- **Pendant la conversation**, le son passe par l’ordinateur de Cornelius, qui le transmet à OpenAI, comme pour le miroir. La voix de Cornelius revient par le même chemin.
+- **Pendant la conversation**, le son passe par l’ordinateur de Cornelius, qui le transmet au [fournisseur vocal choisi](fournisseur-vocal.md). La voix de Cornelius revient par le même chemin.
 - **Micro coupé** (bouton BOOT), le satellite n’envoie rien.
 
 Voir aussi [Confidentialité](../reference/confidentialite.md).

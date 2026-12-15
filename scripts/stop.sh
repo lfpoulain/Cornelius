@@ -10,18 +10,19 @@ init_dirs
 stopped=()
 for name in perception frontend backend; do
   pid="$(read_pid "$name")"
-  if [ -n "$pid" ] && stop_pid "$pid"; then stopped+=("$name (PID $pid)"); fi
+  if service_matches "$pid" "$name" && stop_pid "$pid"; then stopped+=("$name (PID $pid)"); fi
   rm -f "$RUN_DIR/$name.pid"
 done
 
-# Processus orphelins : ceux qui écoutent les ports, puis les workers Python.
-for port in "$(dev_port)" "$(server_port)"; do
+# Après un redémarrage depuis l’administration, le serveur a changé de PID.
+for name in frontend backend; do
+  if [ "$name" = frontend ]; then port="$(dev_port)"; else port="$(server_port)"; fi
   owner="$(port_owner "$port")"
-  if [ -n "$owner" ] && stop_pid "$owner"; then stopped+=("port $port (PID $owner)"); fi
+  if service_matches "$owner" "$name" && stop_pid "$owner"; then stopped+=("port $port (PID $owner)"); fi
 done
-for pattern in 'perception/worker.py' 'image_generation/worker.py'; do
-  for pid in $(worker_pids "$pattern"); do
-    if stop_pid "$pid"; then stopped+=("$pattern (PID $pid)"); fi
+for name in perception image; do
+  for pid in $(worker_pids "$name"); do
+    if stop_pid "$pid"; then stopped+=("$name (PID $pid)"); fi
   done
 done
 

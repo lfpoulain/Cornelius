@@ -13,7 +13,6 @@ import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 const minutes = (seconds: number) => Math.round(seconds / 6) / 10;
 
 function line(label: string, period: VoiceUsagePeriod, currency: string) {
-  // Le coût ne porte que sur le temps passé avec Mistral, facturé à la minute.
   const metered =
     period.meteredSeconds === period.seconds
       ? ''
@@ -44,17 +43,13 @@ function line(label: string, period: VoiceUsagePeriod, currency: string) {
   );
 }
 
-/**
- * Temps de conversation par fournisseur. Seul Mistral facture la voix à la minute : le coût
- * estimé ne porte que sur ce temps-là.
- */
+/** Temps de conversation et estimations pour les fournisseurs facturés à la minute. */
 export function VoiceUsageCard({
   phase,
   provider,
   run,
 }: {
   phase: SessionState['phase'];
-  /** Fournisseur de la conversation : le prix par minute ne concerne que Mistral. */
   provider: VoiceProvider | undefined;
   run: RunAction;
 }) {
@@ -105,13 +100,11 @@ export function VoiceUsageCard({
       <CardHeader>
         <CardTitle>Temps de conversation</CardTitle>
         <CardDescription>
-          Durée des conversations vocales, par jour du foyer.{' '}
-          {xaiMetered
-            ? 'xAI facture Grok Voice à la minute (0,08 $ US selon xAI) : avec un prix saisi ici, le coût du temps passé avec Grok est estimé. Ce n’est qu’une estimation : chez xAI, les appels d’outils et la recherche web sont facturés en plus de la minute (voyez la console xAI). '
-            : ''}
-          {metered
-            ? 'Mistral facture la voix à la minute : avec un prix saisi ici, le coût du temps passé avec Mistral est estimé (vérifiez-le chez Mistral). Le temps passé avec OpenAI, facturé aux jetons, est compté sans coût.'
-            : 'OpenAI facture aux jetons (voix, délégation, recherche web, images) : aucun coût n’est estimé ici, consultez la console OpenAI.'}
+          {metered || xaiMetered
+            ? 'Indiquez votre tarif à la minute pour Mistral ou xAI. L’estimation exclut les outils, les recherches, Localive et les services OpenAI.'
+            : provider === 'localive'
+              ? 'Durée pour tout le foyer. Cornelius comptabilise le temps passé avec Localive sans en estimer le coût.'
+              : 'Durée pour tout le foyer. Consultez votre fournisseur pour la facture.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -124,14 +117,15 @@ export function VoiceUsageCard({
             </div>
           )}
         </ResourceState>
-        {announce.data && (announce.data.enabled || announce.data.usage.month.count > 0) && (
-          <p className="text-xs text-muted-foreground">
-            Annonces de Home Assistant ce mois-ci : {announce.data.usage.month.count} (
-            {announce.data.usage.month.characters} caractères). Elles ne comptent pas dans la durée
-            ci-dessus : le fournisseur facture leur synthèse à part, au caractère (voyez sa
-            console).
-          </p>
-        )}
+        {announce.data &&
+          ((announce.data.enabled && provider !== 'localive') ||
+            announce.data.usage.month.count > 0) && (
+            <p className="text-xs text-muted-foreground">
+              Annonces de Home Assistant ce mois-ci : {announce.data.usage.month.count} (
+              {announce.data.usage.month.characters} caractères). Leur synthèse est facturée
+              séparément. Ces annonces sont exclues de la durée affichée.
+            </p>
+          )}
         {(metered || xaiMetered) && (
           <div className="flex flex-wrap gap-4">
             {metered && (
@@ -153,7 +147,7 @@ export function VoiceUsageCard({
               <Field
                 id="voice-price-xai"
                 label="Prix par minute (Grok)"
-                help="0,08 en $ US selon xAI. Vide : pas d’estimation."
+                help="Vide : pas d’estimation. De 0 à 10."
                 className="max-w-40"
               >
                 <DecimalInput

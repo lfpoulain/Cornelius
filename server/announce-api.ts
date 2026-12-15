@@ -20,7 +20,7 @@ const statusSchema = compile<{ id: string; status: 'ended' | 'error'; reason?: s
 
 /** Refus quand aucun jeton n’est configuré : dit à Home Assistant, et repris par l’administration. */
 export const ANNOUNCE_TOKEN_REQUIRED =
-  'Les annonces exigent un jeton : configurez CORNELIUS_TRIGGER_TOKEN dans l’administration (Clés et accès) et envoyez-le dans l’en-tête Authorization.';
+  'Les annonces exigent un jeton de déclenchement. Configurez-le dans « Clés et accès → Ajouter une clé » et envoyez-le dans l’en-tête Authorization.';
 
 /**
  * Garde des annonces : un texte libre, dit à voix haute et facturé à la synthèse. Contrairement

@@ -24,15 +24,38 @@ VISION_DEVICES = {"auto", "gpu", "cpu"}
 
 def load_environment():
     path = ROOT / ".env"
-    if path.exists():
-        values = {}
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip() and not line.lstrip().startswith("#") and "=" in line:
-                key, value = line.split("=", 1)
-                # Clé en double : la dernière ligne l’emporte, comme pour Node (--env-file).
-                values[key.strip()] = value.strip().strip('"').strip("'")
-        for key, value in values.items():
-            os.environ.setdefault(key, value)
+    if not path.exists():
+        return
+    values = {}
+    lines = iter(path.read_text(encoding="utf-8-sig").splitlines())
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        parts = key.split()
+        if len(parts) == 2 and parts[0] == "export":
+            parts = parts[1:]
+        if len(parts) != 1:
+            continue
+        # Comme le serveur Node, ignorer les commentaires hors des guillemets.
+        value = value.strip()
+        if value.startswith(("'", '"', "`")):
+            quote, value = value[0], value[1:]
+            while quote not in value:
+                following = next(lines, None)
+                if following is None:
+                    break
+                value += "\n" + following
+            value = value.partition(quote)[0]
+            if quote == '"':
+                value = value.replace("\\n", "\n")
+        else:
+            value = value.partition("#")[0].strip()
+        values[parts[0]] = value
+    # La dernière ligne l’emporte. L'environnement fourni par le système reste prioritaire.
+    for key, value in values.items():
+        os.environ.setdefault(key, value)
 
 class VisionUnavailable(RuntimeError):
     """Le message de cette erreur est lisible tel quel dans l’administration."""

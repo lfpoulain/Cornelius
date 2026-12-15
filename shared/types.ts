@@ -119,6 +119,8 @@ export interface MirrorState {
   setup?: MirrorSetup;
   openaiBlocked: boolean;
   privacyMode: boolean;
+  /** En veille, le mode voix peut masquer les personnes affichées tout en refusant le démarrage. */
+  privacyBlocked?: boolean;
   advancedAudioBuffer: boolean;
   /** Taille de l’orbe sur le miroir, en pourcentage (100 : taille d’origine). Absent : 100. */
   orbScale?: number;
@@ -183,6 +185,8 @@ export interface MirrorState {
    * absent des anciens serveurs : non.
    */
   faceEnrollment?: boolean;
+  /** Le micro du miroir enregistre une voix. Les anciens serveurs ne publient pas ce champ. */
+  voiceEnrollment?: boolean;
   voice: VoiceActivity;
   /** Recherche web hébergée en cours pour la conversation Live active. */
   webSearchActive?: boolean;

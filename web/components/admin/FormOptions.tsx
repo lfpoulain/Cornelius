@@ -28,23 +28,25 @@ export function FormOptions({
   }, [forceOpen]);
   return (
     <details
-      className={cn('group rounded-md border', className)}
+      className={cn('group/options min-w-0 rounded-md border', className)}
       open={open || forceOpen}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md px-3 py-2 text-sm font-medium hover:bg-secondary/40 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md px-3 py-3 text-sm font-medium hover:bg-secondary/40 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 wrap-anywhere">
           {title}
           {summary && (
-            <span className="ml-2 font-normal break-words text-muted-foreground">{summary}</span>
+            <span className="mt-1 block text-xs font-normal text-muted-foreground sm:mt-0 sm:ml-2 sm:inline sm:text-sm">
+              {summary}
+            </span>
           )}
         </span>
         <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          className="size-4 shrink-0 text-muted-foreground transition-transform group-open/options:rotate-180"
           aria-hidden="true"
         />
       </summary>
-      <div className="grid gap-4 border-t p-3 sm:grid-cols-2">{children}</div>
+      <div className="grid min-w-0 gap-4 border-t p-3 sm:grid-cols-2">{children}</div>
     </details>
   );
 }

@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test';
 import type { WebSocket } from 'ws';
 import type { SessionConfig } from 'openai/resources/live/live';
 import type { ConnectClientEvent, ConnectServerEvent } from 'openai/resources/live/sideband';
+import { toolResult } from '../shared/addons.js';
 import { openDatabase, ProfileRepository, SessionPreferences } from '../server/storage.js';
 import { SessionController } from '../server/controller.js';
 import { LiveTransport } from '../server/live/transport.js';
@@ -17,7 +18,10 @@ import type { PerceptionBridge } from '../server/perception.js';
 const bureau = { id: 'sat-bureau', name: 'Bureau' };
 
 /** Contrôleur réel, transport Live réel, passerelle simulée (aucun appel à OpenAI). */
-function fixture(t: TestContext) {
+function fixture(
+  t: TestContext,
+  integrations: ConstructorParameters<typeof LiveTransport>[3] = {},
+) {
   const db = openDatabase(':memory:');
   let now = Date.now();
   const profiles = new ProfileRepository(db);
@@ -47,7 +51,7 @@ function fixture(t: TestContext) {
     gateway,
     () => preferences.getOpenAIBlocked(),
     new DiagnosticLog(),
-    {},
+    integrations,
     () => now,
   );
   const controller = new SessionController(profiles, live, () => now, preferences);
@@ -101,6 +105,7 @@ test('satellite : session Live sur WebSocket, voix seule, sans navigateur ni cam
   // Un miroir ouvert ne se greffe pas sur la conversation du satellite.
   assert.throws(() => f.live.offer(f.controller.scope(), 'sdp'), /satellite/u);
   const session = f.sessions[0]!;
+  assert.equal(session.model, 'gpt-live-1.1');
   assert.deepEqual(session.audio?.format, { type: 'audio/pcm', rate: 16000 });
   assert.equal('client' in session, false);
   assert.match(String(session.instructions), /Satellite audio/u);
@@ -136,6 +141,66 @@ test('satellite : session Live sur WebSocket, voix seule, sans navigateur ni cam
   f.controller.setBrowserAudioReady(false);
   assert.equal(f.controller.sessionState().phase, 'ready');
   assert.deepEqual(f.controller.sessionState().satellite, bureau);
+});
+
+test('satellite rattaché : une actualisation Hermes conserve les outils vocaux et refuse ceux du miroir', async (t) => {
+  const calls: string[] = [];
+  const f = fixture(t, {
+    imageGeneration: {
+      tools: () => [{ name: 'image__generate', description: 'Créer une image', parameters: {} }],
+      handles: (name) => name === 'image__generate',
+      generate: async () => {
+        calls.push('image__generate');
+        return { tool: toolResult('succeeded', 'Image générée.'), card: null };
+      },
+    },
+  });
+  f.live.attachVision({
+    tools: () => [{ name: 'vision__look', description: 'Regarder', parameters: {} }],
+    handles: (name) => name === 'vision__look',
+    look: async () => {
+      calls.push('vision__look');
+      return toolResult('succeeded', 'Image observée.');
+    },
+  });
+  f.live.attachSatelliteVolume(() => toolResult('succeeded', 'Volume réglé.'));
+  const profile = f.profiles.create('Léa');
+  assert.equal(f.controller.satelliteWake({ ...bureau, profileId: profile.id }), true);
+  f.emit({ type: 'session.started', event_id: 'e1', session: { id: 'live_sat' } });
+  f.live.refreshAgentTools(profile.id);
+  const update = f.sent.findLast((event) => event.type === 'session.update');
+  const delegation = update?.session.delegation;
+  assert.ok(delegation?.type === 'responses');
+  const names = (delegation.responses?.tools ?? []).map((tool) =>
+    'name' in tool ? tool.name : '',
+  );
+  assert.ok(names.includes('satellite__volume'));
+  const excluded = ['ui__show_luna_card', 'vision__look', 'image__generate'];
+  for (const name of excluded) assert.equal(names.includes(name), false, name);
+
+  // Même si le fournisseur demande un outil absent de la liste, il ne doit jamais s’exécuter.
+  for (const name of excluded) {
+    f.emit({
+      type: 'response.event',
+      delegation_id: name,
+      event: {
+        type: 'response.output_item.done',
+        item: { type: 'function_call', call_id: name, name, arguments: '{}', status: 'completed' },
+      },
+    });
+  }
+  await Promise.resolve();
+  assert.deepEqual(calls, []);
+  const outputs = f.sent.filter((event) => event.type === 'response.item.create');
+  assert.deepEqual(
+    outputs.map(({ item }) => {
+      assert.ok(item.type === 'function_call_output');
+      assert.equal(JSON.parse(String(item.output)).status, 'failed');
+      return item.call_id;
+    }),
+    excluded,
+  );
+  assert.equal(f.controller.sessionState().phase, 'ready');
 });
 
 test('satellite : son relayé, semi-duplex pendant que Cornelius parle', (t) => {

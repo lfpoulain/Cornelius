@@ -1,18 +1,15 @@
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
-import { Boxes, ExternalLink, KeyRound, Sparkles, type LucideIcon } from 'lucide-react';
-import type {
-  CustomProviderSettings,
-  CustomProviderView,
-  MemoryProvider,
-} from '../../../shared/custom-provider';
-import { defaultMemoryFallback } from '../../../shared/custom-provider';
-import { NativeSelect, NativeSelectOption } from '../ui/native-select';
+import { ExternalLink, KeyRound, Plus } from 'lucide-react';
 import type { SecretView } from '../../../shared/types';
+import { secretValueError } from '../../../shared/secrets';
 import { api } from '../../api';
 import { addonIcon } from './addon-icons';
 import type { RunAction } from './types';
 import { ConfirmAction, ResourceState } from './shared';
 import { useAdminResource } from './useAdminResource';
+import { useUnsavedChanges } from './unsaved';
+import { NativeSelect, NativeSelectOption } from '../ui/native-select';
+import { Label } from '../ui/label';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -27,7 +24,6 @@ function hostOf(url: string): string {
 }
 
 function status(secret: SecretView): string {
-  if (!secret.configured) return 'À renseigner';
   const end = secret.hint ? ` (se termine par ${secret.hint})` : '';
   return secret.source === 'admin' ? `Dans l’administration${end}` : `Dans le fichier .env${end}`;
 }
@@ -41,41 +37,59 @@ export function SecretField({
   run,
   onChanged,
   inline = false,
+  onDraftChange,
+  onCancel,
 }: {
   secret: SecretView;
   run: RunAction;
   onChanged: (secrets: SecretView[]) => void;
   /** Dans le bandeau d’un module : la saisie seule, sans état ni lien. */
   inline?: boolean;
+  onDraftChange?: (dirty: boolean) => void;
+  onCancel?: () => void;
 }) {
   const [editing, setEditing] = useState(!secret.configured);
   const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  useUnsavedChanges(value.length > 0);
   const [confirming, setConfirming] = useState(false);
   // « Effacer » disparaît pendant la confirmation : la ref lui rend le focus après « Annuler ».
   const eraseButton = useRef<HTMLButtonElement>(null);
-  const id = `secret-${secret.env}`;
+  const id = useId();
+  const invalid = secretValueError(value);
+  const showError = !!value && !!invalid;
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    const ok = await run(`Enregistré : ${secret.label}.`, async () => {
-      const result = await api.saveSecret(secret.env, value);
-      onChanged(result.secrets);
-    });
+    if (saving || !!invalid) return;
+    setSaving(true);
+    const ok = await run(
+      `Enregistrement de « ${secret.label} » terminé.`,
+      async () => {
+        const result = await api.saveSecret(secret.env, value);
+        onChanged(result.secrets);
+      },
+      { key: `secret-save-${secret.env}` },
+    );
+    setSaving(false);
     if (ok) {
       setValue('');
+      onDraftChange?.(false);
       setEditing(false);
     }
   };
   return (
-    <div className="space-y-3">
-      {!inline && (
+    <div className="min-w-0 max-w-full space-y-3">
+      {!inline && secret.configured && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Badge variant={secret.configured ? 'secondary' : 'outline'}>{status(secret)}</Badge>
-          {secret.configured && !editing && (
+          <Badge className="whitespace-normal" variant="secondary">
+            {status(secret)}
+          </Badge>
+          {!editing && !confirming && (
             <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
               Remplacer
             </Button>
           )}
-          {secret.source === 'admin' && !confirming && (
+          {secret.source === 'admin' && !editing && !confirming && (
             <Button ref={eraseButton} variant="ghost" size="sm" onClick={() => setConfirming(true)}>
               Effacer
             </Button>
@@ -97,6 +111,11 @@ export function SecretField({
           }}
         />
       )}
+      {editing && secret.source === 'env' && (
+        <p className="text-xs text-muted-foreground">
+          La nouvelle valeur aura priorité sur le fichier .env.
+        </p>
+      )}
       {editing && (
         <form className="flex flex-wrap gap-2" onSubmit={(event) => void save(event)}>
           <label htmlFor={id} className="sr-only">
@@ -110,31 +129,45 @@ export function SecretField({
             className="min-w-0 flex-1 basis-48 font-mono"
             placeholder="Collez la valeur ici"
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            aria-invalid={showError || undefined}
+            aria-describedby={showError ? id + '-error' : undefined}
+            disabled={saving}
+            onChange={(event) => {
+              setValue(event.target.value);
+              onDraftChange?.(event.target.value.length > 0);
+            }}
           />
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={value.trim().length < 8}>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={saving || !!invalid}>
               Enregistrer
             </Button>
-            {secret.configured && (
+            {(secret.configured || onCancel) && (
               <Button
                 type="button"
+                disabled={saving}
                 variant="ghost"
                 size="sm"
                 onClick={() => {
                   setValue('');
                   setEditing(false);
+                  onDraftChange?.(false);
+                  onCancel?.();
                 }}
               >
                 Annuler
               </Button>
             )}
           </div>
+          {showError && (
+            <p id={id + '-error'} className="w-full text-xs text-destructive">
+              {invalid}
+            </p>
+          )}
         </form>
       )}
-      {secret.url && !inline && (
+      {secret.url && !inline && editing && (
         <a
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary underline underline-offset-4"
+          className="inline-flex max-w-full items-center gap-1 text-sm font-medium text-primary underline underline-offset-4 [overflow-wrap:anywhere]"
           href={secret.url}
           target="_blank"
           rel="noreferrer"
@@ -151,238 +184,148 @@ function SecretCard({
   secret,
   run,
   onChanged,
+  onDraftChange,
+  onCancel,
 }: {
   secret: SecretView;
   run: RunAction;
   onChanged: (secrets: SecretView[]) => void;
+  onDraftChange?: (dirty: boolean) => void;
+  onCancel?: () => void;
 }) {
   const Icon = secret.group === 'modules' ? addonIcon(secret.icon) : KeyRound;
   return (
-    <article className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card/50 p-4 shadow-sm">
-      <div className="flex min-w-0 items-start gap-3">
+    <article className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3">
+      <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
         <span
-          className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
           aria-hidden="true"
         >
-          <Icon className="size-5" />
+          <Icon className="size-4" />
         </span>
-        <div className="min-w-0 flex-1">
-          <h4 className="text-sm font-semibold leading-5">
-            {secret.label}
-            {secret.note ? (
-              <span className="font-normal text-muted-foreground"> ({secret.note})</span>
-            ) : null}
-          </h4>
-          <p className="mt-0.5 text-xs text-muted-foreground">{secret.usedBy}</p>
-          <code className="mt-1 block break-all text-[0.7rem] text-muted-foreground/80">
-            {secret.env}
-          </code>
+        <div className="min-w-0 break-words">
+          <h3 className="text-sm font-semibold">{secret.label}</h3>
+          {!secret.label.includes(secret.usedBy) && (
+            <p className="mt-0.5 text-xs text-muted-foreground">{secret.usedBy}</p>
+          )}
+          {!secret.configured && secret.note && (
+            <p className="mt-1 text-xs text-muted-foreground">{secret.note}</p>
+          )}
         </div>
       </div>
-      <div className="mt-auto">
-        <SecretField
-          key={`${secret.env}-${secret.configured}`}
-          secret={secret}
-          run={run}
-          onChanged={onChanged}
-        />
-      </div>
+      <SecretField
+        key={String(secret.configured)}
+        secret={secret}
+        run={run}
+        onChanged={onChanged}
+        onDraftChange={onDraftChange}
+        onCancel={onCancel}
+      />
     </article>
   );
 }
 
-function SecretGroup({
-  icon: Icon,
-  title,
-  description,
+/** Une seule nouvelle clé à la fois. Les clés existantes restent gérables, même pour
+ * un service désactivé ou lorsqu’elles viennent du fichier .env. */
+function SecretList({
   secrets,
   run,
   onChanged,
 }: {
-  icon: LucideIcon;
-  title: string;
-  description: string;
   secrets: SecretView[];
   run: RunAction;
   onChanged: (secrets: SecretView[]) => void;
 }) {
-  const headingId = useId();
-  if (secrets.length === 0) return null;
+  // Les raccourcis des modules ne ciblent que des services connus, jamais une valeur.
+  const [choice, setChoice] = useState<string | null>(() => {
+    const target =
+      location.hash === '#access/annonces'
+        ? 'CORNELIUS_TRIGGER_TOKEN'
+        : location.hash === '#access/openai'
+          ? 'OPENAI_API_KEY'
+          : null;
+    return secrets.some((item) => item.env === target && !item.configured) ? target : null;
+  });
+  const [dirty, setDirty] = useState(false);
+  const configured = secrets.filter((item) => item.configured);
+  const available = secrets
+    .filter((item) => !item.configured)
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
+  const selected = available.find((item) => item.env === choice);
+
+  function closePicker() {
+    setChoice(null);
+    setDirty(false);
+  }
+
   return (
-    <section className="space-y-3" aria-labelledby={headingId}>
-      <div className="flex items-start gap-2">
-        <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div>
-          <h3 id={headingId} className="text-sm font-semibold">
-            {title}
-          </h3>
-          <p className="text-xs text-muted-foreground">{description}</p>
+    <div className="space-y-4">
+      {configured.length > 0 ? (
+        <div className="divide-y border-y">
+          {configured.map((secret) => (
+            <SecretCard key={secret.env} secret={secret} run={run} onChanged={onChanged} />
+          ))}
         </div>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(22rem,100%),1fr))]">
-        {secrets.map((secret) => (
-          <SecretCard key={secret.env} secret={secret} run={run} onChanged={onChanged} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function CustomProviderForm({ run, keyConfigured }: { run: RunAction; keyConfigured: boolean }) {
-  const resource = useAdminResource(api.customProvider);
-  return (
-    <ResourceState resource={resource} loadingLabel="Lecture du fournisseur mémoire…">
-      {(initial) => (
-        <CustomProviderFields initial={initial} run={run} keyConfigured={keyConfigured} />
+      ) : (
+        choice === null && (
+          <p className="text-sm text-muted-foreground">
+            Aucune clé enregistrée. Ajoutez uniquement celle du service que vous utilisez.
+          </p>
+        )
       )}
-    </ResourceState>
-  );
-}
-
-function CustomProviderFields({
-  initial,
-  run,
-  keyConfigured,
-}: {
-  initial: CustomProviderView;
-  run: RunAction;
-  keyConfigured: boolean;
-}) {
-  const [view, setView] = useState(initial);
-  const [form, setForm] = useState<CustomProviderSettings>(initial);
-  const field = (key: keyof CustomProviderSettings, value: string) =>
-    setForm({ ...form, [key]: value });
-  // Un fournisseur personnalisé repart sans secours : rien ne sort de la maison sans choix assumé.
-  const chooseProvider = (memoryProvider: MemoryProvider) =>
-    setForm({ ...form, memoryProvider, memoryFallback: defaultMemoryFallback(memoryProvider) });
-  const models = view.models;
-  const custom = form.memoryProvider === 'custom';
-  return (
-    <section
-      className="min-w-0 space-y-4 rounded-xl border bg-muted/20 p-4"
-      aria-labelledby="custom-provider-settings"
-    >
-      <div>
-        <h3 id="custom-provider-settings" className="text-sm font-semibold">
-          Extraction des souvenirs
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          Après une conversation, un modèle la relit pour en tirer les souvenirs de la personne. Par
-          défaut, c’est OpenAI. Vous pouvez la confier à Mistral, ou à un serveur de la maison
-          (Ollama, LM Studio…) pour que rien ne sorte de chez vous.
-        </p>
-      </div>
-      <div className="block min-w-0 max-w-md space-y-1 text-sm">
-        <label htmlFor="custom-memoryProvider">Fournisseur mémoire</label>
-        <NativeSelect
-          id="custom-memoryProvider"
-          value={form.memoryProvider}
-          onChange={(event) => chooseProvider(event.target.value as MemoryProvider)}
-        >
-          <NativeSelectOption value="openai">OpenAI (par défaut)</NativeSelectOption>
-          <NativeSelectOption value="mistral">Mistral</NativeSelectOption>
-          <NativeSelectOption value="custom">
-            Mon serveur (API compatible OpenAI)
-          </NativeSelectOption>
-        </NativeSelect>
-        <p className="text-xs text-muted-foreground">
-          {custom
-            ? 'Indiquez ci-dessous l’adresse de votre serveur et le modèle à utiliser.'
-            : form.memoryProvider === 'mistral'
-              ? 'Avec la clé Mistral ci-dessus. Rien d’autre à régler.'
-              : 'Avec la clé OpenAI ci-dessus. Rien d’autre à régler.'}
-        </p>
-      </div>
-      {custom && (
-        <>
-          <div className="min-w-0 space-y-1 text-sm">
-            <label htmlFor="custom-baseUrl">URL de base</label>
-            <Input
-              id="custom-baseUrl"
-              type="url"
-              placeholder="http://serveur:port/v1"
-              aria-describedby="custom-baseUrl-help"
-              value={form.baseUrl}
-              onChange={(event) => field('baseUrl', event.target.value)}
-            />
-            <p id="custom-baseUrl-help" className="text-xs text-muted-foreground">
-              L’adresse de votre serveur, avec /v1. Sa clé se saisit plus haut, dans « Clé mémoire
-              personnalisée ».
-            </p>
-          </div>
-          <datalist id="custom-provider-models">
-            {models.map((model) => (
-              <option key={model} value={model} />
-            ))}
-          </datalist>
-          <div className="space-y-1 text-sm">
-            <label htmlFor="custom-memoryModel">Modèle mémoire</label>
-            <div className="flex flex-wrap gap-2">
-              <Input
-                id="custom-memoryModel"
-                className="min-w-0 flex-[1_1_14rem]"
-                list="custom-provider-models"
-                value={form.memoryModel}
-                onChange={(event) => field('memoryModel', event.target.value)}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!keyConfigured || !form.baseUrl}
-                onClick={() =>
-                  void run('Modèles compatibles détectés.', async () => {
-                    const saved = await api.saveCustomProvider(form);
-                    setView(saved);
-                    const discovered = await api.discoverCustomProviderModels();
-                    setView(discovered);
-                    setForm(discovered);
-                  })
-                }
+      {choice !== null && (
+        <div className="rounded-xl border bg-muted/20 p-4">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-0 flex-1 basis-60 space-y-2">
+              <Label htmlFor="secret-service">Service à configurer</Label>
+              <NativeSelect
+                id="secret-service"
+                wrapperClassName="w-full"
+                value={choice}
+                disabled={dirty}
+                onChange={(event) => setChoice(event.target.value)}
               >
-                Détecter les modèles
-              </Button>
+                <NativeSelectOption value="">Choisir un service…</NativeSelectOption>
+                {available.map((item) => (
+                  <NativeSelectOption key={item.env} value={item.env}>
+                    {item.env === 'XAI_API_KEY' ? 'Clé xAI (Grok Voice)' : item.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {models.length
-                ? `${models.length} modèle(s) détecté(s) : choisissez-en un dans la liste.`
-                : !keyConfigured || !form.baseUrl
-                  ? 'Saisissez son nom, ou renseignez la clé et l’adresse pour le détecter.'
-                  : 'Saisissez son nom, ou détectez ceux que propose le serveur.'}
-            </p>
+            {!selected && (
+              <Button variant="ghost" onClick={closePicker}>
+                Annuler
+              </Button>
+            )}
           </div>
-          <div className="block min-w-0 max-w-md space-y-1 text-sm">
-            <label htmlFor="custom-memoryFallback">Secours mémoire</label>
-            <NativeSelect
-              id="custom-memoryFallback"
-              value={form.memoryFallback}
-              onChange={(event) => field('memoryFallback', event.target.value)}
-            >
-              <NativeSelectOption value="none">Aucun</NativeSelectOption>
-              <NativeSelectOption value="openai">OpenAI</NativeSelectOption>
-              <NativeSelectOption value="mistral">Mistral</NativeSelectOption>
-            </NativeSelect>
-            <p className="text-xs text-muted-foreground">
-              {form.memoryFallback === 'none'
-                ? 'Sans secours, une extraction qui échoue n’est envoyée à aucun autre service : elle reste marquée en échec.'
-                : 'Si votre serveur est indisponible, les données de cette extraction sont envoyées au fournisseur de secours choisi, si sa clé est renseignée.'}
-            </p>
-          </div>
-        </>
+          {selected && (
+            <SecretCard
+              key={selected.env}
+              secret={selected}
+              run={run}
+              onDraftChange={setDirty}
+              onCancel={closePicker}
+              onChanged={(next) => {
+                onChanged(next);
+                closePicker();
+              }}
+            />
+          )}
+        </div>
       )}
-      <Button
-        type="button"
-        className="h-auto whitespace-normal"
-        onClick={() =>
-          void run('Fournisseur mémoire enregistré.', async () => {
-            const saved = await api.saveCustomProvider(form);
-            setView(saved);
-            setForm(saved);
-          })
-        }
-      >
-        Enregistrer la configuration
-      </Button>
-    </section>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        {choice === null && available.length > 0 && (
+          <Button variant="outline" onClick={() => setChoice('')}>
+            <Plus />
+            Ajouter une clé
+          </Button>
+        )}
+        <a className="text-sm text-primary underline underline-offset-4" href="#assistant">
+          Choisir la voix et le fournisseur mémoire
+        </a>
+      </div>
+    </div>
   );
 }
 
@@ -397,43 +340,13 @@ export function Secrets({ run }: { run: RunAction }) {
       <CardHeader>
         <CardTitle>Clés et jetons</CardTitle>
         <CardDescription>
-          Pris en compte tout de suite, sans redémarrer. Ils restent sur cet ordinateur : une fois
-          enregistrés, l’administration n’en montre que les quatre derniers caractères. Une clé
-          enregistrée ici passe avant celle du fichier .env.
+          Les changements s’appliquent sans redémarrage. Seuls les quatre derniers caractères
+          peuvent être affichés.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <ResourceState resource={shown} loadingLabel="Lecture des clés…">
-          {(secrets) => {
-            const providers = secrets.filter((secret) => secret.group === 'providers');
-            const modules = secrets.filter((secret) => secret.group === 'modules');
-            return (
-              <div className="space-y-7">
-                <SecretGroup
-                  icon={Sparkles}
-                  title="Fournisseurs IA"
-                  description="Conversation, voix, mémoire et génération."
-                  secrets={providers}
-                  run={run}
-                  onChanged={setUpdated}
-                />
-                <CustomProviderForm
-                  run={run}
-                  keyConfigured={secrets.some(
-                    (secret) => secret.env === 'CUSTOM_OPENAI_API_KEY' && secret.configured,
-                  )}
-                />
-                <SecretGroup
-                  icon={Boxes}
-                  title="Modules"
-                  description="Services externes utilisés par les modules installés."
-                  secrets={modules}
-                  run={run}
-                  onChanged={setUpdated}
-                />
-              </div>
-            );
-          }}
+          {(secrets) => <SecretList secrets={secrets} run={run} onChanged={setUpdated} />}
         </ResourceState>
       </CardContent>
     </Card>

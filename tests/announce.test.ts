@@ -127,6 +127,33 @@ test('jamais pendant une conversation : attente, puis abandon noté au journal',
   assert.equal(abandoned.announcer.size(), 0);
 });
 
+test('annonces : le miroir fermé pendant l’attente évite une synthèse inutile', async () => {
+  const { announcer, state, spoken } = setup();
+  state.conversation = true;
+  announcer.submit({ text: 'On sonne' });
+  state.mirror = false;
+  state.conversation = false;
+  await setImmediate();
+  assert.deepEqual(spoken, []);
+  assert.equal(announcer.mirrorView(), null);
+});
+
+test('annonces : relire les règles après la synthèse, compter une seule fois le texte déjà traité', async () => {
+  for (const change of ['blocked', 'disabled', 'conversation', 'disconnected']) {
+    const { announcer, state, settings, recorded, spoken, logs } = setup();
+    announcer.submit({ text: 'On sonne' });
+    assert.deepEqual(spoken, ['On sonne']);
+    if (change === 'blocked') state.blocked = true;
+    if (change === 'disabled') settings.enabled = false;
+    if (change === 'conversation') state.conversation = true;
+    if (change === 'disconnected') state.mirror = false;
+    await setImmediate();
+    assert.equal(announcer.mirrorView(), null, change);
+    assert.deepEqual(recorded, [{ provider: 'mistral', characters: 8 }], change);
+    assert.ok(!JSON.stringify(logs.snapshot()).includes('On sonne'));
+  }
+});
+
 test('file de cinq au plus : la plus ancienne part', async () => {
   const { announcer, spoken } = setup();
   for (let i = 1; i <= ANNOUNCE_QUEUE_MAX + 2; i++) announcer.submit({ text: `Annonce ${i}` });

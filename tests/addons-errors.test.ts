@@ -7,9 +7,11 @@ import {
   describeError,
   ERROR_CODE_LABELS,
   errorCodeLabel,
+  formatWhen,
   httpStatusLabel,
   moduleStatus,
   runStatusLabel,
+  sourceSnapshotStatus,
   sourceStatusLine,
 } from '../web/components/admin/format.js';
 import type { AddonInstanceView } from '../web/components/admin/types.js';
@@ -140,11 +142,16 @@ const failed = {
 
 test('le badge d’un module dit honnêtement s’il est prêt ou à corriger', () => {
   assert.deepEqual(moduleStatus([]), { label: 'À configurer', variant: 'outline' });
+  assert.deepEqual(moduleStatus([], 1), { label: 'Jeton requis', variant: 'outline' });
   assert.deepEqual(moduleStatus([source({})], 1), {
     label: 'Jeton manquant',
     variant: 'destructive',
   });
   assert.deepEqual(moduleStatus([source({ enabled: false })]), {
+    label: 'Désactivé',
+    variant: 'outline',
+  });
+  assert.deepEqual(moduleStatus([source({ enabled: false, ...failed })], 1), {
     label: 'Désactivé',
     variant: 'outline',
   });
@@ -157,7 +164,50 @@ test('le badge d’un module dit honnêtement s’il est prêt ou à corriger', 
     label: '1 source · à corriger',
     variant: 'destructive',
   });
-  assert.deepEqual(moduleStatus([source({})]), { label: 'Prêt', variant: 'secondary' });
+  assert.deepEqual(moduleStatus([source({})]), { label: 'Configuré', variant: 'outline' });
+});
+
+test('modules et diagnostic distinguent les données actuelles du dernier relevé', () => {
+  const fetchedAt = '2026-01-02T10:00:00Z';
+  const validUntil = '2026-01-02T10:30:00Z';
+  const expires = Date.parse(validUntil);
+  const snapshot = {
+    ...failed.snapshot,
+    status: 'ready' as const,
+    data: { temperature: 18 },
+    fetchedAt,
+    validUntil,
+  };
+  const fresh = source({ snapshot });
+  const disabled = source({ id: 'b', enabled: false, snapshot });
+  assert.equal(sourceSnapshotStatus(fresh, expires - 1), 'ready');
+  assert.equal(sourceStatusLine(fresh, null, expires - 1), `À jour · ${formatWhen(fetchedAt)}`);
+  assert.deepEqual(moduleStatus([fresh, disabled], 0, expires - 1), {
+    label: 'Prêt',
+    variant: 'secondary',
+  });
+  assert.equal(sourceSnapshotStatus(fresh, expires), 'stale');
+  assert.equal(sourceSnapshotStatus(disabled, expires - 1), 'stale');
+  assert.equal(
+    sourceStatusLine(fresh, '18 °C', expires),
+    `Dernier relevé · ${formatWhen(fetchedAt)} · 18 °C`,
+  );
+  assert.deepEqual(moduleStatus([fresh], 0, expires), { label: 'Configuré', variant: 'outline' });
+  for (const date of [null, 'invalide']) {
+    const unknown = source({ snapshot: { ...snapshot, validUntil: date } });
+    assert.equal(sourceSnapshotStatus(unknown, expires - 1), 'stale');
+    assert.equal(moduleStatus([fresh, unknown], 0, expires - 1).label, 'Configuré');
+  }
+  const empty = source({ snapshot: { ...snapshot, status: 'empty' } });
+  assert.equal(sourceSnapshotStatus(empty, expires), 'empty');
+  assert.equal(moduleStatus([empty], 0, expires - 1).label, 'Configuré');
+  assert.match(sourceStatusLine(empty, null, expires), /^Aucune donnée utile/u);
+  const failedRefresh = source({ snapshot: { ...snapshot, status: 'stale' }, error: failed.error });
+  assert.equal(moduleStatus([failedRefresh], 0, expires - 1).variant, 'destructive');
+  assert.match(
+    sourceStatusLine(failedRefresh, null, expires - 1),
+    /^Dernier relevé .*Identifiants refusés/u,
+  );
 });
 
 test('une source sans relevé dit « Pas encore de données » et la raison traduite', () => {
@@ -165,4 +215,8 @@ test('une source sans relevé dit « Pas encore de données » et la raison trad
   const line = sourceStatusLine(source(failed), null);
   assert.equal(line, 'Pas encore de données · Identifiants refusés : Jeton Météo Concept refusé.');
   assert.doesNotMatch(line, /Erreur|jamais/u);
+  const withoutDetails = source({ snapshot: failed.snapshot });
+  assert.equal(sourceStatusLine(withoutDetails, null), 'Échec de la collecte');
+  assert.equal(moduleStatus([withoutDetails]).label, '1 source · à corriger');
+  assert.equal(sourceSnapshotStatus(source({})), 'pending');
 });

@@ -1,3 +1,4 @@
+import type { LocaliveInfo, LocaliveSettingsView, LocaliveVoice } from '../shared/localive';
 import type { VoiceUsageView } from '../shared/voice-usage';
 import type { AnnounceSettings, AnnounceView } from '../shared/announce';
 import type { PlayerOutputSettings, PlayerOutputsView } from '../shared/player-outputs';
@@ -299,6 +300,15 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ model }),
     }),
+  localive: () => request<LocaliveSettingsView>('/api/admin/localive'),
+  inspectLocalive: (baseUrl: string) =>
+    post<LocaliveInfo>('/api/admin/localive', { baseUrl }, slow),
+  useLocalive: (baseUrl: string, voice: LocaliveVoice) =>
+    request<LocaliveSettingsView>('/api/admin/localive', {
+      ...slow,
+      method: 'PUT',
+      body: JSON.stringify({ baseUrl, voice }),
+    }),
   liveEndpoint: () => request<LiveEndpointView>('/api/admin/live-endpoint'),
   saveLiveEndpoint: (baseUrl: string) =>
     request<LiveEndpointView>('/api/admin/live-endpoint', {
@@ -451,8 +461,8 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(settings),
     }),
-  discoverCustomProviderModels: () =>
-    post<CustomProviderView>('/api/admin/custom-provider/models', {}),
+  discoverCustomProviderModels: (baseUrl: string) =>
+    post<CustomProviderView>('/api/admin/custom-provider/models', { baseUrl }, slow),
   secrets: () => request<{ secrets: SecretView[] }>('/api/admin/secrets'),
   saveSecret: (env: string, value: string) =>
     request<{ secrets: SecretView[] }>(`/api/admin/secrets/${encodeURIComponent(env)}`, {

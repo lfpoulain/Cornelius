@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { PlayerContext, PlayerMirrorState } from '../../shared/player';
+import { playerOutput, type PlayerContext, type PlayerMirrorState } from '../../shared/player';
 import { stopPlayer } from '../audio/player';
 
 /** État lisible de ce qui joue : en direct, baissé, en pause pendant une conversation. */
@@ -10,8 +10,10 @@ export function nowPlayingState(player: PlayerMirrorState, context: PlayerContex
     return player.status === 'loading' ? `${room} · connexion…` : room;
   }
   if (player.status === 'loading') return 'Connexion…';
-  const quiet = context.conversation || context.speaking || context.alarm;
-  if (quiet) return player.kind === 'file' ? 'En pause' : 'Son baissé';
+  const { paused, gain } = playerOutput(player.kind, player.volume, context);
+  if (paused) return 'En pause';
+  if (gain === 0) return 'Son coupé';
+  if (context.conversation) return 'Son baissé';
   return player.kind === 'live' ? 'En direct' : 'Lecture';
 }
 

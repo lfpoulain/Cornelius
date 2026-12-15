@@ -708,6 +708,47 @@ test('mode voix : la caméra s’allume avec la conversation et s’éteint apr�
 const voiceVector = (index: number) =>
   Array.from({ length: 512 }, (_, i) => (i === index ? 3 : i === index + 1 ? 4 : 0));
 
+test('voix : seul le micro actif du miroir peut alimenter l’enregistrement', (t) => {
+  const f = fixture(t);
+  const luc = f.profiles.create('Luc');
+  f.controller.setVoiceEnrollmentProjection(() => f.bridge.enrollingVoice());
+  f.worker.message({ type: 'wake_status', ready: true, detail: null });
+  f.worker.message({ type: 'voice_status', ready: true, detail: null });
+  f.bridge.startWakeStream('cuisine', () => {}, { kind: 'satellite', label: () => 'Cuisine' });
+  const frame = Buffer.alloc(2560);
+  f.bridge.wakeAudio('cuisine', frame);
+  assert.throws(() => f.bridge.enrollVoice(luc.id), /micro du miroir/);
+  f.bridge.startWakeStream('mirror', () => {});
+  assert.throws(() => f.bridge.enrollVoice(luc.id), /micro du miroir/);
+  f.bridge.wakeAudio('mirror', frame);
+  f.advance(2_000);
+  assert.throws(() => f.bridge.enrollVoice(luc.id), /micro du miroir/);
+  assert.equal(f.controller.snapshot().state.voiceEnrollment, false);
+
+  f.bridge.wakeAudio('mirror', frame);
+  f.bridge.enrollVoice(luc.id);
+  assert.equal(f.controller.snapshot().state.voiceEnrollment, true);
+  assert.throws(() => f.bridge.enrollVoice(luc.id), /déjà en cours/);
+  const id = f.worker.last().enrollment.id;
+  const start = f.worker.sent.length;
+  f.bridge.wakeAudio('cuisine', frame);
+  f.bridge.wakeAudio('mirror', frame);
+  const frames = f.worker.sent.slice(start).filter(Buffer.isBuffer);
+  assert.deepEqual(
+    frames.map((data) => data[1]),
+    [1],
+    'seul le flux du miroir passe',
+  );
+
+  f.bridge.endWakeStream('mirror');
+  assert.equal(f.controller.snapshot().state.voiceEnrollment, false);
+  assert.match(f.bridge.voiceSnapshot().result?.message ?? '', /micro du miroir/);
+  f.worker.message({ type: 'voice_enrolled', id, templates: [0, 2, 4, 6].map(voiceVector) });
+  assert.deepEqual(f.bridge.voiceSnapshot().voices, []);
+  f.bridge.wakeAudio('cuisine', frame);
+  assert.equal(f.worker.sent.at(-1)?.[1], 0, 'le satellite reprend sa veille');
+});
+
 test('voix : mémorisation par le flux de veille, empreintes vérifiées, oubli', (t) => {
   const f = fixture(t);
   const luc = f.profiles.create('Luc');
@@ -716,6 +757,7 @@ test('voix : mémorisation par le flux de veille, empreintes vérifiées, oubli'
   f.worker.message({ type: 'voice_status', ready: true, detail: null });
   assert.throws(() => f.bridge.enrollVoice(luc.id), /micro du miroir/);
   f.bridge.startWakeStream('mirror', () => {});
+  f.bridge.wakeAudio('mirror', Buffer.alloc(2560));
   assert.throws(() => f.bridge.enrollVoice('inconnu'), /Profil introuvable/);
   f.bridge.enrollVoice(luc.id);
   const request = f.worker.last();
@@ -773,6 +815,7 @@ test('voix : l’échec et l’expiration de la lecture sont dits, la reconnexio
   f.worker.message({ type: 'wake_status', ready: true, detail: null });
   f.worker.message({ type: 'voice_status', ready: true, detail: null });
   f.bridge.startWakeStream('mirror', () => {});
+  f.bridge.wakeAudio('mirror', Buffer.alloc(2560));
   f.bridge.enrollVoice(luc.id);
   f.worker.message({
     type: 'voice_enrollment_failed',
@@ -785,9 +828,40 @@ test('voix : l’échec et l’expiration de la lecture sont dits, la reconnexio
   f.bridge.tick();
   assert.equal(f.bridge.voiceSnapshot().enrollment, null);
   assert.match(f.bridge.voiceSnapshot().result?.message ?? '', /Temps écoulé/);
+  f.bridge.wakeAudio('mirror', Buffer.alloc(2560));
   f.bridge.enrollVoice(luc.id);
   f.bridge.connect(new Worker() as unknown as WebSocket);
   assert.match(f.bridge.voiceSnapshot().result?.message ?? '', /perception s’est arrêtée/);
+});
+
+test('voix : aucun résultat tardif, invalide ou lié à un profil supprimé n’est enregistré', (t) => {
+  const f = fixture(t);
+  const luc = f.profiles.create('Luc');
+  f.worker.message({ type: 'wake_status', ready: true, detail: null });
+  f.worker.message({ type: 'voice_status', ready: true, detail: null });
+  f.bridge.startWakeStream('mirror', () => {});
+  const start = () => {
+    f.bridge.wakeAudio('mirror', Buffer.alloc(2560));
+    f.bridge.enrollVoice(luc.id);
+    return f.worker.last().enrollment.id;
+  };
+  const id = start();
+  f.advance(121_000); // Juste avant le prochain tick.
+  f.worker.message({ type: 'voice_enrolled', id, templates: [0, 2, 4, 6].map(voiceVector) });
+  assert.equal(f.bridge.voiceSnapshot().result?.ok, false);
+  assert.deepEqual(f.bridge.voiceSnapshot().voices, []);
+  f.worker.message({
+    type: 'voice_enrolled',
+    id: start(),
+    templates: Array.from({ length: 4 }, () => Array(512).fill(1e308)),
+  });
+  assert.equal(f.bridge.voiceSnapshot().result?.ok, false);
+  assert.deepEqual(f.bridge.voiceSnapshot().voices, []);
+  start();
+  f.profiles.delete(luc.id);
+  f.bridge.refreshProfiles();
+  assert.equal(f.bridge.voiceSnapshot().enrollment, null);
+  assert.equal(f.bridge.voiceSnapshot().result, null);
 });
 
 test('voix : le locuteur du mot d’appel est transmis, un profil inventé devient personne', (t) => {

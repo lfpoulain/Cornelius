@@ -1,13 +1,35 @@
 import asyncio
 import json
+import os
 import sys
+import tempfile
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "perception"))
-from worker import Worker
+from worker import Worker, load_environment
+
+
+class EnvironmentTests(unittest.TestCase):
+    def test_worker_reads_the_same_port_and_token_as_the_server(self):
+        with tempfile.TemporaryDirectory() as root, patch("worker.ROOT", Path(root)), \
+                patch.dict(os.environ, {"CORNELIUS_CAMERA_INDEX": "2"}, clear=True):
+            (Path(root) / ".env").write_text(
+                "\ufeffCORNELIUS_PERCEPTION_TOKEN = 'jeton#privé'  # miroir\r\n"
+                "PORT=3000\r\n"
+                "export PORT = \"3100\" # nouveau port\r\n"
+                "CORNELIUS_VISION_THREADS=4 # nombre de coeurs\r\n"
+                "CORNELIUS_CAMERA_INDEX=0\r\n"
+                "OTHER=\"texte\nPORT=9999\nfin\"",
+                encoding="utf-8",
+            )
+            load_environment()
+            self.assertEqual(os.environ["PORT"], "3100")
+            self.assertEqual(os.environ["CORNELIUS_PERCEPTION_TOKEN"], "jeton#privé")
+            self.assertEqual(os.environ["CORNELIUS_VISION_THREADS"], "4")
+            self.assertEqual(os.environ["CORNELIUS_CAMERA_INDEX"], "2")
 
 
 class EventQueueTests(unittest.TestCase):

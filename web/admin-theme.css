@@ -714,8 +714,8 @@
   .admin-sidebar {
     position: static;
     height: auto;
-    padding: 20px 16px 14px;
-    gap: 20px;
+    padding: 14px 16px 10px;
+    gap: 12px;
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
@@ -739,10 +739,42 @@
     display: none;
   }
   .admin-header {
-    padding: 24px 18px;
+    padding: 14px 16px;
+  }
+  .admin-header-inner {
+    gap: 12px;
+  }
+  .admin-heading > p:last-child {
+    min-height: 0;
+  }
+  .admin-header-actions {
+    gap: 6px;
+  }
+  .admin-header-actions .admin-connection {
+    min-width: 0;
+    padding: 8px;
+    gap: 5px;
+  }
+  .admin-header-actions [data-slot='button'] {
+    padding-inline: 8px;
+    min-width: 44px;
+  }
+  .admin-header-actions a svg {
+    display: none;
+  }
+  .admin-header-actions .admin-logout-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .admin-heading h1 {
     font-size: 24px;
+  }
+  /* La rubrique et son groupe figurent déjà dans le menu mobile. */
+  .admin-heading > .admin-eyebrow {
+    display: none;
   }
   .admin-content {
     padding: 20px 16px var(--admin-toast-room);
@@ -1135,19 +1167,6 @@
 .admin-shell [data-slot='card'].admin-module-card[hidden] {
   display: none;
 }
-/* Emplacement du favori réservé sur tous les modules, avec ou sans étoile. */
-.admin-module-card > .admin-module > summary {
-  padding-right: 64px;
-}
-.admin-shell .admin-module-favorite {
-  position: absolute;
-  z-index: 1;
-  top: 42px;
-  right: 14px;
-  min-height: 32px;
-  padding: 8px;
-  transform: translateY(-50%);
-}
 @media (max-width: 600px) {
   .admin-module > summary {
     grid-template-columns: 20px minmax(0, 1fr) 16px;
@@ -1175,15 +1194,211 @@
     grid-column: 3;
     margin-top: 3px;
   }
-  .admin-shell .admin-module-favorite {
-    top: 27px;
-    right: 12px;
-  }
-  .admin-module-card > .admin-module > summary {
-    padding-right: 56px;
-  }
   .admin-module-content {
     padding: 16px;
+  }
+}
+
+/* Modules installés. La largeur utile dépend du menu et du support, pas seulement de l’écran. */
+.admin-modules {
+  container: modules / inline-size;
+}
+.admin-module-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.admin-module-tools > :first-child {
+  flex: 1 1 18rem;
+}
+.admin-module-tools [data-person-picker] {
+  flex: 1 1 10rem;
+  max-width: 15rem;
+}
+.admin-module-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.admin-module-views button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.admin-module-views button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.admin-module-views button[aria-pressed='true'] {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.admin-module-group {
+  --module-tone: var(--primary);
+}
+.admin-module-group[data-group='home'] {
+  --module-tone: #e6bb86;
+}
+.admin-module-group[data-group='capabilities'] {
+  --module-tone: #b6b7fb;
+}
+.admin-module-list {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: clip;
+  background: var(--card);
+}
+.admin-module-list > :not([hidden]) ~ :not([hidden]) {
+  border-top: 1px solid var(--border);
+}
+.admin-shell .admin-module-list [data-slot='card'].admin-module-card,
+.admin-module-list .admin-module {
+  border-radius: 0;
+}
+.admin-module-list .admin-module {
+  border: 0;
+}
+.admin-module-list .admin-module > summary {
+  grid-template-columns: 34px minmax(0, 1fr) auto 16px;
+  gap: 0 12px;
+  min-height: 68px;
+  padding: 10px 56px 10px 16px;
+}
+.admin-module-list .admin-module > summary:focus-visible {
+  outline-offset: -3px;
+}
+.admin-module-list .admin-module[open] > summary {
+  background: color-mix(in srgb, var(--module-tone) 7%, transparent);
+  box-shadow: inset 3px 0 var(--module-tone);
+}
+.admin-module-list .admin-module-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  padding: 8px;
+  background: color-mix(in srgb, var(--module-tone) 11%, transparent);
+  color: var(--module-tone);
+}
+.admin-module-list .admin-module-title {
+  font-size: 15px;
+}
+.admin-module-list .admin-module-subtitle {
+  margin-top: 2px;
+}
+.admin-module-list .admin-module-content {
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.admin-shell .admin-module-list .admin-module-favorite {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+  color: var(--muted-foreground);
+}
+@container modules (min-width: 740px) {
+  .admin-module-list .admin-module > summary {
+    grid-template-columns: 34px max(175px, 22%) minmax(0, 1fr) auto 16px;
+    grid-template-rows: auto;
+    min-height: 62px;
+    column-gap: 16px;
+  }
+  .admin-module-list .admin-module > summary > * {
+    grid-row: 1;
+    align-self: center;
+  }
+  .admin-module-list .admin-module-subtitle {
+    grid-column: 3;
+    margin-top: 0;
+    font-size: 13px;
+  }
+  .admin-module-list .admin-module > summary > [data-slot='badge'] {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .admin-module-list .admin-module-chevron {
+    grid-column: 5;
+  }
+  .admin-shell .admin-module-list .admin-module-favorite {
+    top: 11px;
+  }
+}
+@container modules (max-width: 520px) {
+  .admin-module-tools > :first-child {
+    flex-basis: 100%;
+  }
+  .admin-module-tools [data-person-picker] {
+    flex: 1 1 120px;
+    max-width: none;
+  }
+  .admin-module-views {
+    justify-content: space-between;
+    width: 100%;
+    gap: 0;
+  }
+  .admin-module-views button {
+    padding: 6px;
+    min-height: 42px;
+    font-size: 12px;
+  }
+  .admin-module-count {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .admin-module-list .admin-module > summary {
+    grid-template-columns: 30px minmax(0, 1fr) 16px;
+    grid-template-rows: auto auto auto;
+    padding: 13px 50px 13px 12px;
+    column-gap: 10px;
+  }
+  .admin-module-list .admin-module > summary > [data-slot='badge'] {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: start;
+    white-space: normal;
+    margin-top: 6px;
+  }
+  .admin-module-list .admin-module > summary > .admin-module-icon {
+    grid-row: 1 / span 2;
+    align-self: start;
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+  }
+  .admin-module-list .admin-module > summary > .admin-module-chevron {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .admin-shell .admin-module-list .admin-module-favorite {
+    top: 4px;
+    right: 4px;
+  }
+  .admin-module-list .admin-module-content {
+    padding: 12px;
+  }
+}
+
+@container modules (max-width: 380px) {
+  .admin-module-views button svg {
+    display: none;
+  }
+}
+@container modules (max-width: 306px) {
+  .admin-module-views {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
 }
 

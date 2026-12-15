@@ -34,14 +34,22 @@ test('rechargement du miroir : seulement si l’interface a changé, jamais en c
 });
 
 const atRest = (
-  phase: 'idle' | 'blocked' | 'connecting' | 'ready',
-  extra: { player?: unknown; faceEnrollment?: boolean; announcement?: unknown } = {},
+  phase: 'idle' | 'blocked' | 'connecting' | 'ready' | 'closing',
+  extra: {
+    player?: unknown;
+    faceEnrollment?: boolean;
+    voiceEnrollment?: boolean;
+    announcement?: unknown;
+    ringing?: boolean;
+  } = {},
 ) =>
   mirrorAtRest({
     session: { phase } as never,
     player: (extra.player ?? null) as never,
     faceEnrollment: extra.faceEnrollment,
+    voiceEnrollment: extra.voiceEnrollment,
     announcement: (extra.announcement ?? null) as never,
+    alarms: { ringing: extra.ringing ? [{ id: 'reveil' }] : [] } as never,
   });
 
 test('rechargement du miroir : la phase blocked compte comme du repos', () => {
@@ -51,7 +59,14 @@ test('rechargement du miroir : la phase blocked compte comme du repos', () => {
   assert.equal(atRest('idle'), true);
   assert.equal(webBuildAction('a', 'b', atRest('connecting')), 'wait');
   assert.equal(webBuildAction('a', 'b', atRest('ready')), 'wait');
+  assert.equal(webBuildAction('a', 'b', atRest('closing')), 'wait');
   assert.equal(mirrorAtRest(undefined), true, 'aucun état reçu : rien en cours');
+});
+
+test('rechargement du miroir : une alarme en train de sonner ne doit pas être coupée', () => {
+  assert.equal(atRest('idle', { ringing: true }), false);
+  assert.equal(atRest('blocked', { ringing: true }), false);
+  assert.equal(atRest('idle', { ringing: false }), true);
 });
 
 test('rechargement du miroir : attendre la fin de la lecture', () => {
@@ -61,9 +76,11 @@ test('rechargement du miroir : attendre la fin de la lecture', () => {
   assert.equal(webBuildAction('a', 'b', atRest('idle', { player: null })), 'reload');
 });
 
-test('rechargement du miroir : attendre la fin d’un enregistrement de visage', () => {
+test('rechargement du miroir : attendre la fin d’un enregistrement de visage ou de voix', () => {
   assert.equal(webBuildAction('a', 'b', atRest('idle', { faceEnrollment: true })), 'wait');
   assert.equal(webBuildAction('a', 'b', atRest('idle', { faceEnrollment: false })), 'reload');
+  assert.equal(webBuildAction('a', 'b', atRest('idle', { voiceEnrollment: true })), 'wait');
+  assert.equal(webBuildAction('a', 'b', atRest('idle', { voiceEnrollment: false })), 'reload');
   // Ancien serveur, sans le champ : rien ne bloque.
   assert.equal(webBuildAction('a', 'b', atRest('idle')), 'reload');
 });

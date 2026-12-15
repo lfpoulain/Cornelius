@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Plus, Search, Trash2 } from 'lucide-react';
 import type { Profile } from '../../../shared/types';
+import { secretValueError } from '../../../shared/secrets';
 import { refFromLabel } from '../../../shared/addons';
 import { api, errorMessage } from '../../api';
 import type {
@@ -46,7 +47,7 @@ function isNullable(field: AddonConfigField): boolean {
   );
 }
 
-type Choice = { value: string; label: string };
+type Choice = { value: string; label: string; raw: unknown };
 
 /** Choix d’une liste déroulante : `oneOf` avec libellés, sinon `enum`, sinon aucun. */
 function choicesOf(field: AddonConfigField): Choice[] | null {
@@ -56,11 +57,17 @@ function choicesOf(field: AddonConfigField): Choice[] | null {
       .map((choice) => ({
         value: String(choice.const),
         label: choice.title ?? String(choice.const),
+        raw: choice.const,
       }));
   if (field.enum?.length)
     return field.enum
       .filter((value) => value !== null)
-      .map((value) => ({ value: String(value), label: String(value) }));
+      .map((value) => ({ value: String(value), label: String(value), raw: value }));
+  if (baseType(field) === 'boolean' && isNullable(field))
+    return [
+      { value: 'true', label: 'Oui', raw: true },
+      { value: 'false', label: 'Non', raw: false },
+    ];
   return null;
 }
 
@@ -71,6 +78,10 @@ function noneLabel(field: AddonConfigField): string {
 
 /** Texte saisi vers la valeur du réglage, selon le type du champ. */
 function fromText(field: AddonConfigField, text: string): unknown {
+  // Un `oneOf` sans type peut contenir des nombres ou des booléens. Le navigateur
+  // renvoie du texte, mais la configuration doit conserver le type déclaré.
+  const choice = choicesOf(field)?.find((item) => item.value === text);
+  if (choice) return choice.raw;
   const raw = text.trim();
   const type = baseType(field);
   if (raw === '') return isNullable(field) || type !== 'string' ? null : '';
@@ -88,7 +99,7 @@ function fromText(field: AddonConfigField, text: string): unknown {
 /** Valeur du réglage vers le texte affiché ; un nombre décimal avec la virgule. */
 function toText(field: AddonConfigField, value: unknown): string {
   if (value === null || value === undefined) return '';
-  return baseType(field) === 'number' && typeof value === 'number'
+  return baseType(field) === 'number' && typeof value === 'number' && !choicesOf(field)
     ? decimalText(value)
     : String(value);
 }
@@ -115,11 +126,11 @@ function listRows(text: string): ListRow[] {
 
 function newRow(field: AddonConfigField): ListRow {
   const blank = (cell: AddonConfigField) =>
-    baseType(cell) === 'boolean'
-      ? 'false'
-      : !isNullable(cell)
-        ? (choicesOf(cell)?.[0]?.value ?? '')
-        : '';
+    isNullable(cell)
+      ? ''
+      : baseType(cell) === 'boolean' && !choicesOf(cell)
+        ? 'false'
+        : (choicesOf(cell)?.[0]?.value ?? '');
   const properties = itemProperties(field);
   return properties
     ? Object.fromEntries(properties.map(([key, cell]) => [key, blank(cell)]))
@@ -133,7 +144,7 @@ function labelOf(name: string, field: AddonConfigField): string {
 
 function exampleOf(field: AddonConfigField): string | undefined {
   const example = field.examples?.[0];
-  if (typeof example === 'number') return 'ex. ' + example.toLocaleString('fr-FR');
+  if (typeof example === 'number') return 'ex. ' + decimalText(example);
   return typeof example === 'string' ? 'ex. ' + example : undefined;
 }
 
@@ -224,6 +235,12 @@ export function InstanceForm({
   const [form, setForm] = useState<Record<string, string>>(() =>
     toForm(definition, instance?.config ?? definition.configDefaults),
   );
+  // Météo Concept donne la priorité au code INSEE. Conserver les deux brouillons tant
+  // que le formulaire est ouvert, mais n'envoyer que le mode de localisation choisi.
+  const weather =
+    definition.id === 'weather' && ['insee', 'lat', 'lon'].every((name) => name in form);
+  const [coordinates, setCoordinates] = useState(() => !form.insee && !!(form.lat || form.lon));
+  const [queries, setQueries] = useState<Record<string, string>>({});
   const perSourceSecrets = useMemo(
     () => (definition.secrets ?? []).filter((secret) => secret.perSource && secret.name),
     [definition.secrets],
@@ -234,7 +251,7 @@ export function InstanceForm({
   // Erreurs par champ renvoyées par le serveur ; un champ modifié perd la sienne.
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [checking, setChecking] = useState(false);
-  // Formulaire refermé pendant la vérification (« Configurer », changement de personne) :
+  // Formulaire refermé pendant la vérification (changement de rubrique par exemple) :
   // rien ne doit plus être enregistré.
   const alive = useRef(true);
   useEffect(() => {
@@ -261,12 +278,12 @@ export function InstanceForm({
   const suffix = instance?.id ?? definition.id;
   // Exemple propre au module (`display.example`) : « Bus maison » n’a pas de sens pour l’heure.
   const example = definition.display?.example ?? { label: 'Ma source', ref: 'maison' };
-  const [initial] = useState(() =>
-    JSON.stringify({ label, ref, owner, enabled, displayEnabled, form }),
-  );
+  const snapshot = { label, ref, owner, enabled, displayEnabled, form, coordinates };
+  const [initial] = useState(snapshot);
   useUnsavedChanges(
-    JSON.stringify({ label, ref, owner, enabled, displayEnabled, form }) !== initial ||
-      Object.keys(secretValues).length > 0,
+    JSON.stringify(snapshot) !== JSON.stringify(initial) ||
+      Object.values(queries).some((query) => query.trim()) ||
+      Object.values(secretValues).some((value) => value === null || !!value?.trim()),
   );
   // Les champs alimentés par la recherche assistée ne sont pas saisis à la main.
   const managed = new Set(
@@ -288,46 +305,113 @@ export function InstanceForm({
   const refTaken = (candidate: string) =>
     duplicateRef(candidate, owner || null, siblings, instance?.id ?? null);
   const duplicate = refTaken(ref);
-  // Champs saisis d’abord, interrupteurs ensuite : l’ordre affiché.
-  const moduleFields = Object.entries(definition.configSchema.properties ?? {})
-    .filter(([name]) => !managed.has(name))
-    .sort(([, a], [, b]) => Number(baseType(a) === 'boolean') - Number(baseType(b) === 'boolean'))
-    .map(([name]) => name);
+  const moduleFields = Object.entries(definition.configSchema.properties ?? {}).filter(
+    ([name]) =>
+      !managed.has(name) &&
+      !(weather && (coordinates ? name === 'insee' : name === 'lat' || name === 'lon')),
+  );
+  const inputs = moduleFields.filter(([, field]) => baseType(field) !== 'boolean');
+  const switches = moduleFields.filter(([, field]) => baseType(field) === 'boolean');
+  const firstField = (inputs[0] ?? switches[0])?.[0];
   const hasModuleFields = definition.search.length > 0 || moduleFields.length > 0;
+  const ownerName = profiles.find((profile) => profile.id === owner)?.name;
+  const missingOwner = !!owner && !ownerName;
   const optionsSummary = [
     slug(ref) ? `identifiant ${slug(ref)}` : null,
-    owner ? (profiles.find((profile) => profile.id === owner)?.name ?? null) : 'le foyer',
+    owner ? ownerName : 'le foyer',
     enabled ? null : 'désactivée',
   ]
     .filter(Boolean)
     .join(' · ');
   // Laissé vide, l’identifiant est tiré du nom à l’enregistrement : la phrase le montre déjà.
   const spoken = spokenPhrase(definition.display?.spoken, slug(ref) || suggestRef(label), label);
-  const missingSelection = definition.search.some(
+  const missingSelection = definition.search.find(
     (field) =>
       (definition.configSchema.required ?? []).includes(field.target) &&
       !isNullable(definition.configSchema.properties?.[field.target] ?? {}) &&
       !(form[field.target] ?? '').trim(),
   );
+  const pendingSearch = definition.search.find((field) => queries[field.target]?.trim());
+  const missingSecret = perSourceSecrets.find((secret) => {
+    const name = secret.name!;
+    return (
+      !secret.optional &&
+      !secret.configured &&
+      !instance?.secrets?.[name]?.configured &&
+      !secretValues[name]?.trim()
+    );
+  });
+  const instruction = pendingSearch
+    ? `Dans « ${pendingSearch.label} », choisissez un résultat ou effacez votre recherche.`
+    : missingSelection
+      ? `Choisissez un résultat pour « ${missingSelection.label} ».`
+      : missingSecret
+        ? `Renseignez ${missingSecret.label} pour cette source.`
+        : !label.trim()
+          ? 'Donnez un nom à cette source.'
+          : null;
+  const secretErrors = new Map<string, string>();
+  for (const [name, value] of Object.entries(secretValues)) {
+    if (!value) continue;
+    const message = secretValueError(value);
+    if (message) secretErrors.set(name, message);
+  }
+  const canSave = !instruction && !secretErrors.size && !missingOwner && !duplicate && !checking;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const config = toConfig(definition, form);
+    if (!canSave) return;
     setChecking(true);
-    let found: AddonConfigError[] = [];
     try {
-      found = (await api.validateAddonConfig(definition.id, config)).errors;
-    } catch {
-      // Contrôle indisponible : l’enregistrement revalide de toute façon côté serveur.
+      await save();
     } finally {
-      setChecking(false);
+      if (alive.current) setChecking(false);
+    }
+  }
+
+  async function save() {
+    const config = toConfig(definition, form);
+    if (weather) {
+      if (coordinates) config.insee = null;
+      else {
+        config.insee = form.insee?.trim().toUpperCase() || null;
+        // Une ancienne source peut contenir les deux localisations. Un simple changement
+        // de nom ne doit pas supprimer les coordonnées déjà enregistrées.
+        if (!instance || !config.insee || config.insee !== instance.config.insee) {
+          config.lat = null;
+          config.lon = null;
+        } else {
+          config.lat = instance.config.lat;
+          config.lon = instance.config.lon;
+        }
+      }
+    }
+    // Renvoyer les réglages, le profil ou la référence invalide le dernier relevé.
+    // Une mise à jour du schéma, elle, doit bien enregistrer la configuration migrée.
+    const configChanged =
+      !instance ||
+      instance.configVersion !== definition.configVersion ||
+      JSON.stringify(config) !== JSON.stringify(toConfig(definition, initial.form));
+    let found: AddonConfigError[] = [];
+    if (configChanged) {
+      try {
+        found = (await api.validateAddonConfig(definition.id, config)).errors;
+      } catch {
+        // Contrôle indisponible : l’enregistrement revalide de toute façon côté serveur.
+      }
     }
     if (!alive.current) return;
     if (found.length > 0) {
       const next: Record<string, string> = {};
-      for (const error of found) next[error.path] ??= error.message;
+      for (const error of found) {
+        // La validation du module rattache l’alternative code ou coordonnées au code.
+        if (weather && coordinates && error.path === 'insee') {
+          if (!form.lat?.trim()) next.lat ??= 'Renseignez la latitude.';
+          if (!form.lon?.trim()) next.lon ??= 'Renseignez la longitude.';
+        } else next[error.path] ??= error.message;
+      }
       setErrors(next);
-      focusField(found.find((error) => error.path)?.path);
+      focusField(Object.keys(next).find(Boolean));
       return;
     }
     setErrors({});
@@ -343,20 +427,30 @@ export function InstanceForm({
       }
     }
     const hasSecretChanges = Object.keys(secretsPayload).length > 0;
-    const done = instance
-      ? await run('Source enregistrée.', () => {
-          const patch: AddonInstancePatch = {
-            label: label.trim(),
-            ref: trimmedRef,
-            profileId,
-            enabled,
-            displayEnabled: definition.ambient && displayEnabled,
-            config,
-            ...(hasSecretChanges ? { secrets: secretsPayload } : {}),
-          };
-          return api.updateAddonInstance(instance.id, patch);
-        })
-      : await run('Source ajoutée.', () =>
+    const options = { key: `source:${definition.id}:${instance?.id ?? 'new'}` };
+    if (instance) {
+      const patch: AddonInstancePatch = {};
+      if (label.trim() !== initial.label) patch.label = label.trim();
+      if (ref !== initial.ref) patch.ref = trimmedRef;
+      if (owner !== initial.owner) patch.profileId = profileId;
+      if (enabled !== initial.enabled) patch.enabled = enabled;
+      if (definition.ambient && displayEnabled !== initial.displayEnabled)
+        patch.displayEnabled = displayEnabled;
+      if (configChanged) patch.config = config;
+      if (hasSecretChanges) patch.secrets = secretsPayload;
+      if (
+        Object.keys(patch).length &&
+        !(await run(
+          'Source enregistrée.',
+          () => api.updateAddonInstance(instance.id, patch),
+          options,
+        ))
+      )
+        return;
+    } else {
+      const done = await run(
+        'Source ajoutée.',
+        () =>
           api.createAddonInstance({
             addonId: definition.id,
             enabled,
@@ -367,8 +461,11 @@ export function InstanceForm({
             config,
             ...(hasSecretChanges ? { secrets: secretsPayload } : {}),
           }),
-        );
-    if (done) await onDone();
+        options,
+      );
+      if (!done) return;
+    }
+    await onDone();
   }
 
   /** Place le focus sur le premier champ signalé, recherche assistée comprise. */
@@ -377,13 +474,18 @@ export function InstanceForm({
     const search = definition.search.find(
       (field) => field.target === name || field.labelTarget === name,
     );
-    const id = search ? `search-${definition.id}-${search.kind}-${suffix}` : `${name}-${suffix}`;
+    const [field, ...path] = name.split('/');
+    const id = search
+      ? `search-${definition.id}-${search.kind}-${suffix}`
+      : [field, suffix, ...path].join('-');
     requestAnimationFrame(() => document.getElementById(id)?.focus());
   }
 
   return (
     <form
-      className="space-y-4 rounded-lg border border-dashed p-4"
+      className="min-w-0 space-y-4 rounded-lg border border-dashed p-3 wrap-anywhere sm:p-4 aria-busy:opacity-70"
+      aria-busy={checking}
+      inert={checking}
       // Les erreurs viennent du contrôle serveur, en français et sous chaque champ.
       noValidate
       onSubmit={(event) => void submit(event)}
@@ -400,47 +502,74 @@ export function InstanceForm({
               definition={definition}
               field={field}
               values={form}
+              query={queries[field.target] ?? ''}
+              onQueryChange={(query) =>
+                setQueries((current) => ({ ...current, [field.target]: query }))
+              }
               error={
                 errors[field.target] ?? (field.labelTarget ? errors[field.labelTarget] : undefined)
               }
               allowClear={isNullable(definition.configSchema.properties?.[field.target] ?? {})}
               onSelect={(result) => {
-                clearError(field.target, ...(field.labelTarget ? [field.labelTarget] : []));
-                setForm((current) => {
-                  const next = {
-                    ...current,
-                    [field.target]: result.id,
-                    ...(field.labelTarget ? { [field.labelTarget]: result.label } : {}),
-                  };
-                  if (current[field.target] !== result.id) {
-                    const changed = new Set([field.target]);
-                    for (const target of changed) {
-                      for (const dependent of definition.search) {
-                        if (dependent.dependsOn !== target || changed.has(dependent.target))
-                          continue;
-                        next[dependent.target] = '';
-                        if (dependent.labelTarget) next[dependent.labelTarget] = '';
-                        changed.add(dependent.target);
-                      }
+                const next = {
+                  ...form,
+                  [field.target]: result.id,
+                  ...(field.labelTarget ? { [field.labelTarget]: result.label } : {}),
+                };
+                const changed = new Set([field.target]);
+                if (form[field.target] !== result.id) {
+                  for (const target of changed) {
+                    for (const dependent of definition.search) {
+                      if (dependent.dependsOn !== target || changed.has(dependent.target)) continue;
+                      next[dependent.target] = '';
+                      if (dependent.labelTarget) next[dependent.labelTarget] = '';
+                      changed.add(dependent.target);
                     }
                   }
-                  return next;
-                });
+                }
+                const remaining = { ...queries };
+                for (const target of changed) delete remaining[target];
+                setQueries(remaining);
+                clearError(
+                  ...definition.search
+                    .filter((item) => changed.has(item.target))
+                    .flatMap((item) =>
+                      item.labelTarget ? [item.target, item.labelTarget] : [item.target],
+                    ),
+                );
+                setForm(next);
               }}
             />
           ))}
         </div>
       )}
+      {weather && (
+        <Field id={`location-${suffix}`} label="Localiser la commune">
+          <NativeSelect
+            id={`location-${suffix}`}
+            wrapperClassName="w-full"
+            value={coordinates ? 'coordinates' : 'insee'}
+            onChange={(event) => {
+              setCoordinates(event.target.value === 'coordinates');
+              clearError('insee', 'lat', 'lon');
+            }}
+          >
+            <NativeSelectOption value="insee">Avec le code INSEE</NativeSelectOption>
+            <NativeSelectOption value="coordinates">
+              Avec la latitude et la longitude
+            </NativeSelectOption>
+          </NativeSelect>
+        </Field>
+      )}
       {/* Champs saisis d’abord, interrupteurs oui ou non ensuite, chacun dans sa grille. */}
-      {[false, true].map((switches) => {
-        const fields = Object.entries(definition.configSchema.properties ?? {}).filter(
-          ([name, field]) => !managed.has(name) && (baseType(field) === 'boolean') === switches,
-        );
+      {[inputs, switches].map((fields) => {
         if (fields.length === 0) return null;
         return (
           <div
-            key={switches ? 'switches' : 'fields'}
-            className={switches ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-4 sm:grid-cols-2'}
+            key={fields === switches ? 'switches' : 'fields'}
+            className={
+              fields.length === 1 ? 'grid min-w-0 gap-4' : 'grid min-w-0 gap-4 sm:grid-cols-2'
+            }
           >
             {fields.map(([name, field]) =>
               baseType(field) === 'array' ? (
@@ -456,10 +585,20 @@ export function InstanceForm({
               ) : (
                 <ConfigField
                   key={name}
-                  autoFocus={definition.search.length === 0 && name === moduleFields[0]}
+                  autoFocus={definition.search.length === 0 && name === firstField}
                   id={`${name}-${suffix}`}
                   name={name}
-                  field={field}
+                  field={
+                    weather && name === 'insee'
+                      ? {
+                          ...field,
+                          description:
+                            'Code de la commune, différent du code postal. Pour Paris, indiquez 75056.',
+                        }
+                      : weather && (name === 'lat' || name === 'lon')
+                        ? { ...field, description: undefined }
+                        : field
+                  }
                   required={(definition.configSchema.required ?? []).includes(name)}
                   value={form[name] ?? ''}
                   error={errors[name]}
@@ -483,10 +622,24 @@ export function InstanceForm({
             const title = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
             const inputId = `secret-${name}-${suffix}`;
             const requiredHere = !secret.optional && !secret.configured;
+            // Une source qui utilise déjà le jeton du module n’a rien à demander.
+            if (!requiredHere && !configured && !replacing)
+              return (
+                <Button
+                  key={name}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReplacingSecrets((current) => ({ ...current, [name]: true }))}
+                >
+                  <Plus /> {title} pour cette source uniquement
+                </Button>
+              );
             return (
               <Field
                 key={name}
                 id={inputId}
+                error={secretErrors.get(name)}
                 label={
                   <>
                     {title}
@@ -498,11 +651,15 @@ export function InstanceForm({
                   </>
                 }
                 help={
-                  secret.configured
-                    ? 'Facultatif : laissé vide, cette source utilise le jeton du module.'
-                    : secret.optional
-                      ? 'Facultatif : propre à cette source.'
-                      : 'Propre à cette source. Jamais affiché après enregistrement.'
+                  configured && replacing
+                    ? 'Laissez vide pour conserver le jeton actuel de cette source.'
+                    : configured && !cleared
+                      ? 'Cette source utilise son propre jeton.'
+                      : secret.configured
+                        ? 'Cette source utilise le jeton du module si vous laissez ce champ vide.'
+                        : secret.optional
+                          ? 'Ce jeton est facultatif et propre à cette source.'
+                          : 'Jeton obligatoire pour cette source. Seuls les derniers caractères resteront visibles.'
                 }
               >
                 {configured && !replacing && !cleared ? (
@@ -559,18 +716,19 @@ export function InstanceForm({
                       type="password"
                       autoComplete="off"
                       className="min-w-0 flex-1"
-                      maxLength={512}
                       value={typeof secretValues[name] === 'string' ? secretValues[name] : ''}
-                      placeholder={
-                        secret.configured
-                          ? 'Laisser vide pour utiliser le jeton du module'
-                          : 'Collez le jeton de cette source'
+                      aria-invalid={secretErrors.has(name) || undefined}
+                      aria-describedby={
+                        secretErrors.has(name)
+                          ? `${inputId}-error ${inputId}-help`
+                          : `${inputId}-help`
                       }
+                      placeholder={configured ? 'Nouveau jeton' : 'Jeton de la source'}
                       onChange={(event) =>
                         setSecretValues((current) => ({ ...current, [name]: event.target.value }))
                       }
                     />
-                    {configured && (
+                    {(configured || !requiredHere) && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -594,11 +752,15 @@ export function InstanceForm({
           })}
         </div>
       )}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="min-w-0 border-t pt-4">
         <Field
           id={`label-${suffix}`}
           label="Nom affiché"
-          help={spoken ? `Pour l’obtenir à la voix, dites : « ${spoken} ».` : undefined}
+          help={
+            spoken
+              ? `Pour l’obtenir à la voix, dites : « ${spoken} ».`
+              : 'Choisissez un nom simple à prononcer.'
+          }
         >
           <Input
             id={`label-${suffix}`}
@@ -619,23 +781,36 @@ export function InstanceForm({
         <div className="flex items-start gap-3 rounded-md border p-3">
           <Switch
             id={`display-${suffix}`}
+            aria-describedby={`display-${suffix}-help`}
             checked={displayEnabled}
             onCheckedChange={setDisplayEnabled}
           />
-          <div className="space-y-1">
-            <Label htmlFor={`display-${suffix}`}>Afficher en permanence sur le miroir</Label>
-            <p className="text-xs text-muted-foreground">
-              Dès la reconnaissance du propriétaire, sans demande vocale. Les sources du foyer
-              s’affichent pendant la présence. Les données se rafraîchissent automatiquement.
+          <div className="min-w-0 space-y-1">
+            <Label className="leading-snug" htmlFor={`display-${suffix}`}>
+              Afficher en permanence sur le miroir
+            </Label>
+            <p
+              id={`display-${suffix}-help`}
+              className="text-xs leading-relaxed text-muted-foreground"
+            >
+              {!enabled
+                ? 'La source est désactivée. Réactivez-la dans les options pour permettre son affichage.'
+                : owner
+                  ? 'La source s’affiche sans demande vocale quand le miroir reconnaît son propriétaire. Les personnes à proximité peuvent aussi la voir.'
+                  : 'La source du foyer s’affiche sans demande vocale dès que la caméra détecte une présence.'}
             </p>
           </div>
         </div>
       )}
-      <FormOptions summary={optionsSummary} forceOpen={duplicate !== null}>
+      <FormOptions
+        title="Options de la source"
+        summary={optionsSummary}
+        forceOpen={duplicate !== null || missingOwner}
+      >
         <Field
           id={`ref-${suffix}`}
           label="Identifiant"
-          help="Mot court qui désigne cette source à la voix : minuscules, chiffres et tirets. Laissé vide, il est tiré du nom."
+          help="Le nom fournit automatiquement cet identifiant. Modifiez-le pour choisir une autre formule à la voix."
           error={duplicate ? `Identifiant déjà utilisé par « ${duplicate.label} ».` : undefined}
         >
           <Input
@@ -652,15 +827,32 @@ export function InstanceForm({
             placeholder={'ex. ' + example.ref}
           />
         </Field>
-        <Field id={`owner-${suffix}`} label="Propriétaire">
+        <Field
+          id={`owner-${suffix}`}
+          label="Propriétaire"
+          help="Gardez « Le foyer » pour partager cette source ou choisissez une personne pour lui en réserver l’accès."
+          error={
+            missingOwner
+              ? 'Cette personne ne fait plus partie du foyer. Choisissez un autre propriétaire.'
+              : undefined
+          }
+        >
           <OwnerSelect
             id={`owner-${suffix}`}
             value={owner}
             onChange={setOwner}
-            profiles={profiles}
+            profiles={
+              missingOwner
+                ? [...profiles, { id: owner, name: 'Personne supprimée', createdAt: 0 }]
+                : profiles
+            }
           />
         </Field>
-        <Field id={`enabled-${suffix}`} label="État">
+        <Field
+          id={`enabled-${suffix}`}
+          label="État"
+          help="Désactiver la source conserve ses réglages et suspend son utilisation."
+        >
           <EnabledSelect id={`enabled-${suffix}`} value={enabled} onChange={setEnabled} />
         </Field>
       </FormOptions>
@@ -669,14 +861,24 @@ export function InstanceForm({
           {errors[''] ?? 'Réglage incomplet : corrigez les champs signalés.'}
         </p>
       )}
+      {instruction && (
+        <p
+          id={`source-instruction-${suffix}`}
+          className="text-xs text-muted-foreground"
+          role="status"
+        >
+          {instruction}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           type="submit"
           size="sm"
-          disabled={!label.trim() || missingSelection || duplicate !== null || checking}
+          disabled={!canSave}
+          aria-describedby={instruction ? `source-instruction-${suffix}` : undefined}
         >
           <Check />
-          {instance ? 'Enregistrer' : 'Ajouter'}
+          {checking ? 'Enregistrement…' : instance ? 'Enregistrer' : 'Ajouter'}
         </Button>
         {/* Grisé pendant la vérification : elle enchaîne sur l’enregistrement. */}
         <Button type="button" variant="ghost" size="sm" disabled={checking} onClick={onCancel}>
@@ -693,6 +895,8 @@ function SearchPicker({
   definition,
   field,
   values,
+  query,
+  onQueryChange,
   error,
   allowClear,
   onSelect,
@@ -702,12 +906,13 @@ function SearchPicker({
   definition: AddonDefinitionView;
   field: AddonSearchFieldView;
   values: Record<string, string>;
+  query: string;
+  onQueryChange: (value: string) => void;
   error?: string;
   allowClear: boolean;
   onSelect: (result: AddonSearchResultView) => void;
 }) {
   const errorId = `${id}-error`;
-  const [query, setQuery] = useState('');
   const [results, setResults] = useState<AddonSearchResultView[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -720,7 +925,14 @@ function SearchPicker({
   );
   const dependencyMissing = field.dependsOn ? !(values[field.dependsOn] ?? '').trim() : false;
   const dependency = definition.search.find((candidate) => candidate.target === field.dependsOn);
-  const selected = field.labelTarget ? values[field.labelTarget] : values[field.target];
+  const selected = (field.labelTarget && values[field.labelTarget]) || values[field.target];
+  const help = dependencyMissing
+    ? `Choisissez d’abord « ${dependency?.label ?? 'le champ précédent'} ».`
+    : definition.id === 'transit' && field.kind === 'place'
+      ? 'Tapez au moins trois caractères, puis choisissez un arrêt parmi les résultats.'
+      : definition.id === 'transit' && field.kind === 'route'
+        ? 'Sans choix, toutes les directions sont incluses. Lancez une recherche vide pour voir la liste.'
+        : 'Tapez quelques lettres puis choisissez un résultat.';
 
   async function search() {
     if (dependencyMissing || busy) return;
@@ -745,25 +957,28 @@ function SearchPicker({
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-dashed p-3">
+    <div className="min-w-0 space-y-2">
       <Label htmlFor={id}>{field.label}</Label>
       <div className="flex flex-wrap items-center gap-2">
         <Input
           id={id}
-          className="max-w-xs"
+          className="min-w-0 flex-1 basis-44"
           type="search"
           autoComplete="off"
           autoFocus={autoFocus}
           value={query}
           disabled={dependencyMissing}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          placeholder={
-            dependencyMissing
-              ? 'Choisissez d’abord : ' + (dependency?.label ?? 'le champ précédent').toLowerCase()
-              : field.placeholder
-          }
-          onChange={(event) => setQuery(event.target.value)}
+          aria-describedby={error ? `${errorId} ${id}-help` : `${id}-help`}
+          placeholder={field.placeholder}
+          onChange={(event) => {
+            // Une réponse tardive ne correspond déjà plus aux lettres visibles.
+            requestId.current++;
+            setBusy(false);
+            setResults([]);
+            setNote(null);
+            onQueryChange(event.target.value);
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
@@ -782,6 +997,19 @@ function SearchPicker({
           {busy ? 'Recherche…' : 'Chercher'}
         </Button>
       </div>
+      <p
+        className="text-xs leading-relaxed text-muted-foreground"
+        id={`${id}-help`}
+        aria-live="polite"
+      >
+        {selected ? (
+          <>
+            Choix actuel · <span className="font-medium text-foreground">{selected}</span>
+          </>
+        ) : (
+          help
+        )}
+      </p>
       {allowClear && selected && (
         <Button
           type="button"
@@ -797,21 +1025,6 @@ function SearchPicker({
         >
           {field.clearLabel ?? 'Effacer la sélection'}
         </Button>
-      )}
-      {selected ? (
-        <p className="text-xs text-muted-foreground">
-          Sélection : <span className="text-foreground">{selected}</span>
-        </p>
-      ) : (
-        !busy &&
-        !results.length &&
-        !note && (
-          <p className="text-xs text-muted-foreground">
-            {dependencyMissing
-              ? 'Disponible après le choix précédent.'
-              : 'Tapez quelques lettres puis Entrée pour chercher.'}
-          </p>
-        )
       )}
       {error && (
         <p id={errorId} className="text-xs text-destructive">
@@ -829,14 +1042,14 @@ function SearchPicker({
             <li key={result.id}>
               <button
                 type="button"
-                className="flex w-full items-start justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-secondary/50"
+                className="flex w-full min-w-0 flex-col items-start justify-between gap-1 px-3 py-2 text-left text-sm hover:bg-secondary/50 sm:flex-row sm:gap-3"
                 onClick={() => {
                   onSelect(result);
                   setResults([]);
                   setNote(null);
                 }}
               >
-                <span>{result.label}</span>
+                <span className="min-w-0">{result.label}</span>
                 {result.detail && (
                   <span className="text-xs text-muted-foreground">{result.detail}</span>
                 )}
@@ -877,15 +1090,16 @@ function ConfigField({
   const help = field.description ?? range;
   // Plus de 400 fuseaux à ranger : seulement quand la valeur change, pas à chaque frappe
   // dans un autre champ du formulaire.
-  const timeZone = isTimeZone(name);
+  const choices = choicesOf(field);
+  const timeZone = isTimeZone(name) && !choices;
   const zoneGroups = useMemo(() => (timeZone ? timeZoneGroups(value) : []), [timeZone, value]);
-  if (type === 'boolean') {
+  if (type === 'boolean' && !choices) {
     // Interrupteur : un réglage oui ou non se lit et se change d’un geste.
     const described = [error ? `${id}-error` : '', help ? `${id}-help` : '']
       .filter(Boolean)
       .join(' ');
     return (
-      <div className="flex items-start gap-3 rounded-md border p-3">
+      <div className="flex min-w-0 items-start gap-3 rounded-md border p-3">
         <Switch
           id={id}
           autoFocus={autoFocus}
@@ -894,8 +1108,10 @@ function ConfigField({
           aria-describedby={described || undefined}
           onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
         />
-        <div className="space-y-1">
-          <Label htmlFor={id}>{labelOf(name, field)}</Label>
+        <div className="min-w-0 space-y-1">
+          <Label className="leading-snug" htmlFor={id}>
+            {labelOf(name, field)}
+          </Label>
           {error && (
             <p id={`${id}-error`} className="text-xs text-destructive">
               {error}
@@ -913,6 +1129,7 @@ function ConfigField({
   return (
     <Field
       id={id}
+      className="min-w-0"
       label={
         <>
           {labelOf(name, field)}
@@ -935,6 +1152,11 @@ function ConfigField({
           value={value}
           onChange={(event) => onChange(event.target.value)}
         >
+          {(nullable || !value) && (
+            <NativeSelectOption value="">
+              {nullable ? noneLabel(field) : 'Choisir…'}
+            </NativeSelectOption>
+          )}
           {zoneGroups.map((group) => (
             <optgroup key={group.label} label={group.label}>
               {group.zones.map((zone) => (
@@ -945,7 +1167,7 @@ function ConfigField({
             </optgroup>
           ))}
         </NativeSelect>
-      ) : choicesOf(field) ? (
+      ) : choices ? (
         <ChoiceSelect
           id={id}
           field={field}
@@ -989,14 +1211,16 @@ function ChoiceSelect({
   field,
   value,
   autoFocus = false,
-  invalid = false,
+  'aria-invalid': invalid,
+  'aria-describedby': described,
   onChange,
 }: {
   id: string;
   field: AddonConfigField;
   value: string;
   autoFocus?: boolean;
-  invalid?: boolean;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
   onChange: (value: string) => void;
 }) {
   const choices = choicesOf(field) ?? [];
@@ -1010,6 +1234,7 @@ function ChoiceSelect({
       autoFocus={autoFocus}
       value={value}
       aria-invalid={invalid ? true : undefined}
+      aria-describedby={described}
       onChange={(event) => onChange(event.target.value)}
     >
       {(isNullable(field) || !value) && (
@@ -1046,18 +1271,26 @@ function CellInput({
   const type = baseType(field);
   const errorId = `${id}-error`;
   return (
-    <div className="min-w-32 flex-1 space-y-1">
+    <div className="min-w-0 flex-1 basis-full space-y-1 sm:basis-32">
       <Label htmlFor={id} className="text-xs text-muted-foreground">
         {label}
       </Label>
       {choicesOf(field) ? (
-        <ChoiceSelect id={id} field={field} value={value} invalid={!!error} onChange={onChange} />
+        <ChoiceSelect
+          id={id}
+          field={field}
+          value={value}
+          aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
+          onChange={onChange}
+        />
       ) : type === 'boolean' ? (
         <div className="flex h-9 items-center">
           <Switch
             id={id}
             checked={value === 'true'}
             aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
           />
         </div>
@@ -1135,7 +1368,7 @@ function ListField({
     (max < 20 || min > 0 ? `De ${min} à ${max} ${max > 1 ? 'éléments' : 'élément'}.` : undefined);
   return (
     <fieldset
-      className="space-y-2 rounded-md border p-3 sm:col-span-2"
+      className="col-span-full min-w-0 space-y-3 rounded-md border p-3"
       aria-describedby={error ? `${id}-error` : undefined}
     >
       <legend className="px-1 text-sm font-medium">{labelOf(name, field)}</legend>
@@ -1171,12 +1404,13 @@ function ListField({
             type="button"
             variant="ghost"
             size="sm"
-            className="mt-5"
+            className="ml-auto sm:mt-5"
             disabled={rows.length <= min}
             aria-label={`Retirer la ligne ${index + 1}`}
             onClick={() => write(rows.filter((_, i) => i !== index))}
           >
             <Trash2 />
+            <span className="sm:hidden">Retirer la ligne {index + 1}</span>
           </Button>
         </div>
       ))}

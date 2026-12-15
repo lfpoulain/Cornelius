@@ -13,6 +13,7 @@ Cette page est l’index de la documentation. Elle indique par où commencer, pu
 | Je veux… | Page |
 |---|---|
 | installer Cornelius | [Linux](installation/linux.md), [Raspberry Pi](installation/raspberry-pi.md), [Windows](installation/windows.md), [Home Assistant](installation/home-assistant.md), puis [carte graphique](installation/gpu.md) si besoin |
+| démarrer, arrêter ou mettre à jour le miroir | [Commandes par usage](../scripts/README.md) |
 | réussir le premier lancement | [Premier démarrage](installation/premier-demarrage.md) |
 | choisir ce qui ouvre la conversation | [Ouverture et présence](fonctionnalites/ouverture-et-presence.md), [Mot d’appel](fonctionnalites/mot-d-appel.md) |
 | être reconnu à la voix, même caméra éteinte | [La reconnaissance de la voix](fonctionnalites/reconnaissance-de-la-voix.md) |
@@ -25,7 +26,7 @@ Cette page est l’index de la documentation. Elle indique par où commencer, pu
 | écouter la radio ou un podcast sur le miroir | [Le lecteur audio](fonctionnalites/lecteur-audio.md) |
 | écrire mon propre module | [Créer un module](https://github.com/lfpoulain/cornelius-modules/blob/main/docs/creer-un-module.md), dans le dépôt cornelius-modules |
 | comprendre pourquoi rien ne se passe | [Dépannage](utilisation/depannage.md) |
-| converser avec Mistral plutôt qu’OpenAI | [Le fournisseur vocal](fonctionnalites/fournisseur-vocal.md) |
+| choisir entre OpenAI, Mistral, Grok, Localive et un serveur Live | [Le fournisseur vocal](fonctionnalites/fournisseur-vocal.md) |
 | savoir ce qui part sur Internet | [Confidentialité](reference/confidentialite.md) |
 | modifier le code | [Développer Cornelius](developpement/README.md), [Contribuer](../CONTRIBUTING.md) |
 
@@ -49,7 +50,7 @@ Cette page est l’index de la documentation. Elle indique par où commencer, pu
 ## Fonctionnalités
 
 - [Ouverture et présence](fonctionnalites/ouverture-et-presence.md) : ce qui ouvre, fait durer et ferme une conversation.
-- [La reconnaissance de la voix](fonctionnalites/reconnaissance-de-la-voix.md) : qui dit « Cornelius », sans caméra ; caméra seulement au mot d’appel.
+- [La reconnaissance de la voix](fonctionnalites/reconnaissance-de-la-voix.md) : reconnaître la personne qui dit « Cornelius » et choisir quand la caméra doit confirmer.
 - [Le mot d’appel](fonctionnalites/mot-d-appel.md) : ouvrir la conversation en disant « Cornelius ».
 - [Les satellites audio](fonctionnalites/satellites.md) : un micro et un haut-parleur dans une autre pièce, installés et associés sans saisie.
 - [Le satellite Android](fonctionnalites/satellite-android.md) : un téléphone comme satellite vocal, y compris hors du réseau local.
@@ -62,7 +63,7 @@ Cette page est l’index de la documentation. Elle indique par où commencer, pu
 - [Le lecteur audio](fonctionnalites/lecteur-audio.md) : écouter une radio, un podcast ou un son sur le miroir, et ce que fait le son pendant une conversation.
 - [Home Assistant](fonctionnalites/home-assistant.md) : lumières, prises et capteurs de la maison.
 - [Les agents Hermes](fonctionnalites/agents-hermes.md) : confier des demandes longues à un agent personnel.
-- [Le fournisseur vocal](fonctionnalites/fournisseur-vocal.md) : converser avec OpenAI (par défaut) ou Mistral, coût et limites.
+- [Le fournisseur vocal](fonctionnalites/fournisseur-vocal.md) : OpenAI, Mistral, Grok, Localive ou serveur Live, coût et limites.
 
 ## Modules
 
@@ -86,7 +87,7 @@ Cette page est l’index de la documentation. Elle indique par où commencer, pu
 ## Référence
 
 - [Configuration](reference/configuration.md) : variables du fichier `.env`, ports et dossiers.
-- [Confidentialité](reference/confidentialite.md) : ce qui reste local, ce qui part chez OpenAI, ce qui est enregistré.
+- [Confidentialité](reference/confidentialite.md) : ce qui reste local, ce qui part chez chaque fournisseur, ce qui est enregistré.
 - [Licences](reference/licences.md) : code, ressources et modèles, et vérifications avant publication.
 - [Glossaire](reference/glossaire.md) : les mots de Cornelius, de « carte » à « vie privée ».
 - [wakeword-generator](https://github.com/lfpoulain/wakeword-generator) : le projet séparé qui a créé le modèle du mot « Cornelius ».

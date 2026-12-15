@@ -1,147 +1,79 @@
 # Premier démarrage
 
-Cette page vous guide de la fin de l’installation jusqu’à la première conversation avec Cornelius. Elle suit la rubrique « Mise en route » de l’administration, qui indique à chaque instant ce qu’il reste à faire. Comptez une demi-heure, devant le miroir.
+Le premier essai se fait sans créer de profil. Gardez les réglages avancés pour plus tard.
 
-## Avant de commencer
+## 1. Ouvrir l’administration
 
-- Cornelius est installé et démarré : voir [Installer sous Linux](linux.md) ou [Installer sous Windows](windows.md).
-- Le plus simple est de tout faire sur l’ordinateur du miroir. L’administration s’ouvre aussi depuis un autre appareil de la maison, une fois le mot de passe changé : voir [Accès depuis le réseau local](../utilisation/reseau-local.md).
-- Utilisez toujours la même adresse, `http://127.0.0.1:3000` (le port est celui de `PORT` dans `.env`). Pour le navigateur, `localhost` et `127.0.0.1` sont deux sites différents : l’autorisation du micro donnée à l’un ne vaut pas pour l’autre.
+Après l’installation [Linux](linux.md), [Windows](windows.md) ou [Home Assistant](home-assistant.md), démarrez Cornelius et ouvrez [l’administration](http://127.0.0.1:3000/admin) sur l’ordinateur du miroir. Si vous avez changé `PORT`, adaptez l’adresse. Pour une tablette ou un téléphone, suivez le guide [Réseau local](../utilisation/reseau-local.md).
 
-## 1. Se connecter
+Saisissez le mot de passe choisi à l’installation et cliquez sur **Ouvrir cet espace**. Si vous utilisez encore `cornelius`, changez-le dans **Clés et accès → Mot de passe administrateur**. La nouvelle valeur remplace celle de `.env` sans redémarrage. La commande `npm run password` permet aussi de le changer.
 
-Ouvrez `http://127.0.0.1:3000/admin`. Saisissez le « Mot de passe administrateur », puis cliquez sur **Ouvrir cet espace**.
+## 2. Choisir qui répond
 
-Le mot de passe est la valeur de `CORNELIUS_ADMIN_PASSWORD` dans le fichier `.env`, `cornelius` au départ. Changez-le dès maintenant dans **Clés et accès**, carte « Mot de passe administrateur » (8 caractères au moins) : il remplace celui de `.env`, sans redémarrage. Dans un terminal, `npm run password` fait la même chose.
+Dans **Mise en route**, cliquez sur **Choisir le fournisseur**. Si la clé est déjà renseignée, ouvrez directement **Voix et modèles**.
 
-```sh
-systemctl --user restart cornelius        # Linux, avec les services systemd
-scripts/restart.sh                        # Linux, sans systemd
-```
+- **OpenAI, Mistral ou xAI.** Choisissez d’abord votre service. Si la clé manque, collez-la et cliquez sur **Enregistrer**. Validez tout changement avec **Utiliser…**.
+- **Localive.** Choisissez **Localive**, laissez l’adresse proposée si les deux programmes sont sur la même machine et cliquez sur **Vérifier la connexion**. Sélectionnez une voix puis **Utiliser Localive**. Le jeton est facultatif. Aucune clé OpenAI à saisir pour parler.
+- **Autre serveur compatible.** Ouvrez **Serveur Live** sous le choix OpenAI. Il recevra la clé du champ OpenAI. [Détail des choix et des coûts](../fonctionnalites/fournisseur-vocal.md).
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\restart.ps1
-```
+Un seul service vocal suffit. Les souvenirs sont facultatifs. Si vous les autorisez, vérifiez qui reçoit le texte après la conversation dans **Voix et modèles → Extraction des souvenirs**. Changer de voix ou de fournisseur vocal ne modifie pas ce choix.
 
-Un redémarrage ferme la session d’administration : reconnectez-vous avec le nouveau mot de passe. Sans activité, la session se ferme aussi au bout d’une heure.
+## 3. Choisir comment l’appeler
 
-## 2. Lire la mise en route
+Dans **Quand il écoute → Ouverture de la conversation**, choisissez ce qui déclenche le miroir. Gardez **Tout le monde** pour l’essai.
 
-Tant qu’il reste quelque chose à faire, l’administration s’ouvre sur la rubrique « Mise en route ». Chaque étape porte un état :
+| Pour commencer | Option de l’installateur | Choix à l’écran |
+|---|---|---|
+| Regarder le miroir | Installation de base | **Le regard** (choix initial). Dans **Caméra et reconnaissance**, sélectionnez la caméra et cliquez sur **Utiliser cette caméra**. |
+| Dire « Cornelius » | `--wake` sous Linux ou `-Wake` sous Windows | **« Cornelius »**. Laissez **Reconnaître la personne pendant la conversation** décoché pour démarrer sans identification par la caméra. |
+| Faire reconnaître sa voix | `--voice` ou `-Voice` inclut déjà le mot d’appel | Faites d’abord l’essai « Cornelius », puis suivez l’étape 5. |
 
-- « Fait » ;
-- « À faire », avec un bouton qui mène au bon endroit ;
-- « Bloqué » : l’étape attend d’abord une étape précédente ;
-- « Facultatif » : l’étape ne sert pas avec vos réglages actuels.
+La **perception** est le programme local que les scripts lancent avec Cornelius. Il s’occupe de la caméra et de l’écoute. Vous n’avez aucun moteur à choisir pour ces deux fonctions. Installer le mot d’appel laisse le réglage d’ouverture existant en place.
 
-La liste se met à jour d’elle-même. Voici les étapes, dans l’ordre :
+## 4. Parler au miroir
 
-| Étape | Où agir |
+Revenez dans **Mise en route** et cliquez sur **Activer et ouvrir le miroir**. Autorisez le micro dans la fenêtre du miroir. Si **Activer la voix** apparaît, touchez ce bouton pour autoriser le micro et le son. Cette action ne mémorise aucune empreinte. Conservez la même adresse dans ce navigateur, car `localhost` et `127.0.0.1` ont des autorisations distinctes.
+
+Dites « Cornelius » ou regardez le miroir selon votre choix. Attendez **Je vous écoute…**, puis demandez « Quelle est la hauteur de la tour Eiffel ? ». Essayez de l’interrompre en parlant. Passez en plein écran avec F11 si vous le souhaitez.
+
+**Arrêter la session** ferme la conversation. Si le mot d’appel est actif, dire « Cornelius » peut la relancer. **Bloquer les services IA** dans **Quand il écoute** suspend les conversations. **Autoriser les services IA** les rétablit.
+
+### Si le miroir ne répond pas
+
+| Ce que vous constatez | Où agir |
 |---|---|
-| Clé OpenAI | **Clés et accès → Clés et jetons** (bouton **Saisir la clé**), ou le fichier `.env` |
-| Service caméra (perception) | Les scripts de démarrage (bouton **Ouvrir le diagnostic**) |
-| Caméra choisie | Rubrique « Caméra et reconnaissance » (bouton **Choisir la caméra**) |
-| Miroir ouvert | Bouton **Activer et ouvrir le miroir** |
-| Voix activée sur le miroir | Bouton **Activer et ouvrir le miroir**, ou **Activer la voix** sur le miroir |
-| Visage enregistré | Rubrique « Le foyer et les visages » (bouton **Enregistrer un visage**) |
-| Mot d’appel « Cornelius » | Seulement si la conversation s’ouvre au mot « Cornelius » (bouton **Guide du mot d’appel**) |
-| Mot de passe administrateur | **Clés et accès → Mot de passe administrateur** (bouton **Changer le mot de passe**), ou le fichier `.env` (étape 1 ci-dessus) |
-| Accès aux services IA | Bouton **Autoriser les services IA**, si l’accès a été bloqué |
+| **Écoute et caméra** est à faire | Relancez Cornelius. Avec systemd, utilisez `systemctl --user restart cornelius-perception`. Sinon utilisez `scripts/restart.sh` ou `powershell -ExecutionPolicy Bypass -File scripts\restart.ps1`. Ouvrez ensuite **État du système**. |
+| Le mot d’appel manque | [Relancez l’installateur avec l’option du mot d’appel](../fonctionnalites/mot-d-appel.md#installer-lécoute-du-mot-dappel), puis redémarrez. |
+| Le mot est prêt mais le miroir ne réagit pas | Dans **Micro et haut-parleurs**, vérifiez le micro du navigateur du miroir. Lancez le **Diagnostic du mot d’appel** et dites « Cornelius ». |
+| Le miroir est sur un autre appareil | Ouvrez l’adresse indiquée par **Mise en route** sur cet appareil. Un seul miroir est actif à la fois. |
+| La conversation démarre puis échoue | Vérifiez la clé et les droits du compte choisi. Consultez le **Journal** et le [dépannage](../utilisation/depannage.md). |
 
-En haut de chaque page, le panneau de la conversation résume l’état de Cornelius sur une ligne (par exemple « Configuration à terminer » ou « En veille attentive ») et propose **Démarrer la session** ou **Arrêter la session**. Le lien « Voir la mise en route » ramène à cette liste.
+## 5. Personnaliser si vous le souhaitez
 
-Quand tout est prêt, la carte affiche « Tout est prêt » et l’administration s’ouvre désormais sur « Quand il écoute ».
+Dans **Le foyer et les visages → Une nouvelle personne**, ajoutez un prénom. La case de mémoire est cochée au départ. Vous pouvez la décocher ou modifier cette autorisation dans **Mémoire**.
 
-## 3. Clé OpenAI
+- **Par le visage**. Cliquez sur **Mémoriser ce visage** et suivez les cinq positions. La caméra s’allume pendant le réglage, même si elle dort en veille. Vous pourrez compléter, refaire ou oublier les vues.
+- **Par la voix**. Si vous avez installé l’option correspondante, ouvrez **Reconnaissance de la voix** et cliquez sur **Mémoriser la voix**. Lisez le texte près du micro du miroir. Un enregistrement peut imiter une voix. Avec **La voix ouvre, la caméra confirme**, les données personnelles attendent le visage. [Détail de la reconnaissance vocale](../fonctionnalites/reconnaissance-de-la-voix.md).
 
-Sans clé, Cornelius ne peut pas parler. Créez une clé dans votre compte OpenAI (page [API keys](https://platform.openai.com/api-keys)), sur un compte payant. Le bouton **Saisir la clé** de l’étape ouvre la rubrique « Clés et accès » : collez-la dans la carte **Clés et jetons**, puis **Enregistrer** : elle compte tout de suite, sans redémarrage. (Elle peut aussi s’écrire dans `.env` après `OPENAI_API_KEY=`, avec un redémarrage.)
+Pour limiter ensuite l’ouverture aux **membres du foyer**, vérifiez d’abord qu’au moins une personne est reconnue. [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md) précise les cas où la caméra reste allumée.
 
-La clé reste sur cet ordinateur : l’administration n’en montre ensuite que les quatre derniers caractères. Chaque conversation est facturée par OpenAI, aux jetons. Cornelius compte la durée des conversations (carte **Temps de conversation**, rubrique « Voix et modèles ») mais n’estime pas la facture OpenAI : fixez une limite dans votre compte OpenAI. Le bouton **Bloquer les services IA**, dans le panneau de la conversation de « Quand il écoute », coupe et interdit toute connexion à OpenAI jusqu’à **Autoriser les services IA**.
+## 6. Heure, météo et transports
 
-## 4. Service caméra (perception)
-
-La perception est le programme local qui lit la caméra, détecte la voix et entend le mot « Cornelius ». Les scripts de démarrage et les services systemd la lancent avec le serveur. L’étape indique « Lancé et connecté. » quand tout va bien.
-
-Si elle indique « Arrêté », relancez Cornelius (voir l’étape 1). Avec les services systemd, relancez seulement la perception :
-
-```sh
-systemctl --user restart cornelius-perception
-```
-
-La raison d’un échec est dans `data/run/logs/perception.err.log` (scripts) ou dans `journalctl --user -u cornelius-perception` (systemd). Le bouton **Ouvrir le diagnostic** mène à « État du système », qui affiche aussi la dernière erreur.
-
-## 5. Choisir la caméra
-
-Dans **Caméra et reconnaissance → Caméra du miroir**, choisissez la caméra dans la liste « Caméra », puis cliquez sur **Utiliser cette caméra**. Si elle n’apparaît pas, branchez-la puis cliquez sur **Actualiser la liste**. Tant qu’aucune caméra n’est détectée, la liste affiche « Aucune caméra détectée » et l’étape « Caméra configurée introuvable. Choisissez un périphérique. » : le message disparaît dès qu’une caméra est choisie. **Afficher l’aperçu** montre l’image en direct pour vérifier le cadrage : aucune image n’est enregistrée. Le choix est conservé après un redémarrage.
-
-Cette étape est « Facultatif » quand la conversation s’ouvre au mot « Cornelius » pour tout le monde, sans reconnaissance ni vision : la caméra ne sert alors pas.
-
-## 6. Ouvrir le miroir et activer la voix
-
-Cliquez sur **Activer et ouvrir le miroir**, à l’étape « Miroir ouvert ». Ce bouton réactive le démarrage automatique et ouvre la page du miroir dans sa propre fenêtre, l’administration restant ouverte. Acceptez l’accès au micro quand le navigateur le demande (touchez « Activer la voix » sur le miroir s’il l’affiche), puis passez la fenêtre du miroir en plein écran avec F11. Si l’accès aux services IA est bloqué, le bouton s’appelle **Autoriser les services IA et ouvrir le miroir** et lève aussi le blocage.
-
-Tant que la clé OpenAI manque, le miroir affiche seulement l’orbe et « Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur. », suivi de l’adresse de l’administration. C’est normal : l’étape « Miroir ouvert » est quand même validée.
-
-Pour revenir à l’administration, ouvrez un nouvel onglet à l’adresse `http://127.0.0.1:3000/admin` : le miroir reste ouvert dans le sien. Un seul miroir est actif à la fois : si la page du miroir s’ouvre dans un autre onglet, l’ancien affiche « Ce miroir est affiché dans un autre onglet. » et un bouton **Afficher ici**.
-
-Le miroir affiche **Activer la voix** quand le micro ou le son ne sont pas autorisés. Touchez-le : c’est à refaire après un redémarrage du navigateur, sauf si celui-ci se souvient de l’autorisation du micro et laisse la page jouer du son sans geste.
-
-Pour choisir un autre micro ou d’autres haut-parleurs, ouvrez **Micro et haut-parleurs → Audio de ce navigateur** dans le navigateur du miroir : ce réglage vaut pour le miroir ouvert dans ce navigateur. Vous y trouverez **Autoriser et vérifier le microphone** et **Tester le haut-parleur**.
-
-## 7. Les personnes et leur visage
-
-Dans **Le foyer et les visages → Une nouvelle personne**, saisissez le « Prénom ou nom d’affichage ». Une case permet à Cornelius de retenir des souvenirs pour cette personne : ils sont extraits par OpenAI après la conversation, et se gèrent dans la rubrique « Mémoire ». Cliquez ensuite sur **Ajouter au foyer**.
-
-Pour que Cornelius reconnaisse la personne, mémorisez son visage : bouton **Mémoriser le visage de … maintenant**, ou plus tard **Mémoriser ce visage** dans la carte « Reconnaissance des visages ». La personne se place seule devant le miroir et suit les cinq positions : « De face », « Un côté », « L’autre côté », « Vers le haut », « Vers le bas ». Aucune photo n’est conservée : seulement des signatures numériques, sur cet ordinateur.
-
-Ensuite :
-
-- **Compléter** ajoute des vues prises dans un autre éclairage ou avec des lunettes ;
-- **Refaire** remplace toutes les vues ;
-- **Oublier** efface le visage.
-
-Pour vérifier la reconnaissance, utilisez **Tester en direct** dans **Caméra et reconnaissance → Exigence de la reconnaissance**.
-
-Un visage est facultatif si tout le monde peut ouvrir la conversation : il permet alors l’accueil par le prénom. Il est indispensable si seuls les membres du foyer peuvent l’ouvrir. Avec « Cornelius » pour tout le monde, la caméra reste éteinte et aucun visage ne peut être mémorisé : choisissez le temps de l’enregistrement une ouverture par la présence ou le regard (étape suivante).
-
-## 8. Choisir l’ouverture de la conversation
-
-Dans **Quand il écoute → Ouverture de la conversation**, deux questions indépendantes :
-
-- « Ce qui l’ouvre » : « La présence » (dès qu’une personne s’arrête devant le miroir), « Le regard » (quand une personne regarde franchement le miroir) ou « Cornelius » (seulement quand on dit ce mot) ;
-- « Qui peut l’ouvrir » : « Tout le monde » ou « Les membres du foyer ».
-
-Au départ, c’est « Le regard » pour « Tout le monde ». Le choix est enregistré aussitôt. Une phrase résume l’effet obtenu et l’état de la caméra en veille ; un avertissement apparaît si le choix ne peut pas encore fonctionner (service caméra arrêté, aucun visage mémorisé, mot d’appel absent).
-
-Avec « Cornelius » pour tout le monde, une case supplémentaire, **Reconnaître la personne pendant la conversation**, allume la caméra le temps de la conversation. Le mot « Cornelius » demande un modèle à installer : voir [Mot d’appel](../fonctionnalites/mot-d-appel.md). Le détail de chaque combinaison est dans [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
-
-## 9. Premier essai vocal
-
-Avec les réglages de départ, placez-vous devant le miroir et regardez-le. Le miroir affiche « Ouverture de la conversation… », puis « Je vous écoute… » sous l’orbe. Si Cornelius vous reconnaît, il vous dit « Bonjour » avec votre prénom (réglage **Quand il écoute → Accueil à l’ouverture**).
-
-Posez une question, par exemple « Quelle est la hauteur de la tour Eiffel ? ». Cornelius répond à voix haute et peut afficher une carte. Parlez pendant qu’il répond pour l’interrompre.
-
-La conversation se termine quelques secondes après votre départ, ou quand vous ne regardez plus le miroir. **Arrêter la session**, dans le panneau de la conversation, la ferme aussi et suspend les ouvertures automatiques jusqu’à **Démarrer la session**.
-
-Si rien ne se passe, la ligne d’état du panneau de la conversation, et celle du miroir, disent ce qui manque.
-
-## 10. Heure, météo et transports
-
-Dans **Modules → Informations**, le groupe « Au quotidien » réunit **Heure**, **Météo** et **Transports**. Cliquez sur la ligne d’un module pour la déplier, puis sur **Ajouter une source**. Remplissez le formulaire, puis cliquez sur **Ajouter**. Le bouton **Tester** vérifie ensuite que la source répond.
+Dans **Modules → Au quotidien**, vous trouverez notamment **Heure**, **Météo** et **Transports**. Cliquez sur la ligne d’un module pour la déplier, puis sur **Ajouter une source**. Remplissez le formulaire, puis cliquez sur **Ajouter**. Le bouton **Tester** vérifie ensuite que la source répond.
 
 Champs communs :
 
 - « Nom affiché » : son aide indique la phrase à dire pour obtenir l’information à la voix ;
 - **Afficher en permanence sur le miroir** : l’information reste affichée, sans demande vocale, dès que son propriétaire est reconnu (ou pendant la présence pour une source du foyer) ;
-- dans les options : « Identifiant », « Propriétaire » (le foyer ou une personne) et « État ».
+- **Options de la source** regroupe « Identifiant », « Propriétaire » (le foyer ou une personne) et « État ».
 
 Champs propres à chaque module :
 
 - **Heure** : « Fuseau horaire », choisi dans une liste (par exemple Paris), « Afficher la date », « Afficher les secondes ». Aucun réseau ni jeton nécessaire.
-- **Météo** : un jeton gratuit de [Météo Concept](https://api.meteo-concept.com/) est nécessaire. Collez-le dans la carte du module (ou dans **Clés et jetons**). Indiquez ensuite le « Code INSEE » de la commune (Paris : 75056), ou sa « Latitude » et sa « Longitude », et les « Jours de prévision » (de 1 à 7).
-- **Transports** : réservé à l’Île-de-France. Un jeton PRIM gratuit d’[Île-de-France Mobilités](https://prim.iledefrance-mobilites.fr/) est nécessaire : collez-le dans la carte du module (ou dans **Clés et jetons**). L’« Arrêt » et la « Direction » se choisissent par recherche.
+- **Météo** couvre la France. Collez le jeton gratuit de [Météo Concept](https://api.meteo-concept.com/) dans le module. Dans **Localiser la commune**, choisissez le code INSEE (75056 pour Paris) ou les coordonnées. Ailleurs, cherchez « Météo libre » dans **Installer des modules**.
+- **Transports** couvre l’Île-de-France. Collez le jeton PRIM gratuit d’[Île-de-France Mobilités](https://prim.iledefrance-mobilites.fr/) dans le module. Choisissez un arrêt parmi les résultats, puis une direction si nécessaire.
 
-Tant qu’un jeton manque, la carte du module l’explique et **Ajouter une source** reste grisé. `npm run setup` n’ajoute pas ces lignes : copiez-les depuis `.env.example`. Les fiches [Heure](../../addons/clock/README.md), [Météo](../../addons/weather/README.md) et [Transports](../../addons/transit/README.md) détaillent chaque module.
+Un jeton requis débloque **Ajouter une source** dès son enregistrement. **Clés et accès** regroupe les clés déjà configurées. Utilisez **Ajouter une clé** uniquement pour le service dont vous avez besoin. Les fiches [Heure](../../addons/clock/README.md), [Météo](../../addons/weather/README.md) et [Transports](../../addons/transit/README.md) détaillent chaque module.
 
 ## En cas de problème
 
@@ -159,4 +91,4 @@ Tant qu’un jeton manque, la carte du module l’explique et **Ajouter une sour
 
 ## Caméra d’un autre appareil
 
-Le serveur peut analyser [la caméra du navigateur qui affiche le miroir](../fonctionnalites/camera-navigateur.md), par exemple celle d’un Mac. La perception reste à lancer sur le serveur.
+Le serveur peut analyser [la caméra du navigateur qui affiche le miroir](../fonctionnalites/camera-navigateur.md), par exemple celle d’un Mac. Les scripts du serveur lancent aussi le service local de perception. Vous n’avez rien à installer sur l’appareil qui affiche le miroir.

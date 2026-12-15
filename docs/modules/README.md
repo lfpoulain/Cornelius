@@ -2,7 +2,7 @@
 
 Les modules apportent à Cornelius des informations (l’heure, la météo, les prochains passages) et des commandes (ouvrir le portail, lancer une scène). Cette page explique comment les installer et les régler dans l’administration. Elle s’adresse à la personne qui prépare le miroir pour le foyer.
 
-Les modules viennent de deux endroits :
+Le tableau distingue les modules livrés, ceux installés depuis le catalogue et les modules de développement.
 
 | | Où | Mis à jour |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Pour écrire un module, tout se passe dans [cornelius-modules](https://github.co
 - Chaque source a un **propriétaire** : le foyer ou une personne.
 - Quand Cornelius lit une source, il affiche une **carte** sur le miroir et dit l’essentiel à voix haute. Par défaut, trois cartes au plus restent visibles. Dans **Modules → Cartes**, vous pouvez régler ce nombre entre 1 et 4.
 
-Tout se règle dans **Modules**, qui a deux onglets : **Informations** et **Commandes**.
+Pour un premier essai sans clé, ouvrez **Modules → Heure → Ajouter une source**. Choisissez un fuseau horaire et donnez un nom à l’horloge. Cliquez sur **Ajouter**, puis sur **Tester** pour voir l’heure. Les commandes HTTP se règlent dans la même liste, sous **Maison**.
 
 ## Le catalogue
 
@@ -31,30 +31,36 @@ La rubrique **Modules** range les modules en trois groupes.
 | Au quotidien | Météo | Prévisions d’une commune française (jeton Météo Concept) ; ailleurs, Météo libre à installer | [Fiche Météo](../../addons/weather/README.md) |
 | Au quotidien | Transports | Prochains passages en Île-de-France (jeton PRIM) | [Fiche Transports](../../addons/transit/README.md) |
 | Au quotidien | Ragator | Réponses citées tirées des vidéos des Frères Poulain (serveur Ragator) | [Fiche Ragator](../../addons/ragator/README.md) |
+| Au quotidien | Alarmes et rappels | Réveils, minuteurs et rappels | [Les alarmes et les rappels](../fonctionnalites/alarmes-et-rappels.md) |
 | Maison | Home Assistant | Appareils et capteurs de la maison | [Home Assistant](../fonctionnalites/home-assistant.md) |
 | Maison | Commandes HTTP | Les commandes HTTP, à créer, tester et valider dans le module lui-même | [plus bas](#les-commandes-http) |
 | Capacités de Cornelius | Cartes | Nombre de cartes à l’écran, durée d’affichage, cartes raccourcies au second plan | [Le miroir](../utilisation/miroir.md) |
 | Capacités de Cornelius | Web | Recherche sur Internet | [L’administration](../utilisation/administration.md#modules) |
 | Capacités de Cornelius | Vision | Description de ce que voit la caméra, calculée sur place | [La vision locale](../fonctionnalites/vision-locale.md) |
 | Capacités de Cornelius | Génération d’image | Images créées sur cet ordinateur ou avec OpenAI | [La génération d’images](../fonctionnalites/generation-d-images.md) |
+| Capacités de Cornelius | E-mail | Envoyer une image ou un message | [L’envoi par e-mail](../fonctionnalites/envoi-par-e-mail.md) |
 
 Heure, Météo, Transports, Ragator et les modules externes reçoivent des sources. Les autres se règlent une fois pour tout le miroir.
 
 Un module externe se présente comme un module livré : son nom, son icône, sa description et son groupe (« Au quotidien » ou « Maison ») viennent de lui. Sous chaque source, un aperçu reprend son dernier relevé (« 20 vélos · Mairie - Opéra »).
 
-En haut de l’onglet, « Sources de » montre les sources de tout le monde, du foyer ou d’une personne. « Rechercher un module ou une source » filtre la liste. Une étoile place un module en tête de son groupe, dans ce navigateur.
+**Tous** affiche aussi les modules à configurer. L’étoile ajoute un module aux **Favoris** sur ce navigateur. Au prochain passage, il arrivera en tête de son groupe. **Avec sources** retrouve les modules qui ont au moins une source, même désactivée. **Sur le miroir** limite la liste aux sources actives pour lesquelles l’affichage permanent est demandé.
+
+Si le foyer contient des profils, **Sources de** limite la recherche à une personne ou au foyer et propose le propriétaire des nouvelles sources. Les réglages communs restent partagés. Tapez un nom de module, de source ou un identifiant. Vous pouvez combiner les mots, par exemple « heure atelier ». Changer les filtres conserve le formulaire en cours et son propriétaire. Pour transférer la source, modifiez **Options de la source → Propriétaire**.
 
 Un module installé mais refusé au démarrage apparaît en bas, sous « Module non chargé », avec la raison.
 
 ### Installer des modules
 
-La rubrique **Installer des modules** comprend toujours le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules). Cliquez sur **Vérifier ce dépôt** pour télécharger le catalogue. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait dès la première ouverture. Chaque dépôt indique son adresse, sa branche et le commit téléchargé.
+Le bouton **Installer** ouvre le catalogue. Une fois la liste disponible, cherchez un module ou un dépôt et filtrez par état avec **Afficher**. **Tout afficher** efface les filtres. Les alertes et les mises à jour restent visibles. **Détails du dépôt** indique son adresse, sa branche et le commit téléchargé.
+
+La rubrique **Installer des modules** comprend toujours le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules). Cliquez sur **Vérifier ce dépôt** pour télécharger le catalogue. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait dès la première ouverture.
 
 - **Installer** ajoute un module ; **Désinstaller** le retire. Ses sources sont gardées : une réinstallation les retrouve telles quelles.
 - **Vérifier ce dépôt** ou **Rechercher des mises à jour** cherche un commit plus récent. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait aussi seul une fois par jour ; par défaut, il attend un clic. Une mise à jour prête affiche le nombre de modules modifiés ou nouveaux, et la version suivante à côté de chaque module ; **Mettre à jour le dépôt** l’applique. Un dépôt dont aucun module n’est installé avance sans rien demander.
 - **Ajouter un dépôt** prend l’adresse https d’un dépôt public (GitHub, GitLab, Gitea, Forgejo, Codeberg), et une branche si ce n’est pas celle par défaut. Le dépôt doit suivre la forme de cornelius-modules : un dossier par module, avec son `index.ts`. **Retirer le dépôt** désinstalle aussi ses modules ; le dépôt officiel ne se retire pas.
 
-Installer, désinstaller ou mettre à jour prend effet au **redémarrage** : un bandeau le rappelle en haut de la rubrique, avec le bouton **Redémarrer Cornelius**. Un module en attente porte « Actif après redémarrage », ou « 1.0.0 en service, 1.1.0 au redémarrage ».
+Installer, désinstaller ou mettre à jour prend effet au **redémarrage** : un bandeau le rappelle en haut de la rubrique, avec le bouton **Redémarrer Cornelius**. Un module en attente porte « Actif après redémarrage », « Retiré au redémarrage » ou « 1.0.0 en service, 1.1.0 au redémarrage ».
 
 Ce qu’il faut savoir :
 
@@ -83,7 +89,7 @@ Redémarrez ensuite Cornelius : les modules ne sont lus qu’au démarrage. Un m
    - une liste déroulante (une zone scolaire, un carburant), avec « Aucun » ou « Tous » s’il est facultatif ;
    - une liste à compléter, une ligne par élément (un bac et ses jours de ramassage, par exemple) : **Ajouter** ajoute une ligne, la corbeille la retire. Une erreur s’affiche sous la case concernée.
 3. Donnez un **Nom affiché**, par exemple « Heure de Paris ». Sous le champ, l’administration indique la phrase à prononcer : « Pour l’obtenir à la voix, dites : « l’heure de Paris ». »
-4. Si besoin, ouvrez **Options** :
+4. Si besoin, ouvrez **Options de la source**.
    - **Identifiant** : le mot court qui désigne la source à la voix. Laissé vide, il est déduit du nom : accents retirés, minuscules, tirets à la place des espaces (« Heure de Paris » donne `heure-de-paris`). S’il est déjà pris pour ce module, un suffixe est ajouté (`maison-2`). Deux sources du même propriétaire ne peuvent pas avoir le même identifiant ;
    - **Propriétaire** : « Le foyer » ou une personne ;
    - **État** : « Activée » ou « Désactivée ».
@@ -92,10 +98,10 @@ Redémarrez ensuite Cornelius : les modules ne sont lus qu’au démarrage. Un m
 Chaque source affiche ensuite son état (« À jour », « Dernier relevé », « Pas encore de données ») et trois boutons :
 
 - **Tester** demande un nouveau relevé au module. Une réponse HTTP encore en cache peut être réutilisée. Certains modules, comme Radio, vérifient seulement la configuration locale. Le résultat apparaît sous la source.
-- **Configurer** rouvre le formulaire ;
-- **Supprimer** retire la source et son dernier relevé.
+- **Configurer** rouvre le formulaire. Modifier le nom ou l’affichage seul conserve le dernier relevé.
+- La corbeille **Supprimer la source** demande confirmation avant de retirer la source et son dernier relevé.
 
-Le badge du module résume la situation : « Prêt », « À configurer », « Désactivé », « 1 source · à corriger » ou « Jeton manquant ».
+**Configuré** signifie que les réglages sont enregistrés. **Prêt** indique que les sources actives de la sélection ont des relevés encore valides. Une donnée périmée est présentée comme **Dernier relevé**. Si le module indique une erreur, ouvrez la source concernée et cliquez sur **Tester**.
 
 ## Les jetons des fournisseurs
 
@@ -106,13 +112,13 @@ La fiche de chaque module indique comment obtenir sa clé ou son jeton et si vou
 | Météo | `CORNELIUS_METEO_CONCEPT_TOKEN` |
 | Transports | `CORNELIUS_PRIM_API_KEY` |
 
-Le badge **Jeton manquant** indique qu’une clé commune obligatoire manque. Saisissez-la sur la carte du module ou dans **Clés et accès → Clés et jetons**. **Ajouter une source** devient disponible immédiatement.
+**Jeton requis** indique qu’il manque une clé commune pour créer la première source. **Jeton manquant** indique qu’une source active en dépend. Ouvrez le module et enregistrez le jeton. **Ajouter une source** devient disponible immédiatement.
 
-Une clé facultative permet de débloquer des fonctions supplémentaires. Par exemple, [Transports STM](https://github.com/lfpoulain/cornelius-modules/blob/main/stm/README.md) permet d’ajouter une source sans clé à partir de la version 1.0.1 du module et de Cornelius 0.4.1. La clé ajoute les avis et les passages en temps réel.
+Sous **Accès facultatifs**, vous pouvez ajouter une clé pour débloquer des fonctions supplémentaires. Par exemple, [Transports STM](https://github.com/lfpoulain/cornelius-modules/blob/main/stm/README.md) permet d’ajouter une source sans clé à partir de la version 1.0.1 du module et de Cornelius 0.4.1. La clé ajoute les avis et les passages en temps réel.
 
-Certains modules comme **Immich** acceptent un jeton par source. Saisissez-le dans le formulaire de la source ou définissez une clé commune sur la carte du module. Si la clé est obligatoire et qu’il n’existe aucune valeur commune, le formulaire la demande.
+Certains modules comme **Immich** acceptent un jeton par source. Vous pouvez définir une clé commune sous **Accès facultatifs**. Dans le formulaire de la source, choisissez « pour cette source uniquement » pour utiliser une autre clé. Si la clé est obligatoire et qu’il n’existe aucune valeur commune, le champ apparaît directement.
 
-Si vous préférez le fichier `.env` pour les clés communes, renseignez les lignes utiles puis redémarrez Cornelius.
+Pour gérer les clés communes, ouvrez **Clés et accès**. Sélectionnez une clé déjà configurée ou cliquez sur **Ajouter une clé**. La saisie prend effet immédiatement. Si vous préférez le fichier `.env`, renseignez les lignes utiles puis redémarrez Cornelius.
 
 ```ini
 CORNELIUS_METEO_CONCEPT_TOKEN=votre-jeton
@@ -145,7 +151,7 @@ Une source désactivée n’est jamais utilisée.
 
 ## L’affichage permanent
 
-Heure, Météo, Transports et la plupart des modules externes peuvent rester affichés sur le miroir, sans rien demander. Dans la source, activez **Afficher en permanence sur le miroir** (désactivé par défaut). La source porte alors le badge « Affichage permanent ».
+Heure, Météo, Transports et la plupart des modules externes peuvent rester affichés sur le miroir, sans rien demander. Dans la source, activez **Afficher en permanence sur le miroir** (désactivé par défaut). L’interrupteur de la ligne permet aussi de changer ce choix directement. Une source active porte alors le badge « Affichage permanent ». **Sur le miroir** liste ces sources, même si personne ne se tient devant le miroir.
 
 Ce qui s’affiche, et quand :
 

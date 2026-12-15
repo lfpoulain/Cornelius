@@ -22,14 +22,14 @@ Rien n’est à installer dans Home Assistant lui-même : Cornelius s’y connec
 
 - **Home Assistant OS** (ou une installation « Supervised ») : les applications n’existent pas avec Home Assistant Container ou Core.
 - Une box 64 bits : PC x86-64 ou ARM64 (Raspberry Pi 4 ou 5, Home Assistant Green ou Yellow). Les systèmes 32 bits ne conviennent pas.
-- De la mémoire libre en plus de Home Assistant et de ses autres applications : la perception analyse la caméra en continu.
+- De la mémoire libre en plus de Home Assistant et de ses autres applications : la perception peut analyser la caméra en continu selon le mode d’ouverture.
 - Un appareil pour le miroir, avec un navigateur récent, un micro et un haut-parleur, et une caméra pour la reconnaissance.
 
 ## Installer l’application
 
 1. Ajoutez le dépôt à la boutique de Home Assistant : ouvrez [ce lien](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Flfpoulain%2Fcornelius-ha), ou dans **Paramètres → Applications**, ouvrez la boutique (bouton d’installation d’une application), menu **⋮ → Dépôts**, et collez `https://github.com/lfpoulain/cornelius-ha`.
 2. Ouvrez **Cornelius** dans la boutique et installez-le. Home Assistant construit l’image sur la box : comptez plusieurs minutes, davantage sur un Raspberry Pi.
-3. Dans l’onglet **Configuration**, choisissez le **mot de passe de l’administration** (8 caractères au moins, autre que `cornelius`). Collez la **clé OpenAI** ici ou plus tard dans l’administration.
+3. Dans l’onglet **Configuration**, choisissez le **mot de passe de l’administration** (8 caractères au moins, autre que `cornelius`). Vous pouvez laisser **Clé OpenAI** vide et choisir votre fournisseur dans **Voix et modèles**.
 4. Démarrez l’application et activez **Chien de garde**, qui la relance si elle s’arrête.
 5. **Ouvrir l’interface web** : l’administration s’ouvre en HTTPS sur le port `3443` de la box.
 

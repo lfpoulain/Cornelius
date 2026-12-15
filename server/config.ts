@@ -11,6 +11,8 @@ export interface AppConfig {
   secureCookies: boolean;
   staticRoot?: string;
   openaiKey?: string;
+  /** Jeton facultatif du serveur Localive, indépendant de la clé OpenAI. */
+  localiveKey?: string;
   perceptionToken?: string;
   imageGenerationToken?: string;
   /**
@@ -143,6 +145,7 @@ export function loadConfig(): AppConfig & { port: number } {
     // Sans réglage, la cible dépend du réseau local (voir createApp).
     tailscaleTarget: process.env.CORNELIUS_TAILSCALE_TARGET?.trim() || undefined,
     openaiKey: process.env.OPENAI_API_KEY || undefined,
+    localiveKey: process.env.LOCALIVE_API_KEY?.trim() || undefined,
     perceptionToken: process.env.CORNELIUS_PERCEPTION_TOKEN || undefined,
     imageGenerationToken: process.env.CORNELIUS_IMAGE_GENERATION_TOKEN || undefined,
     triggerToken: process.env.CORNELIUS_TRIGGER_TOKEN?.trim() || undefined,

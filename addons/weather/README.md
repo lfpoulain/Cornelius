@@ -16,7 +16,7 @@ Le module a besoin d’un jeton Météo Concept (gratuit), à demander sur https
 CORNELIUS_METEO_CONCEPT_TOKEN=votre-jeton
 ```
 
-Tant qu’il manque, la carte du module affiche « Jeton manquant » et le bouton « Ajouter une source » reste grisé.
+Sans ce jeton, le module indique « Jeton requis » avant la première source ou « Jeton manquant » si une source active en dépend. **Ajouter une source** devient disponible dès que vous enregistrez le jeton dans le module.
 
 ## Réglages d’une source
 
@@ -28,7 +28,7 @@ Dans **Modules → Météo → Ajouter une source** :
 | Latitude, Longitude | À utiliser à la place du code INSEE | vide |
 | Jours de prévision | De 1 à 7 jours | 3 |
 
-Il faut un code INSEE, ou bien la latitude et la longitude. Si les deux sont donnés, le code INSEE est utilisé.
+Dans **Localiser la commune**, choisissez le code INSEE ou les coordonnées. Pour les coordonnées, remplissez les deux champs. Le point et la virgule sont acceptés. Sur une ancienne source comportant les deux localisations, le code INSEE reste prioritaire tant que vous ne choisissez pas les coordonnées.
 
 ## Limites
 

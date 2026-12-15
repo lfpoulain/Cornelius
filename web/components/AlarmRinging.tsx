@@ -44,9 +44,11 @@ function useAlarmSound(alarms: AlarmsMirrorState | undefined, muted: boolean) {
 export function AlarmRinging({
   alarms,
   muted,
+  blocked,
 }: {
   alarms: AlarmsMirrorState | undefined;
   muted: boolean;
+  blocked: boolean;
 }) {
   useAlarmSound(alarms, muted);
   const ringing = alarms?.ringing ?? [];
@@ -60,9 +62,11 @@ export function AlarmRinging({
         </div>
       ))}
       <p className="mirror-alarm-hint">
-        {muted
-          ? 'Dites « arrête » ou « encore dix minutes ».'
-          : 'Parlez à Cornelius pour l’arrêter ou le repousser.'}
+        {blocked
+          ? 'Pour arrêter la sonnerie, ouvrez « Alarmes et rappels » dans l’administration.'
+          : muted
+            ? 'Dites « arrête » ou « encore dix minutes ».'
+            : 'Parlez à Cornelius pour l’arrêter ou le repousser.'}
       </p>
     </section>
   );

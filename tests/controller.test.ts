@@ -1949,6 +1949,57 @@ test('mode voix : vie privée, une conversation personnelle se ferme devant plus
   assert.equal(f.state().session.reason, 'Mode vie privée : plusieurs personnes.');
 });
 
+test('vie privée : une image de groupe ne confirme pas une voix, même avant la fermeture', (t) => {
+  const f = voiceFixture(t, false);
+  f.controller.setPrivacyMode(true);
+  f.controller.setCameraConfirms(true);
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
+  f.ready();
+  f.see([f.alice.id, null]);
+  assert.equal(f.state().dataProfileId, null);
+  assert.equal(f.transport.identified.length, 0);
+  // Une image isolée ne doit pas non plus empêcher la personne de se faire reconnaître seule.
+  f.see([f.alice.id]);
+  assert.equal(f.state().dataProfileId, f.alice.id);
+  assert.equal(f.transport.identified.length, 1);
+});
+
+test('vie privée : le visage de secours attend une personne seule après le mot d’appel', (t) => {
+  const f = voiceFixture(t, false);
+  f.controller.setPrivacyMode(true);
+  f.controller.setOpening({
+    trigger: 'voice',
+    audience: 'members',
+    recognizeVoice: false,
+    cameraOnWake: true,
+  });
+  assert.equal(f.controller.wakeDetected(), false);
+  f.see([f.alice.id, null]);
+  assert.equal(f.transport.opened.length, 0);
+  assert.equal(f.state().dataProfileId, null);
+  assert.equal(f.controller.isWakeCheckPending(), true);
+  assert.equal(f.state().privacyBlocked, true);
+  f.see([f.bob.id]);
+  assert.equal(f.state().privacyBlocked, false);
+  assert.equal(f.transport.opened.length, 1);
+  assert.equal(f.state().dataProfileId, f.bob.id);
+});
+
+test('vie privée : une voix ne personnalise pas la conversation devant un groupe visible', (t) => {
+  const f = voiceFixture(t);
+  f.controller.setPrivacyMode(true);
+  f.see([null, null]);
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), false);
+  assert.equal(f.state().dataProfileId, null);
+  f.see([null]);
+  assert.equal(f.controller.wakeDetected(), true);
+  const scope = f.ready();
+  f.see([null, null]);
+  f.controller.voiceIdentified(scope.interactionId!, f.alice.id);
+  assert.equal(f.state().dataProfileId, null);
+  assert.equal(f.transport.identified.length, 0);
+});
+
 test('mode voix : la caméra n’est saine que pendant les images fraîches', (t) => {
   const f = voiceFixture(t, false);
   assert.equal(f.controller.presenceScope().healthy, false);
@@ -2053,6 +2104,25 @@ test('voix confirmée sur la demande : une conversation anonyme reçoit le profi
   assert.deepEqual(f.transport.closed, []);
 });
 
+test('la restriction au foyer au mot d’appel ferme une conversation anonyme et bloque la reprise manuelle', (t) => {
+  const f = voiceFixture(t, false);
+  assert.equal(f.controller.wakeDetected(), true);
+  f.ready();
+  f.controller.setOpening({
+    trigger: 'voice',
+    audience: 'members',
+    recognizeVoice: false,
+    cameraOnWake: true,
+  });
+  assert.equal(f.state().session.phase, 'closing');
+  f.acknowledgeClose();
+  f.controller.command({ type: 'start' });
+  assert.equal(f.state().session.phase, 'idle');
+  assert.match(f.state().diagnostic ?? '', /non reconnue/);
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
+  assert.equal(f.state().diagnostic, null);
+});
+
 test('caméra seulement au mot d’appel, membres : voix, sinon visage reconnu, sinon rien', (t) => {
   const f = voiceFixture(t, false);
   f.controller.setOpening({
@@ -2119,4 +2189,72 @@ test('mode voix seule : la voix donne tout de suite accès aux données personne
   assert.equal(f.controller.isCameraConfirms(), false);
   assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
   assert.equal(f.controller.dataProfile()?.id, f.alice.id);
+});
+
+test('la confirmation par le visage ne change pas entre l’ouverture et la fin de la conversation', (t) => {
+  const f = voiceFixture(t, false);
+  f.controller.setCameraConfirms(true);
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
+  const disable = () => f.controller.setCameraConfirms(false);
+  assert.throws(disable, /conversation/u);
+  f.ready();
+  assert.throws(disable, /conversation/u);
+  assert.equal(f.controller.isCameraConfirms(), true);
+  assert.equal(f.state().dataProfileId, null);
+  f.controller.close('Fin de test.');
+  assert.throws(disable, /conversation/u);
+  f.acknowledgeClose();
+  disable();
+  assert.equal(f.controller.isCameraConfirms(), false);
+});
+
+test('la reconnaissance vocale tardive ne donne aucun accès provisoire au transport', (t) => {
+  const f = voiceFixture(t, false);
+  f.controller.setCameraConfirms(true);
+  assert.equal(f.controller.wakeDetected(), true);
+  f.ready();
+  const seen: (string | null)[] = [];
+  f.transport.identify = () => seen.push(f.controller.dataProfile()?.id ?? null);
+  f.controller.voiceIdentified(f.state().session.interactionId!, f.alice.id);
+  assert.equal(f.state().activeProfile?.id, f.alice.id);
+  assert.equal(f.controller.dataProfile(), null);
+  assert.ok(!seen.includes(f.alice.id));
+  f.see([f.alice.id]);
+  assert.equal(seen.at(-1), f.alice.id);
+});
+
+test('une relance de contexte ne vaut pas confirmation du visage', (t) => {
+  const f = voiceFixture(t, false);
+  f.controller.setCameraConfirms(true);
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
+  f.ready();
+  f.controller.setWebSearchEnabled(false);
+  f.acknowledgeClose();
+  assert.equal(f.state().session.phase, 'connecting');
+  assert.equal(f.state().activeProfile?.id, f.alice.id);
+  assert.equal(f.controller.dataProfile(), null);
+  f.see([null]);
+  assert.equal(f.controller.memoryProfileId(), null);
+  f.see([f.alice.id]);
+  assert.equal(f.controller.dataProfile()?.id, f.alice.id);
+});
+
+test('un mot d’appel refusé ne donne pas son profil au prochain interlocuteur', (t) => {
+  const f = voiceFixture(t, false);
+  f.controller.setOpening({
+    trigger: 'voice',
+    audience: 'members',
+    recognizeVoice: false,
+    cameraOnWake: true,
+  });
+  f.transport.reason = 'Clé vocale absente.';
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), false);
+  assert.equal(f.state().session.phase, 'blocked');
+  assert.equal(f.state().activeProfile, null);
+  f.transport.reason = null;
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: null }), false);
+  assert.equal(f.controller.isWakeCheckPending(), true);
+  f.see([f.bob.id]);
+  assert.equal(f.state().session.phase, 'connecting');
+  assert.equal(f.controller.dataProfile()?.id, f.bob.id);
 });

@@ -137,6 +137,11 @@ test('la clé OpenAI se saisit dans l’administration et compte sans redémarra
   });
   assert.equal(saved.statusCode, 200, saved.body);
   const openai = saved.json().secrets[0];
+  assert.equal(
+    saved.json().secrets.find((secret: { env: string }) => secret.env === 'LOCALIVE_API_KEY')
+      ?.configured,
+    false,
+  );
   assert.deepEqual(
     { configured: openai.configured, source: openai.source, hint: openai.hint },
     { configured: true, source: 'admin', hint: 'abcd' },
@@ -175,6 +180,73 @@ test('une clé de .env reste la valeur de secours, une clé saisie passe avant',
     headers: f.headers,
   });
   assert.equal(removed.json().secrets[0].source, 'env');
+});
+
+test('le jeton Localive est réservé à l’administration et reste isolé de la clé OpenAI', async (t) => {
+  const localiveKey = 'jeton-localive-env-1234';
+  const replacement = 'jeton-localive-admin-5678';
+  const { app, headers, controller, logs } = await fixture(t, { localiveKey });
+  const url = '/api/admin/secrets/LOCALIVE_API_KEY';
+  const payload = { value: replacement };
+  const unauthorized = await app.inject({ method: 'PUT', url, headers: { origin }, payload });
+  assert.equal(unauthorized.statusCode, 401);
+  const list = await app.inject({ url: '/api/admin/secrets', headers });
+  const saved = await app.inject({ method: 'PUT', url, headers, payload });
+  const removed = await app.inject({ method: 'DELETE', url, headers });
+  for (const [response, source, hint] of [
+    [list, 'env', '1234'],
+    [saved, 'admin', '5678'],
+    [removed, 'env', '1234'],
+  ] as const) {
+    assert.equal(response.statusCode, 200);
+    const secrets = response.json().secrets;
+    const token = secrets.find((item: { env: string }) => item.env === 'LOCALIVE_API_KEY');
+    assert.equal(token?.source, source);
+    assert.equal(token.hint, hint);
+    assert.equal(
+      secrets.find((item: { env: string }) => item.env === 'OPENAI_API_KEY').configured,
+      false,
+    );
+    assert.ok(!response.body.includes(localiveKey) && !response.body.includes(replacement));
+  }
+  assert.equal(controller.snapshot().state.setup?.openaiKey, false);
+  assert.equal(controller.snapshot().state.setup?.voiceKey, false);
+  logs.write('info', 'local', 'Masquage', { message: localiveKey + ' ' + replacement });
+  const log = await app.inject({ url: '/api/admin/logs', headers });
+  assert.equal(log.statusCode, 200);
+  assert.ok(!log.body.includes(localiveKey) && !log.body.includes(replacement));
+});
+
+test('la voix, sa clé, son suivi et la mémoire restent cohérents après un changement', async (t) => {
+  const { app, headers, controller } = await fixture(t, { openaiKey });
+  const read = async (path: string) =>
+    (await app.inject({ url: '/api/admin/' + path, headers })).json();
+  const patch = (path: string, payload: object) =>
+    app.inject({ method: 'PATCH', url: '/api/admin/' + path, headers, payload });
+  const memory = await read('custom-provider');
+  assert.equal(memory.memoryProvider, 'openai');
+  const keyUrl = '/api/admin/secrets/XAI_API_KEY';
+  const setKey = await app.inject({
+    method: 'PUT',
+    url: keyUrl,
+    headers,
+    payload: { value: 'cle-grok-factice' },
+  });
+  assert.equal(setKey.statusCode, 200);
+  assert.equal((await patch('voice-provider', { provider: 'xai' })).statusCode, 200);
+  assert.equal((await patch('xai-voice', { voice: 'rex' })).statusCode, 200);
+  assert.equal(controller.snapshot().state.setup?.voiceKey, true);
+  await app.inject({ method: 'DELETE', url: keyUrl, headers });
+  // La clé OpenAI est présente, mais ne sert jamais de secours à une voix xAI.
+  assert.equal(controller.snapshot().state.setup?.voiceKey, false);
+  assert.equal(controller.snapshot().state.voiceProvider, 'xai');
+  assert.equal((await read('voice-usage')).provider, 'xai');
+  assert.deepEqual(await read('custom-provider'), memory);
+  assert.equal((await patch('voice-provider', { provider: 'openai' })).statusCode, 200);
+  assert.equal(controller.snapshot().state.setup?.voiceKey, true);
+  assert.equal((await read('voice-usage')).provider, 'openai');
+  assert.equal((await read('xai-voice')).voice, 'rex');
+  assert.deepEqual(await read('custom-provider'), memory);
 });
 
 test('jetons des modules : saisis dans l’administration, lus par le module', async (t) => {

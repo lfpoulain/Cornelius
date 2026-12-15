@@ -33,6 +33,18 @@ test('les adresses WebSocket suivent l’adresse de base', () => {
   );
 });
 
+test('seule l’adresse officielle utilise le nouveau modèle Live', () => {
+  assert.equal(createLiveGateway('test').conversationModel, 'gpt-live-1.1');
+  assert.equal(
+    createLiveGateway('test', undefined, 'https://api.openai.com/v1/').conversationModel,
+    'gpt-live-1.1',
+  );
+  assert.equal(
+    createLiveGateway('test', undefined, 'https://api.openai.com.example.org/v1').conversationModel,
+    'gpt-live-1',
+  );
+});
+
 test('la passerelle Live joint un serveur compatible à l’adresse configurée', async (t) => {
   const requests: string[] = [];
   const server = createServer((request, response) => {
@@ -52,10 +64,12 @@ test('la passerelle Live joint un serveur compatible à l’adresse configurée'
   const { port } = server.address() as AddressInfo;
   const gateway = createLiveGateway('cle-locale', undefined, `http://127.0.0.1:${port}/v1`);
 
+  assert.equal(gateway.conversationModel, 'gpt-live-1');
+  await gateway.prewarm!();
   const connection = once(wss, 'connection') as Promise<[import('ws').WebSocket, IncomingMessage]>;
   let resolveOpen!: () => void;
   const opened = new Promise<void>((resolve) => (resolveOpen = resolve));
-  const live = gateway.connect!({ model: 'gpt-live-1' } as never, {
+  const live = gateway.connect!({ model: gateway.conversationModel } as never, {
     open: () => resolveOpen(),
     event: () => {},
     failure: () => {},
@@ -65,9 +79,15 @@ test('la passerelle Live joint un serveur compatible à l’adresse configurée'
   assert.equal(request.url, '/v1/live/sessions');
   assert.equal(request.headers.authorization, 'Bearer cle-locale');
   const [message] = (await once(socket, 'message')) as [Buffer];
-  assert.equal(JSON.parse(message.toString()).type, 'session.start');
+  assert.deepEqual(JSON.parse(message.toString()), {
+    type: 'session.start',
+    session: { model: 'gpt-live-1' },
+  });
   await opened;
 
   await gateway.hangup!('session-1').catch(() => {});
-  assert.deepEqual(requests, ['POST /v1/live/sessions/session-1/hangup']);
+  assert.deepEqual(requests, [
+    'GET /v1/models/gpt-live-1',
+    'POST /v1/live/sessions/session-1/hangup',
+  ]);
 });

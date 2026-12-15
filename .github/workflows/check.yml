@@ -21,6 +21,17 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+  # Les processus PowerShell et le lancement détaché ne sont pas couverts par Ubuntu.
+  windows-scripts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node --import tsx --test tests/scripts.test.ts tests/module-store.test.ts
   perception:
     runs-on: ubuntu-latest
     steps:
@@ -31,4 +42,4 @@ jobs:
           cache: pip
       - run: python -m pip install -r perception/requirements.txt shellcheck-py==0.11.0.1
       - run: python -m unittest discover -s tests/python -p "test_*.py" -v
-      - run: shellcheck -x scripts/*.sh
+      - run: shellcheck -x scripts/*.sh tests/scripts-linux.sh

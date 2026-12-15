@@ -13,7 +13,7 @@ export type WebBuildAction = 'remember' | 'reload' | 'wait' | 'none';
  * - loaded : empreinte de la page affichée (undefined tant qu’aucune n’a été lue) ;
  * - served : empreinte servie maintenant (null sans interface construite, par exemple sous Vite) ;
  * - idle : le miroir est au repos (voir `mirrorAtRest`) — on ne coupe jamais une conversation,
- *   une radio ou un enregistrement de visage.
+ *   une radio ou un enregistrement de visage ou de voix.
  */
 export function webBuildAction(
   loaded: string | undefined,
@@ -30,20 +30,27 @@ export function webBuildAction(
  * Le miroir est au repos et peut se recharger sans rien couper :
  * - phase `idle`, ou `blocked` (services IA bloqués, Cornelius pas encore configuré) : personne
  *   ne parle, comme pour le mot d’appel côté serveur ;
- * - rien ne joue sur le miroir (une radio serait coupée net), et aucune annonce n’est lue ;
- * - aucun visage en cours d’enregistrement (la caméra du navigateur envoie les images).
+ * - rien ne joue, aucune annonce n’est lue et aucune alarme ne sonne ;
+ * - aucun enregistrement de visage ou de voix en cours (caméra ou micro du navigateur).
  * Sans état encore reçu, rien n’est en cours.
  */
 export function mirrorAtRest(
   state:
-    Pick<MirrorState, 'session' | 'player' | 'faceEnrollment' | 'announcement'> | null | undefined,
+    | Pick<
+        MirrorState,
+        'session' | 'player' | 'faceEnrollment' | 'voiceEnrollment' | 'announcement' | 'alarms'
+      >
+    | null
+    | undefined,
 ): boolean {
   if (!state) return true;
   return (
     (state.session.phase === 'idle' || state.session.phase === 'blocked') &&
     !state.player &&
     !state.announcement &&
-    !state.faceEnrollment
+    !state.alarms?.ringing.length &&
+    !state.faceEnrollment &&
+    !state.voiceEnrollment
   );
 }
 
@@ -58,19 +65,23 @@ export function useReloadOnNewBuild(
   reload: () => void = reloadPage,
 ) {
   const loaded = useRef<string | undefined>(undefined);
+  const previousBoot = useRef(bootId);
+  const request = useRef(0);
   const pending = useRef(false);
   const idleRef = useRef(idle);
   idleRef.current = idle;
 
   const check = useCallback(async () => {
+    const current = ++request.current;
     try {
       const response = await fetch('/api/health', { cache: 'no-store' });
       if (!response.ok) return;
       const { webBuild } = (await response.json()) as { webBuild?: string | null };
+      if (current !== request.current) return;
       const action = webBuildAction(loaded.current, webBuild, idleRef.current);
+      pending.current = action === 'wait';
       if (action === 'remember') loaded.current = webBuild ?? undefined;
       else if (action === 'reload') reload();
-      else if (action === 'wait') pending.current = true;
     } catch {
       // Serveur injoignable (redémarrage en cours) : la prochaine vérification suffira.
     }
@@ -79,20 +90,17 @@ export function useReloadOnNewBuild(
   useEffect(() => {
     void check();
     const timer = setInterval(() => void check(), WEB_BUILD_CHECK_MS);
-    return () => clearInterval(timer);
+    return () => {
+      request.current++;
+      clearInterval(timer);
+    };
   }, [check]);
 
-  // Un nouveau bootId signale un redémarrage du serveur, souvent après une mise à jour.
+  // Le serveur peut redémarrer au moment où le miroir revient au repos. Une seule
+  // vérification pour les deux événements évite de recharger deux fois la page.
   useEffect(() => {
-    if (bootId && loaded.current !== undefined) void check();
-  }, [bootId, check]);
-
-  // Mise à jour repérée pendant une conversation, une lecture ou un enregistrement de visage :
-  // recharger dès que le miroir revient au repos.
-  useEffect(() => {
-    if (pending.current && idle) {
-      pending.current = false;
-      reload();
-    }
-  }, [idle, reload]);
+    const restarted = bootId && previousBoot.current !== bootId;
+    previousBoot.current = bootId;
+    if ((restarted && loaded.current !== undefined) || (pending.current && idle)) void check();
+  }, [bootId, idle, check]);
 }

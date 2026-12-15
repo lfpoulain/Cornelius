@@ -5,12 +5,13 @@
 # Usage : scripts/install-linux.sh [options]
 #   --system-deps         installe les paquets du système (apt ou pacman, avec sudo)
 #   --gpu auto|cpu|nvidia|amd
-#                         moteur ONNX de la vision locale (auto : NVIDIA si présent, sinon CPU ;
+#                         moteur ONNX de la vision locale (auto : garde un moteur GPU installé,
+#                         sinon NVIDIA si présent, sinon CPU ;
 #                         amd : MIGraphX, réservé aux Radeon dédiées prises en charge par ROCm ;
 #                         CPU seulement en ARM64)
-#   --wake                installe le mot d’appel local (openWakeWord)
-#   --no-models           ne télécharge pas les modèles (visages, voix, vision 450m ; pas de
-#                         vision sur Raspberry Pi)
+#   --wake                permet de dire « Cornelius » pour ouvrir la conversation
+#   --voice               permet aussi de reconnaître qui dit « Cornelius ». Comprend --wake
+#   --no-models           ne télécharge aucun modèle, même avec --wake ou --voice
 #   --no-build            ne compile pas l’interface
 #   --systemd             installe et démarre les services utilisateur (serveur, perception),
 #                         lancés au démarrage même sans session ouverte (loginctl, avec sudo)
@@ -24,18 +25,23 @@ set -euo pipefail
 system_deps=0
 gpu=auto
 wake=0
+voice=0
+voice_failed=0
 models=1
 build=1
 systemd=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --system-deps) system_deps=1 ;;
-    --gpu) gpu="${2:-}"; shift ;;
+    --gpu)
+      [ $# -ge 2 ] || { echo "--gpu attend auto, cpu, nvidia ou amd." >&2; exit 2; }
+      gpu="$2"; shift ;;
     --wake) wake=1 ;;
+    --voice) voice=1; wake=1 ;;
     --no-models) models=0 ;;
     --no-build) build=0 ;;
     --systemd) systemd=1 ;;
-    -h | --help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,/^# Le script/p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Option inconnue : $1 (voir --help)" >&2; exit 2 ;;
   esac
   shift
@@ -143,25 +149,35 @@ else
 fi
 [ -x .venv/bin/python ] || die "impossible de créer .venv avec Python 3.12."
 .venv/bin/python -m pip install --disable-pip-version-check --quiet --upgrade pip
-.venv/bin/python -m pip install --disable-pip-version-check -r perception/requirements.txt
 
 # --- Accélération de la vision locale (ONNX Runtime) -----------------------------------
 step "Vision locale : moteur ONNX"
 has_nvidia() { command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi -L >/dev/null 2>&1; }
 # Les paquets onnxruntime, onnxruntime-gpu et onnxruntime-migraphx écrivent dans le même dossier.
-# Sur une installation relancée, requirements.txt remet la version processeur par-dessus la
-# version GPU ; la désinstaller efface alors les fichiers communs, et pip croit la version GPU
-# déjà en place. Si le moteur ne se charge plus, on le remet de force, sans ses dépendances.
+# Si une ancienne installation avait plusieurs paquets, désinstaller le moteur en trop peut
+# effacer des fichiers communs. Vérifier la présence de la classe utilisée par la perception.
 repair_onnx() {
-  .venv/bin/python -c 'import onnxruntime' >/dev/null 2>&1 && return 0
+  .venv/bin/python -c 'from onnxruntime import InferenceSession' >/dev/null 2>&1 && return 0
   .venv/bin/python -m pip install --disable-pip-version-check --force-reinstall --no-deps "$@"
 }
 if [ "$arch" = arm64 ] && [ "$gpu" != auto ] && [ "$gpu" != cpu ]; then
   die "--gpu $gpu n’est pas proposé en ARM64 : la vision locale y tourne sur le processeur."
 fi
 if [ "$gpu" = auto ]; then
-  if [ "$arch" = x64 ] && has_nvidia; then gpu=nvidia; else gpu=cpu; fi
+  if [ "$arch" = arm64 ]; then gpu=cpu
+  elif .venv/bin/python -m pip show --quiet onnxruntime-migraphx >/dev/null 2>&1; then gpu=amd
+  elif .venv/bin/python -m pip show --quiet onnxruntime-gpu >/dev/null 2>&1 || has_nvidia; then gpu=nvidia
+  else gpu=cpu; fi
 fi
+# Ne pas écraser un moteur GPU existant en réinstallant la perception ou le mot d'appel.
+requirements=perception/requirements.txt
+if [ "$gpu" != cpu ]; then
+  requirements="$RUN_DIR/install-requirements.txt"
+  grep -v '^onnxruntime==' perception/requirements.txt >"$requirements"
+else
+  .venv/bin/python -m pip uninstall -y onnxruntime-gpu onnxruntime-migraphx >/dev/null 2>&1 || true
+fi
+.venv/bin/python -m pip install --disable-pip-version-check -r "$requirements"
 case "$gpu" in
   nvidia)
     .venv/bin/python -m pip uninstall -y onnxruntime onnxruntime-migraphx >/dev/null 2>&1 || true
@@ -178,6 +194,7 @@ gardez --gpu cpu pour la vision et utilisez ROCm pour la génération d’images
     repair_onnx onnxruntime-migraphx -f "https://repo.radeon.com/rocm/manylinux/rocm-rel-$ROCM_RELEASE/"
     ;;
   cpu)
+    repair_onnx "$(grep '^onnxruntime==' perception/requirements.txt)"
     if [ "$small" = 1 ]; then echo "Vision locale désactivée sur cette machine."
     else echo "Vision sur le CPU (graphes q4)."; fi
     ;;
@@ -197,12 +214,19 @@ if [ "$wake" = 1 ]; then
   step "Mot d’appel local"
   .venv/bin/python -m pip install --disable-pip-version-check -r perception/requirements-wake.txt
   .venv/bin/python -m pip install --disable-pip-version-check --no-deps openwakeword==0.6.0
-  .venv/bin/python perception/install_wake_features.py
-  # Reconnaissance de la voix : qui dit « Cornelius » (docs/fonctionnalites/reconnaissance-de-la-voix.md).
-  # Le modèle vient avec son paquet, pas avec les modèles de base.
-  .venv/bin/python -m pip install --disable-pip-version-check -r perception/requirements-voice.txt
-  .venv/bin/python perception/download_models.py --voice || warn "modèle de la voix non téléchargé (réseau ?)."
+  if [ "$models" = 1 ]; then .venv/bin/python perception/install_wake_features.py; fi
   [ -f models/cornelius.onnx ] || warn "placez le modèle du mot d’appel dans models/cornelius.onnx (docs/fonctionnalites/mot-d-appel.md)."
+fi
+
+# Reconnaissance de la voix, sur demande seulement : qui dit « Cornelius »
+# (docs/fonctionnalites/reconnaissance-de-la-voix.md). Son paquet et son modèle s’installent à
+# part, jamais avec les modèles de base.
+if [ "$voice" = 1 ]; then
+  step "Reconnaissance de la voix"
+  .venv/bin/python -m pip install --disable-pip-version-check -r perception/requirements-voice.txt
+  if [ "$models" = 1 ]; then
+    .venv/bin/python perception/download_models.py --voice || voice_failed=1
+  fi
 fi
 
 # --- Accès à la caméra --------------------------------------------------------------------
@@ -227,13 +251,21 @@ if [ "$systemd" = 1 ]; then
   port="$(server_port)"
   units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   mkdir -p "$units"
+  # ExecStart découpe ses arguments aux espaces. WorkingDirectory prend le chemin entier.
+  # Dans les deux directives, %% désigne le caractère % du chemin.
+  unit_executable() {
+    local path="${1//\\/\\\\}"
+    path="${path//\"/\\\"}"
+    printf '"%s"' "${path//%/%%}"
+  }
   cat >"$units/cornelius.service" <<UNIT
 [Unit]
 Description=Cornelius, serveur du miroir
 
 [Service]
-WorkingDirectory=$ROOT
-ExecStart=$NODE_BIN --env-file-if-exists=.env --import tsx server/index.ts
+Type=exec
+WorkingDirectory=${ROOT//%/%%}
+ExecStart=$(unit_executable "$NODE_BIN") --env-file-if-exists=.env --import tsx server/index.ts
 Restart=always
 RestartSec=3
 # Le serveur ferme la session distante et arrête le worker d’images avant de quitter.
@@ -249,8 +281,9 @@ After=cornelius.service
 Wants=cornelius.service
 
 [Service]
-WorkingDirectory=$ROOT
-ExecStart=$ROOT/.venv/bin/python $ROOT/perception/worker.py
+Type=exec
+WorkingDirectory=${ROOT//%/%%}
+ExecStart=$(unit_executable "$ROOT/.venv/bin/python") perception/worker.py
 Restart=always
 RestartSec=3
 
@@ -261,7 +294,16 @@ UNIT
   systemctl --user disable --now cornelius-kiosk.service 2>/dev/null || true
   rm -f "$units/cornelius-kiosk.service"
   systemctl --user daemon-reload
-  systemctl --user enable --now cornelius.service cornelius-perception.service
+  # Une réinstallation peut avoir changé de moteur ou ajouté le mot d'appel. Une unité
+  # déjà active conserverait son ancien processus avec « enable --now » seul.
+  services=(cornelius.service cornelius-perception.service)
+  systemctl --user enable "${services[@]}"
+  systemctl --user restart "${services[@]}"
+  wait_server "$port" 60
+  for service in "${services[@]}"; do
+    systemctl --user is-active --quiet "$service" ||
+      die "$service n’a pas démarré. Consultez journalctl --user -u $service."
+  done
   echo "Services actifs. Journaux : journalctl --user -u cornelius -f"
   # Sans « linger », systemd arrête les services à la fin de la dernière session (fermeture du
   # terminal SSH) et ne les lance pas au démarrage tant que personne ne se connecte.
@@ -287,5 +329,17 @@ lan_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
 if [ -n "$lan_ip" ] && ! grep -Eqi '^CORNELIUS_LAN=(0|false|non|no)\s*$' .env; then
   echo "Depuis un autre appareil : https://$lan_ip:${https_port:-$((port + 443))}/admin (certificat à accepter)."
 fi
-grep -q '^OPENAI_API_KEY=.' .env || echo "Renseignez OPENAI_API_KEY dans .env pour la conversation."
+echo "Conversation : vérifiez votre fournisseur dans l’administration (docs/fonctionnalites/fournisseur-vocal.md)."
+if [ "$models" = 0 ]; then
+  echo "Modèles ignorés. S’il en manque, relancez cette commande sans --no-models."
+elif [ "$wake" = 1 ]; then
+  echo "Dans « Quand il écoute », choisissez « Cornelius » et vérifiez que le mot est indiqué comme prêt."
+  if [ "$voice_failed" = 1 ]; then
+    warn "modèle de reconnaissance de la voix non téléchargé. Relancez avec --voice pour réessayer."
+  elif [ "$voice" = 1 ]; then
+    echo "Pour reconnaître qui parle, ouvrez le miroir puis « Le foyer et les visages » → « Mémoriser la voix »."
+  fi
+else
+  echo "Dans « Quand il écoute », choisissez « Le regard ». Pour dire « Cornelius », relancez avec --wake."
+fi
 [ "$systemd" = 1 ] || echo "Démarrage : scripts/start.sh (arrêt : scripts/stop.sh), ou relancez avec --systemd."

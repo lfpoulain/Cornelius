@@ -1,13 +1,13 @@
 # Confidentialité
 
-Cette page dit ce qui reste sur l’ordinateur du miroir, ce qui part chez le fournisseur vocal (OpenAI par défaut, ou Mistral) ou ailleurs, et à quel moment. Elle décrit aussi ce qui est enregistré, où, et comment l’effacer. Elle s’adresse aux membres du foyer comme à la personne qui installe Cornelius.
+Cette page dit ce qui reste sur l’ordinateur du miroir, ce qui part chez le fournisseur vocal (OpenAI par défaut, Localive, serveur Live compatible, Mistral ou xAI) ou ailleurs, et à quel moment. Elle décrit aussi ce qui est enregistré, où, et comment l’effacer. Elle s’adresse aux membres du foyer comme à la personne qui installe Cornelius.
 
 ## En bref
 
 - Par défaut, la caméra est branchée au serveur Cornelius. Avec la caméra du navigateur, les images rejoignent ce serveur par le réseau local chiffré. Les visages et la vision y sont analysés ; aucune image n’est envoyée au fournisseur vocal.
-- En veille, le son du micro reste sur l’ordinateur. Celui d’un satellite audio va à l’ordinateur par le réseau local, chiffré, et n’en sort pas.
-- Pendant une conversation, la voix et le texte de l’échange partent chez le fournisseur vocal choisi : OpenAI par défaut, ou Mistral. Après la conversation, le texte dit par une personne reconnue peut repartir chez ce même fournisseur pour choisir les souvenirs à garder.
-- Cornelius n’enregistre ni image, ni son, ni transcription de conversation sur le disque.
+- Pour détecter « Cornelius », le son du micro va au serveur Cornelius. Depuis un autre écran ou un satellite, il traverse votre réseau local chiffré.
+- Pendant la conversation, le fournisseur vocal choisi reçoit le son et le contexte. Après la conversation, le fournisseur mémoire, réglé séparément, peut recevoir le texte des paroles admissibles et les souvenirs existants.
+- Cornelius ne conserve sur disque ni les images de la caméra, ni les enregistrements du micro, ni la transcription de la conversation. Les empreintes de reconnaissance, les souvenirs et les images créées sont décrits ci-dessous.
 
 ## Ce qui reste sur l’ordinateur
 
@@ -22,18 +22,18 @@ Cette page dit ce qui reste sur l’ordinateur du miroir, ce qui part chez le fo
 
 La caméra est lue par la perception, mais le micro est lu par le navigateur qui affiche le miroir, car la conversation passe par la page. Selon les réglages de **Quand il écoute** :
 
-- **Le mot « Cornelius » ouvre la conversation.** Après **Activer la voix**, le micro reste ouvert pendant la veille. Le son va seulement au serveur, sur l’ordinateur (`127.0.0.1`), puis à la perception qui guette le mot. Rien ne sort de la machine.
+- **Le mot « Cornelius » ouvre la conversation.** Après **Activer la voix**, le micro reste ouvert pendant la veille. Le serveur du foyer transmet le son à la perception, qui guette le mot. La détection elle-même ne contacte aucun fournisseur.
 - **Micro gardé prêt** (dans **Quand il écoute → Réglages avancés**). Le micro reste prêt sur l’ordinateur. Le son n’est envoyé à la conversation qu’une fois celle-ci ouverte, avec le début de la phrase.
 - **Sans mot d’appel ni micro gardé prêt.** Le micro préparé est relâché après 15 secondes si aucune conversation ne s’ouvre.
-- **Pendant une conversation.** Le son part chez le fournisseur vocal, le temps de la conversation seulement. Avec OpenAI, le navigateur l’envoie directement ; avec Mistral ou xAI, il passe par le serveur Cornelius, qui le transmet. Il passe aussi par la détection locale de la parole.
+- **Pendant une conversation.** Le son part chez le fournisseur vocal, le temps de la conversation seulement. Avec Live, le navigateur communique avec le serveur Live choisi. Avec Mistral ou xAI, le son passe par le serveur Cornelius. Il passe aussi par la détection locale de la parole. **Même si Cornelius vous a reconnu, le fournisseur peut entendre et traiter les paroles des personnes autour de vous.** L’empreinte vocale ne filtre pas le micro. Fermez la conversation avant un échange privé.
 
-**Les satellites audio.** Un satellite envoie le son de son micro à l’ordinateur, par le réseau local et chiffré (WebSocket sécurisé, port `3443`), seulement quand Cornelius écoute « Cornelius » ou pendant sa propre conversation. L’ordinateur y cherche le mot, puis transmet la conversation au fournisseur vocal comme pour le miroir. Une conversation de satellite rattaché à une personne nourrit la mémoire de cette personne ; sinon, elle ne laisse aucun souvenir. En veille, un appui bref sur le bouton du satellite coupe son micro (il n’envoie plus aucun son, même après un redémarrage) ; pendant une conversation, il la ferme. Voir [Les satellites audio](../fonctionnalites/satellites.md).
+**Les satellites audio.** Un satellite envoie le son de son micro à l’ordinateur, par le réseau local et chiffré (WebSocket sécurisé, port `3443`), seulement quand Cornelius écoute « Cornelius » ou pendant sa propre conversation. L’ordinateur y cherche le mot, puis transmet la conversation au fournisseur vocal comme pour le miroir. Une conversation de satellite rattaché à une personne peut nourrir la mémoire de cette personne si elle l’autorise. Sans profil affecté, elle ne laisse aucun souvenir. En veille, un appui bref sur le bouton du satellite coupe son micro (il n’envoie plus aucun son, même après un redémarrage) ; pendant une conversation, il la ferme. Voir [Les satellites audio](../fonctionnalites/satellites.md).
 
-Pour couper tout envoi vers OpenAI, Mistral et xAI, utilisez **Bloquer les services IA** (voir plus bas).
+Pour couper les échanges avec les services IA, y compris Localive, utilisez **Bloquer les services IA** (voir plus bas).
 
 ## Ce qui part chez le fournisseur vocal, et quand
 
-Le fournisseur vocal est OpenAI par défaut, ou Mistral ou xAI s’il est choisi dans **Voix et modèles → Voix de Cornelius**. Un seul reçoit une conversation donnée. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md).
+Le fournisseur vocal est OpenAI par défaut, Localive, un serveur Live compatible, Mistral ou xAI s’il est choisi dans **Voix et modèles → Voix de Cornelius**. Un seul reçoit une conversation donnée. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md).
 
 **Pendant une conversation**, le fournisseur reçoit :
 
@@ -44,13 +44,17 @@ Le fournisseur vocal est OpenAI par défaut, ou Mistral ou xAI s’il est choisi
 - les noms des destinataires d’e-mail et le résultat d’un envoi, jamais leurs adresses ;
 - les recherches sur le web, faites par le fournisseur, si **Modules → Web → Autoriser la recherche web** est activé.
 
+**Avec le choix Localive**, la vérification interroge le serveur configuré avec son éventuel jeton dédié, puis demande son état et ses noms de voix sans jeton. L’adresse et la voix sont enregistrées dans la base de Cornelius. La conversation utilise le protocole Live. Les règles de conservation et de recherche de Localive dépendent de sa propre configuration. Vérifiez aussi les services de mémoire et d’images si vous souhaitez tout traiter sur place.
+
 Les conversations sont ouvertes avec l’option `store: false` d’OpenAI, qui demande de ne pas conserver la réponse pour la consulter ensuite. Cette option ne dit rien des autres règles de conservation d’OpenAI : voir les conditions de votre compte. Avec Mistral, chaque fermeture de conversation supprime la session chez Mistral ; ses autres règles de conservation dépendent aussi des conditions de votre compte. Avec xAI, la fermeture coupe la connexion : xAI ne propose pas de supprimer une session. D’après ses [conditions pour l’API](https://x.ai/legal/terms-of-service-enterprise), xAI n’entraîne pas ses modèles sur l’audio et le texte reçus, sauf réglage contraire de votre compte, et les supprime au plus tard 30 jours après la fin de la session ; une option sans conservation (« Zero Data Retention ») existe sur demande. Vérifiez ces conditions et les réglages de données de votre compte dans la console xAI. La mémoire ne passe jamais par xAI : elle garde son propre fournisseur.
 
-**Après une conversation**, si la personne était seule, reconnue, et que sa mémoire est autorisée, le texte de ce qu’elle a dit et ses souvenirs actuels sont envoyés au fournisseur mémoire choisi, qui propose quoi retenir. Ce choix est indépendant de celui de la conversation : il peut revenir à une API compatible OpenAI tenue à la maison, et alors aucun secours ne l’envoie ailleurs par défaut. Ce texte est ensuite effacé. Voir [La mémoire](../fonctionnalites/memoire.md).
+**Après une conversation**, le fournisseur mémoire reçoit les paroles admissibles transcrites avec le contexte des réponses et les souvenirs existants. Sur le miroir, il faut une personne seule, reconnue à l’image au moment où elle parle, et son autorisation de mémoire. Une empreinte vocale seule ne suffit pas. Le choix du fournisseur mémoire est indépendant du service vocal. Un secours OpenAI ou Mistral pour votre serveur personnalisé doit être explicitement choisi. Voir [La mémoire](../fonctionnalites/memoire.md).
+
+**Serveurs personnalisés.** Un serveur Live reçoit la valeur de `OPENAI_API_KEY`, y compris pour demander sa liste de modèles. Le serveur mémoire reçoit celle de `CUSTOM_OPENAI_API_KEY` dès que vous demandez la détection à l’adresse saisie. Vérifiez le destinataire et utilisez une clé qui lui est destinée. Une adresse locale pour la voix ne change pas la destination des souvenirs ou des images.
 
 **Pour une annonce de Home Assistant** (désactivée par défaut, **Modules → Home Assistant → Annonces**), le texte envoyé par l’automatisation part chez le fournisseur vocal choisi pour être lu, hors de toute conversation. Il n’est gardé ni dans la base ni dans le journal : seuls la source et la longueur y sont notées. Voir [Home Assistant](../fonctionnalites/home-assistant.md#faire-parler-cornelius-depuis-home-assistant).
 
-**À aucun moment** le fournisseur vocal ne reçoit d’image de la caméra, de signature de visage, ni empreinte vocale, ni le son de la veille.
+Le fournisseur vocal ne reçoit ni les images de la caméra ni les empreintes des visages ou des voix. Le son utilisé pour détecter le mot reste dans le foyer. Avec **Micro gardé prêt**, le début de la demande peut être transmis à l’ouverture.
 
 ## Ce qui part ailleurs
 
@@ -82,7 +86,7 @@ Tout est sur l’ordinateur du miroir, dans le dossier `data/` (voir [Configurat
 | Source Google Photos de l’écran de veille | lien partagé et réglages dans la base et ses sauvegardes ; liste et images relayées uniquement en mémoire |
 | Mot de passe de l’administration | le fichier `.env` au départ ; s’il est changé dans **Clés et accès**, une empreinte (scrypt) dans la base, jamais le mot de passe lui-même |
 | Secrets des commandes (`CORNELIUS_SECRET_*`) | le fichier `.env`, jamais dans la base |
-| Clés OpenAI, Mistral et xAI, jetons des modules, mot de passe SMTP | la base locale s’ils sont saisis dans l’administration (ils y passent avant ceux de `.env`), sinon le fichier `.env`. Pour un module, la clé de la source est prioritaire sur la clé commune. L’administration montre les quatre derniers caractères des clés d’au moins douze caractères. Le journal masque les valeurs. |
+| Clés OpenAI, Mistral, xAI et du serveur mémoire, jetons de Localive, des modules et de déclenchement, mot de passe SMTP | la base locale s’ils sont saisis dans l’administration (ils y passent avant ceux de `.env`), sinon le fichier `.env`. Pour un module, la clé de la source est prioritaire sur la clé commune. L’administration affiche les quatre derniers caractères uniquement à partir de douze caractères. Le journal masque les valeurs. |
 
 Sous Linux, la base, ses copies, `.env` et le journal ne sont lisibles que par leur propriétaire.
 
@@ -135,9 +139,13 @@ Le miroir, lui, ne demande aucun mot de passe. Le miroir et l’administration r
 
 ## Les dépenses
 
-Cornelius ne bloque jamais une conversation pour son coût. La carte **Voix et modèles → Temps de conversation** compte la durée des conversations par jour et par fournisseur ; elle n’estime un coût que pour le temps passé avec Mistral ou xAI, facturés à la minute, et seulement si vous saisissez leur prix. OpenAI facture aux jetons (voix, délégation, recherche web, images) : aucun coût n’est estimé pour lui, consultez sa console. Les annonces de Home Assistant sont lues par la synthèse vocale du fournisseur, facturée à part, au caractère : la carte en donne le nombre et les caractères du mois, sans estimer de coût. Fixez vos limites de dépense dans votre compte OpenAI, Mistral ou xAI. Avec Mistral ou xAI, facturés à la minute, une conversation se ferme après 20 secondes sans activité et dure 15 minutes au plus. Les modes **Rapide** et **Ultra rapide** de **Voix et modèles → Délégation : recherches et actions** coûtent plus cher que **Normal**.
+**Voix et modèles → Temps de conversation** indique les durées pour le foyer. Si vous saisissez votre tarif à la minute, Cornelius estime le coût de la voix Mistral ou xAI. Ces deux services ont une limite locale de 20 secondes sans activité et de 15 minutes par conversation.
 
-Le bouton **Bloquer les services IA**, dans le panneau **Conversation** de la rubrique **Quand il écoute** (le seul où ce panneau est complet), ferme la conversation en cours et interdit toute nouvelle connexion à OpenAI, à Mistral et à xAI, extraction de souvenirs et images OpenAI comprises. Le blocage reste après un redémarrage. **Autoriser les services IA** le lève. La caméra, la reconnaissance et la vision locale continuent de fonctionner.
+[OpenAI facture GPT-Live à la seconde](https://developers.openai.com/api/docs/pricing) avec des tarifs distincts pour la session active et l’attente. La délégation et les outils sont facturés séparément. La durée totale affichée ne suffit donc pas pour estimer le montant. Consultez la console OpenAI et vérifiez le tarif du mode choisi dans **Réglages avancés**.
+
+Les annonces Home Assistant utilisent la synthèse vocale à part. La carte compte les annonces et les caractères du mois sans estimer leur coût. Pour plafonner vos dépenses, utilisez les réglages du fournisseur. Cornelius ne coupe pas une conversation en fonction de son coût.
+
+Le bouton **Bloquer les services IA**, dans le panneau **Conversation** de la rubrique **Quand il écoute** (le seul où ce panneau est complet), ferme la conversation en cours et interdit toute nouvelle connexion à OpenAI, à Mistral et à xAI, y compris pour la détection des modèles, l’extraction des souvenirs, les annonces vocales et les images OpenAI. Il s’applique aussi aux serveurs personnalisés. Les alarmes locales restent audibles. Le blocage reste après un redémarrage. **Autoriser les services IA** le lève. La caméra, la reconnaissance et la vision locale continuent de fonctionner.
 
 ## Voir aussi
 

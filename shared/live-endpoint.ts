@@ -1,5 +1,15 @@
 /** API Live d’OpenAI, remplacée par un serveur compatible choisi dans l’administration ou .env. */
 export const DEFAULT_LIVE_BASE_URL = 'https://api.openai.com/v1';
+export const OPENAI_LIVE_MODEL = 'gpt-live-1.1';
+
+/** Les serveurs compatibles gardent leur propre contrat de modèles. */
+export function isOfficialLiveEndpoint(baseUrl: string): boolean {
+  return new URL(normalizeLiveBaseUrl(baseUrl)).href === DEFAULT_LIVE_BASE_URL;
+}
+
+export function liveConversationModel(baseUrl: string): string {
+  return isOfficialLiveEndpoint(baseUrl) ? OPENAI_LIVE_MODEL : 'gpt-live-1';
+}
 
 /**
  * Nature du serveur Live : OpenAI (adresse par défaut), Localive (reconnu à sa liste de

@@ -13,6 +13,7 @@ export type VoiceEvent =
   | { type: 'tool_call'; id: string; name: string; arguments: string }
   | { type: 'turn_completed' | 'interrupted' | 'closed' }
   | { type: 'state'; state: 'idle' | 'listening' | 'thinking' | 'speaking' }
+  | { type: 'warning'; code: string }
   | { type: 'error'; code: string; message?: string };
 
 export interface VoiceTool {
@@ -34,5 +35,9 @@ export interface VoiceConnection {
   close(): Promise<void>;
 }
 export interface VoiceProviderAdapter {
-  connect(config: VoiceConfiguration, event: (event: VoiceEvent) => void): Promise<VoiceConnection>;
+  connect(
+    config: VoiceConfiguration,
+    event: (event: VoiceEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<VoiceConnection>;
 }

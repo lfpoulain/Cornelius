@@ -32,6 +32,7 @@ type Fragment = {
 };
 type Capture = {
   scope: Scope;
+  onTranscriptionChange?: (enabled: boolean) => void;
   offeredAt: number;
   readyAt: number | null;
   spans: Span[];
@@ -101,10 +102,11 @@ export class PersonalMemory {
     const policy = this.repository.policy(profileId);
     return policy?.enabled ? { profileId, version: policy.version } : null;
   }
-  open(scope: Scope) {
+  open(scope: Scope, onTranscriptionChange?: (enabled: boolean) => void) {
     if (this.disposed) return;
     this.capture = {
       scope: { ...scope },
+      onTranscriptionChange,
       offeredAt: this.now(),
       readyAt: null,
       spans: [],
@@ -148,12 +150,14 @@ export class PersonalMemory {
       capture.spans.push({ at: this.now(), until: this.now(), validUntil, identity });
     }
     if (capture.spans.length > 4096) this.overflow(capture);
+    else if (!last || !!last.identity !== !!identity) capture.onTranscriptionChange?.(!!identity);
   }
   private overflow(capture: Capture) {
     capture.overflow = true;
     capture.fragments.length = 0;
     capture.spans.length = 0;
     capture.seen.clear();
+    capture.onTranscriptionChange?.(false);
   }
   transcript(scope: Scope, event: InputTranscriptDeltaEvent | OutputTranscriptDeltaEvent) {
     const capture = this.capture;
@@ -216,6 +220,8 @@ export class PersonalMemory {
       return;
     const groups: { fragments: Fragment[]; valid: boolean }[] = [];
     let current: (typeof groups)[number] | null = null;
+    // Une transcription Parakeet peut arriver après la réponse à laquelle elle appartient.
+    capture.fragments.sort((a, b) => a.start - b.start);
     for (const fragment of capture.fragments) {
       if (fragment.role !== 'user') {
         current = null;
@@ -252,9 +258,18 @@ export class PersonalMemory {
         continue;
       }
       // « Les lasagnes » ne dit rien seul : la question de Cornelius qui précède sert de
-      // contexte à l’extraction, sans jamais devenir une preuve.
+      // contexte à l’extraction, sans jamais devenir une preuve. Elle aussi doit avoir été
+      // prononcée pendant la présence confirmée, même si sa transcription arrive plus tard.
       const precededBy = capture.fragments
-        .filter((f) => f.role === 'assistant' && f.text && f.start >= after && f.end <= first.start)
+        .filter(
+          (f) =>
+            f.role === 'assistant' &&
+            f.text &&
+            f.start >= after &&
+            f.end <= first.start &&
+            same(f.identity, first.identity) &&
+            this.attributable(capture, f),
+        )
         .map((f) => f.text)
         .join('')
         .trim()
@@ -285,14 +300,14 @@ export class PersonalMemory {
       if (batch) this.extract(batch, selected);
     }
   }
-  /** Nouvelle clé OpenAI : les extractions suivantes l’utilisent (null : plus d’extraction). */
+  /** Nouveau fournisseur ou nouvelle clé pour les extractions suivantes. */
   setExtractor(extractor: MemoryExtractor | null) {
     this.extractor = extractor;
   }
   private extract(batch: MemoryBatch, turns: MemoryTurn[]) {
     const extractor = this.extractor;
     if (!extractor) {
-      this.repository.finish(batch.id, 'cancelled', 'Clé OpenAI absente.');
+      this.repository.finish(batch.id, 'cancelled', 'Fournisseur mémoire indisponible.');
       return;
     }
     if (this.jobs.size >= 4) {

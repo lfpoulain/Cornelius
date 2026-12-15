@@ -33,7 +33,7 @@ Dans la plupart des rubriques, le panneau tient sur une ligne, avec un seul bout
 - **Démarrer la session** : lève un arrêt manuel et réactive le démarrage automatique. Il reste grisé tant qu’un motif bloque le démarrage (clé absente, miroir fermé, caméra indisponible…), et le motif est écrit à côté.
 - **Arrêter la session** : ferme la conversation en cours et suspend le démarrage automatique jusqu’au prochain « Démarrer la session ». Si le mot « Cornelius » ouvre la conversation, le dire suffit aussi pour reprendre.
 - **Activer et ouvrir le miroir** : présent tant que le miroir n’est pas ouvert ou que la voix n’y est pas autorisée. En un seul clic, il ouvre le miroir dans sa propre fenêtre et réactive le démarrage ; le micro et le son se préparent dans la fenêtre du miroir (« Activer la voix » si le navigateur demande un clic). Quand les services IA sont bloqués, il devient « Autoriser les services IA et ouvrir le miroir ».
-- **Bloquer les services IA** : coupe tout échange avec OpenAI, Mistral et xAI, souvenirs et images OpenAI compris. Plus aucune conversation ne s’ouvre et le miroir affiche « Accès aux services IA bloqué depuis l’administration. ». Le bouton devient « Autoriser les services IA » pour revenir en arrière. Le blocage est conservé après un redémarrage.
+- **Bloquer les services IA** : suspend les conversations, les annonces vocales, la détection des modèles des fournisseurs, l’extraction des souvenirs et les images OpenAI, y compris si un serveur personnalisé est configuré. Plus aucune conversation ne s’ouvre et le miroir affiche « Accès aux services IA bloqué depuis l’administration. ». Le bouton devient « Autoriser les services IA » pour revenir en arrière. Le blocage est conservé après un redémarrage.
 - **La présence devant le miroir** : nombre de personnes « Devant le miroir », personne « Reconnue », personne « Engagée » (qui regarde le miroir) et état du « Micro du miroir ». Quand la caméra est éteinte en veille, le panneau montre l’état du « Mot d’appel » à la place.
 
 ## La règle d’enregistrement
@@ -67,12 +67,12 @@ La barre latérale range les rubriques en six groupes, dans l’ordre où l’on
 
 La carte « Avant la première conversation » (« Tout est prêt » une fois fini) liste les étapes dans l’ordre où elles se font. Chacune porte un état, « Fait », « À faire », « Bloqué » (elle attend une étape précédente) ou « Facultatif », et, quand il y a lieu, un bouton pour agir :
 
-1. **Clé OpenAI** (ou **Clé Mistral**, **Clé xAI** selon le fournisseur choisi) : bouton « Saisir la clé », qui ouvre **Clés et accès**, carte **Clés et jetons** (ou `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY` dans `.env`, avec un redémarrage).
-2. **Service caméra (perception)** : le service qui lit la caméra et entend le mot « Cornelius ». S’il est arrêté, relancez Cornelius avec `scripts/start.sh` (`scripts/start.ps1` sous Windows). La raison d’un échec est dans `data/run/logs/perception.err.log`. Bouton « Ouvrir le diagnostic ».
-3. **Caméra choisie** : bouton « Choisir la caméra ». Facultatif si « Cornelius » ouvre la conversation pour tout le monde, sans reconnaissance ni vision locale.
+1. **Fournisseur vocal**. **Choisir le fournisseur** ouvre **Voix et modèles**. Une seule clé suffit pour converser. Son fonctionnement se vérifie à la première conversation.
+2. **Écoute et caméra**. Le service local (perception) gère la caméra et entend « Cornelius » même caméra éteinte. S’il est arrêté, relancez Cornelius avec `scripts/start.sh` (`scripts/start.ps1` sous Windows). La raison d’un échec est dans `data/run/logs/perception.err.log`. Bouton « Ouvrir le diagnostic ».
+3. **Caméra choisie**. Elle est facultative pour le mot d’appel ouvert à tous sans reconnaissance par caméra ni vision. Pour les membres, une voix mémorisée peut suffire si la caméra démarre seulement au mot d’appel.
 4. **Miroir ouvert** : sur cet écran, « Activer et ouvrir le miroir » ; si le miroir est un autre écran (tablette, mini-PC derrière le miroir), l’étape donne l’adresse à y ouvrir et se coche d’elle-même dès qu’il s’affiche.
-5. **Voix activée sur le miroir** : le micro et le son autorisés dans le navigateur du miroir.
-6. **Visage enregistré** : nécessaire quand la conversation est réservée aux membres du foyer, facultatif sinon (il permet l’accueil par le prénom). Bouton « Enregistrer un visage ».
+5. **Micro et son du miroir**. Le micro et le son autorisés dans le navigateur du miroir.
+6. **Visage enregistré** ou **Visage ou voix du foyer**. Cliquez sur **Configurer le foyer** si vous réservez l’ouverture à certaines personnes. Pour simplement répondre à « Cornelius », cette étape est facultative.
 7. **Mot d’appel « Cornelius »** : seulement si le mot « Cornelius » ouvre la conversation. Le modèle doit se trouver dans `models/cornelius.onnx`. Bouton « Guide du mot d’appel ».
 8. **Mot de passe administrateur** : bouton « Changer le mot de passe », qui ouvre **Clés et accès**, s’il vaut encore celui de départ.
 9. **Accès aux services IA** : bouton « Autoriser les services IA » s’il a été bloqué.
@@ -81,9 +81,12 @@ La liste se met à jour d’elle-même. Le parcours complet est décrit dans [Pr
 
 ## Clés et accès
 
-*Pour commencer.* Les clés des services, le mot de passe de cet espace et l’accès depuis les autres appareils de la maison : ce qui se règle une fois, à l’installation.
+*Pour commencer.* Pour une première conversation, indiquez la clé du fournisseur dans **Voix et modèles**. Pour la météo ou les transports, ouvrez le module concerné.
 
-- **Clés et jetons** : les clés OpenAI, Mistral et mémoire personnalisée, le mot de passe SMTP et les jetons des modules. Une valeur saisie ici compte tout de suite, sans redémarrage, et passe avant celle du fichier `.env` ; l’administration n’en montre ensuite que les quatre derniers caractères. La partie **Extraction des souvenirs** choisit qui les extrait après une conversation : OpenAI (par défaut), Mistral ou votre propre serveur, dont l’adresse et le modèle ne sont demandés que dans ce cas (voir [La mémoire](../fonctionnalites/memoire.md#qui-lit-la-conversation)).
+**Clés et jetons** présente uniquement les clés déjà disponibles, y compris celles du fichier `.env`. Pour en ajouter une, cliquez sur **Ajouter une clé**, choisissez un service, collez la valeur et cliquez sur **Enregistrer**. Les liens depuis **Annonces** et **Génération d’image** présélectionnent le service concerné si la clé manque. Si vous avez choisi le mauvais service, effacez votre saisie ou cliquez sur **Annuler**.
+
+- **Remplacer** applique immédiatement la nouvelle valeur. Une clé de l’administration est conservée dans la base locale et passe avant celle du fichier. Seuls les quatre derniers caractères sont affichés, et seulement à partir de douze caractères.
+- **Effacer** demande confirmation et retire la valeur enregistrée dans l’administration. Celle du fichier, si elle existe, reprend effet. Pour retirer une clé lue dans le fichier, modifiez ce dernier puis redémarrez Cornelius.
 - **Mot de passe administrateur** : le mot de passe de cet espace, 8 caractères au moins. Tant qu’il vaut celui de départ, aucun autre appareil ne peut se connecter.
 - **Accès depuis le réseau local** : l’adresse HTTPS à ouvrir depuis un téléphone ou un autre ordinateur de la maison. Voir [Accès depuis le réseau local](reseau-local.md).
 
@@ -94,9 +97,9 @@ La liste se met à jour d’elle-même. Le parcours complet est décrit dans [Pr
 - **Ouverture de la conversation**, en deux questions :
   - « Ce qui l’ouvre » : « La présence », « Le regard » (par défaut) ou « « Cornelius » » ;
   - « Qui peut l’ouvrir » : « Tout le monde » (par défaut) ou « Les membres du foyer » ;
-  - avec « Cornelius » pour tout le monde, la case « Reconnaître la personne pendant la conversation » (décochée par défaut) allume la caméra le temps de la conversation pour retrouver la personne.
+  - avec « Cornelius » pour tout le monde, la case « Reconnaître la personne pendant la conversation » (décochée par défaut) laisse la caméra allumée en veille pour identifier la personne dès l’appel. Pour la garder éteinte en veille, choisissez **Allumer la caméra seulement quand Cornelius entend son nom** dans **Caméra et reconnaissance**.
   
-  Un résumé dit ce que fait Cornelius et si la caméra reste allumée en veille. Un avertissement apparaît quand le choix ne peut pas fonctionner aujourd’hui (service caméra arrêté, mot d’appel pas prêt, aucun visage mémorisé). Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md) et [Le mot d’appel](../fonctionnalites/mot-d-appel.md).
+  Un résumé dit ce que fait Cornelius et si la caméra reste allumée en veille. Un avertissement apparaît quand le choix ne peut pas fonctionner aujourd’hui (service caméra arrêté, mot d’appel pas prêt, aucun profil reconnaissable). Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md) et [Le mot d’appel](../fonctionnalites/mot-d-appel.md).
 - **Fin de parole** : « Fermer après un silence de » « Jamais » (par défaut), 10 s, 20 s, 30 s, 1 min, 2 min ou 5 min, même si la personne reste devant le miroir. Un autre délai, de 3 à 300 s, se règle dans « Réglage fin ». Avec « Cornelius » pour tout le monde, « Jamais » n’est pas disponible : la présence ne termine pas la conversation dans ce mode. La case « Fermer après la première réponse » ferme la conversation dès que Cornelius a répondu à la première demande. La case « Fermer quand on dit merci » la ferme quand on clôt l’échange (« merci », « c’est tout », « au revoir ») ; une vraie demande dite juste après l’annule. Cochée, elle montre le champ « Autres formules de fin » : les formules du foyer, une par ligne, 20 au plus (« c’est bon Jarvis »), enregistrées par le bouton du champ. Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 - **Mode vie privée** (désactivé par défaut) : dès qu’une deuxième personne est détectée, la conversation se ferme et aucune ne s’ouvre tant qu’il y a du monde. Voir [Le miroir](miroir.md#plusieurs-personnes-et-vie-privée).
 - **Accueil à l’ouverture** : ce que Cornelius dit en premier quand il reconnaît la personne. « « Bonjour » et le prénom » (par défaut), « Accueil libre » (dans le ton choisi dans « Personnaliser Cornelius ») ou « Pas d’accueil ». Sans personne reconnue, il ne salue jamais.
@@ -111,20 +114,23 @@ La liste se met à jour d’elle-même. Le parcours complet est décrit dans [Pr
 
 Carte « Voix de Cornelius » :
 
-- **Fournisseur de la conversation** : « OpenAI · GPT Live » (par défaut), « Mistral · Voxtral 3 » ou « xAI · Grok Voice ». Le changement est refusé pendant une conversation et tant que la clé du fournisseur manque ; il s’applique à la conversation suivante. Avec Grok, la liste **Voix de Grok** choisit sa voix. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md).
-- **Serveur Live** (OpenAI seulement) : adresse de base d’un serveur compatible avec l’API Live d’OpenAI, par exemple [Localive](https://github.com/lfpoulain/localive) à `http://192.168.1.50:8787/v1`. Vide : celle de `CORNELIUS_LIVE_BASE_URL` dans `.env`, sinon OpenAI. Un badge indique le serveur (OpenAI, Localive ou « Serveur compatible »), l’origine de l’adresse et l’adresse utilisée ; « Revenir à… » efface la valeur saisie. Le changement est refusé pendant une conversation et s’applique à la suivante. La clé OpenAI est envoyée à ce serveur. Localive est reconnu à sa liste de modèles (`GET /models`), lue d’elle-même à l’ouverture de la page. Voir [Configuration](../reference/configuration.md).
-- **Voix** (OpenAI seulement) : l’une des 24 voix proposées pour GPT-Live. Brise (féminine) et Sillage (masculine) sont les voix françaises du [catalogue OpenAI](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Cedar reste la voix par défaut. Le rendu et l’accent varient selon la voix : écoutez un essai pour choisir le timbre. La nouvelle voix s’entend à la conversation suivante. Avec Mistral, la voix est Marie. Avec Localive, le champ devient **Voix de Localive** : « Voix féminine » ou « Voix masculine », car Localive parle avec ses propres voix, réglées dans son administration ; il ne retient que le genre.
+- **Fournisseur de la conversation**. Choisissez OpenAI · GPT Live (au départ), Mistral · Voxtral 3, xAI · Grok Voice ou Localive. Ajoutez sur place la clé du service s’il en exige une. Si vous changez de fournisseur, validez avec **Utiliser**. Annuler laisse la clé enregistrée. Terminez la conversation en cours avant de changer de service. Avec Grok, choisissez **Voix de Grok**. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md).
+- **Localive**. Vérifiez l’adresse, choisissez une des voix de votre serveur et cliquez sur **Utiliser Localive**. Le jeton est facultatif et indépendant d’OpenAI. Les noms et le moteur s’affichent si Localive les fournit. Voir [Utiliser Localive](../fonctionnalites/fournisseur-vocal.md#utiliser-localive).
+- **Serveur Live** sous le choix OpenAI. Cette option avancée reste disponible pour les anciennes installations et les autres serveurs compatibles. L’adresse saisie passe avant `CORNELIUS_LIVE_BASE_URL` du fichier `.env`, puis l’adresse d’OpenAI. L’adresse utilisée reçoit la clé OpenAI. Vérifiez la destination avant de changer de clé. Voir [Configuration](../reference/configuration.md).
+- **Voix** (OpenAI seulement) : l’une des 24 voix proposées pour GPT-Live. Brise (féminine) et Sillage (masculine) sont les voix françaises du [catalogue OpenAI](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Cedar reste la voix par défaut. Le rendu et l’accent varient selon la voix : écoutez un essai pour choisir le timbre. La nouvelle voix s’entend à la conversation suivante. Avec Mistral, la voix est Marie. L’ancienne connexion à Localive via une adresse personnalisée conserve son réglage par genre.
 - **Attendre la réponse avant de réécouter** (Localive seulement, désactivé par défaut) : une fois la demande comprise, Localive ignore le micro pendant que Cornelius réfléchit. Une voix dans la pièce ne peut ni interrompre ni remplacer la demande. Une phrase d’attente (« Je cherche ça… ») ne rouvre pas le micro, et l’orbe reste sur « Je réfléchis ». Le premier son de la réponse rouvre le micro : on peut alors la couper. Un tour sans réponse parlée ou en erreur rouvre aussi le micro. S’applique à la conversation suivante, au miroir comme aux satellites. Ce choix remplace le réglage du même nom dans l’administration de Localive, qui ne sert qu’aux autres clients.
 
-Carte « Délégation : recherches et actions » : le modèle qui fait les recherches, les cartes et les commandes. Son contenu suit le serveur Live :
+Ouvrez **Réglages avancés** pour choisir le modèle des recherches, des cartes et des commandes. Les choix dépendent du serveur Live.
 
-- **OpenAI** : « Normal », « Rapide » (par défaut) ou « Ultra rapide » (GPT-6 Luna, ou GPT-6 Astra en ultra rapide). Changer de mode pendant une conversation la termine, après confirmation. « Ultra rapide » ne fonctionne pas si votre compte OpenAI garde ses données en Europe.
-- **Localive** : pas de choix ici ; la carte affiche le cerveau de Localive, qui se choisit dans son administration (Cerveau).
+- **OpenAI** : « Normal », « Rapide » (par défaut) ou « Ultra rapide » (GPT-6 Luna, ou GPT-6 Astra en ultra rapide). Changer de mode pendant une conversation la termine, après confirmation. Le mode « Ultra rapide » utilise Astra et exclut la [résidence des données en Europe](https://developers.openai.com/api/docs/guides/ultrafast-mode). Si OpenAI refuse la délégation, vérifiez les droits du projet et essayez « Normal ».
+- **Localive**. Le moteur se règle dans l’administration de Localive. L’ancienne connexion par adresse personnalisée l’affiche dans cette carte.
 - **Autre serveur compatible** : la liste « Modèle de délégation » propose les modèles du serveur, sans ses modèles de conversation (`gpt-live-…`) ; « Non choisi » envoie `gpt-6-luna`. « Relire la liste » la met à jour. Changer de modèle pendant une conversation la termine, après confirmation.
 
-Un modèle choisi pour un serveur personnalisé n’est jamais envoyé à OpenAI : en revenant à OpenAI, le mode reprend la main. Cette carte n’apparaît pas avec Mistral.
+Un modèle choisi pour un serveur personnalisé n’est jamais envoyé à OpenAI : en revenant à OpenAI, le mode reprend la main. Cette carte est masquée avec Mistral, Grok et le choix direct Localive.
 
-Carte « Temps de conversation » : les minutes et les conversations d’aujourd’hui, du mois et du mois précédent, mises à jour à chaque fermeture. Un coût n’est estimé que pour le temps passé avec Mistral, facturé à la minute, et seulement si son prix par minute est saisi : le champ « Prix par minute (Mistral) » n’apparaît qu’avec Mistral, ou tant que du temps Mistral ou un prix reste enregistré.
+**Extraction des souvenirs** est facultative et indépendante de la conversation. Vous pouvez choisir OpenAI, Mistral ou votre serveur, et décider si vous autorisez un secours en cas d’échec de ce dernier. **Détecter les modèles** interroge l’adresse indiquée sans changer le service enregistré. Réglez l’autorisation par personne dans **Mémoire**. Voir [La mémoire](../fonctionnalites/memoire.md#qui-lit-la-conversation).
+
+**Temps de conversation** résume la journée, le mois en cours et le précédent. Les prix saisis pour Mistral et Grok servent à estimer leurs minutes, hors outils et recherches. Les annonces de Home Assistant sont comptées séparément.
 
 ## Personnaliser Cornelius
 
@@ -143,6 +149,7 @@ Chaque texte compte 4 000 caractères au plus. Enregistrer s’applique aussitô
 
 - **Les membres du foyer** : la liste des profils. Pour chacun : « Personnaliser Cornelius », « Renommer » et « Supprimer ». La suppression efface le visage, les souvenirs, le style et les repères, les sources et commandes personnelles et la connexion à l’agent de la personne, copies de sécurité comprises. Elle propose aussi « Oublier seulement le visage ». Le bouton « Personnaliser Cornelius pour le foyer » mène au style commun.
 - **Une nouvelle personne** : « Prénom ou nom d’affichage », puis « Ajouter au foyer ». La case « Laisser Cornelius retenir des souvenirs pour cette personne » est cochée par défaut, et modifiable ensuite dans la rubrique « Mémoire ». Après l’ajout, « Mémoriser le visage de … maintenant » lance l’enregistrement.
+- **Reconnaissance de la voix** est facultative. Pour personnaliser l’accueil à la voix, lisez le texte devant le micro du miroir, hors conversation. L’option **La voix ouvre, la caméra confirme** attend le visage avant de donner accès aux données personnelles. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
 - **Reconnaissance des visages** : chaque personne mémorise son visage en cinq positions (de face, un côté, l’autre côté, vers le haut, vers le bas), seule devant le miroir. Aucune photo n’est gardée, seulement des signatures numériques sur cet ordinateur. Pour un visage déjà mémorisé : « Compléter » (ajouter des vues, par exemple le soir ou avec des lunettes), « Refaire » ou « Oublier ». « Tester en direct » montre qui est reconnu. Quand deux proches se ressemblent, un conseil s’affiche. Les étapes « Vers le haut » puis « Vers le bas » demandent un geste léger, 5° par rapport à la position de face : l’angle de la tête est mesuré par un petit modèle dédié (`headpose.onnx`), ce qui compense une caméra plongeante. Un geste trop petit affiche « Levez le menton un peu plus ». Sur une installation existante, `perception/download_models.py --no-vision` ajoute ce modèle ; sans lui, un calcul sur les repères du visage, moins fiable, sert de secours.
 
 L’enregistrement d’un visage demande le service caméra. Quel que soit le mode d’ouverture, la caméra reste allumée tant que la page est ouverte.
@@ -161,9 +168,11 @@ Les souvenirs ne sont retenus qu’après une conversation avec une seule person
 
 *Ce qu’il sait faire.* Les sources de ses réponses et les commandes qu’il peut lancer.
 
-Une seule liste, en trois groupes : un module peut aussi bien donner des informations que lancer des commandes (Home Assistant fait les deux). « Sources de » filtre les sources par personne (« Tout le monde », « Le foyer » ou un prénom), « Rechercher un module ou une source » filtre la liste, et une étoile place un module en tête de son groupe.
+Dépliez une ligne pour régler le module. **Favoris** retrouve les modules marqués d’une étoile dans ce navigateur. **Avec sources** montre ceux qui ont déjà des sources. **Sur le miroir** retrouve les sources actives configurées pour un affichage permanent. **Tous** rétablit les trois groupes.
 
-- **Au quotidien** : « Heure », « Météo », « Transports » et « Alarmes et rappels ». Chaque module reçoit une ou plusieurs sources, avec « Ajouter une source », puis « Configurer » ou « Supprimer ». Dans une source, « Nom affiché » donne son nom, et « Afficher en permanence sur le miroir » (désactivé par défaut) la garde visible en haut du miroir. Le badge d’un module dit « Prêt », « À configurer », « Désactivé », « … à corriger » ou « Jeton manquant ». Météo demande un jeton Météo Concept et ne couvre que la France (ailleurs, la carte renvoie vers Météo libre, à installer depuis **Installer des modules**) ; Transports demande un jeton PRIM : collez-le dans la carte du module (ou dans **Clés et accès → Clés et jetons**). Voir [Les modules](../modules/README.md).
+Quand il existe des profils, **Sources de** filtre les sources et propose le propriétaire d’un nouvel ajout. La recherche combine le module et le nom ou l’identifiant d’une source. Un formulaire ouvert garde ses valeurs et son propriétaire quand le filtre change.
+
+- **Au quotidien** regroupe notamment Heure, Météo, Transports, Ragator et Alarmes et rappels. Cliquez sur **Ajouter une source** pour créer par exemple une horloge ou un arrêt de bus. **Configurer** permet de la modifier. **Options de la source** donne accès à l’identifiant, au propriétaire et à l’état. Pour les sources compatibles, un interrupteur règle l’affichage permanent directement sur la ligne. Les jetons nécessaires se saisissent dans le module. Les autres figurent sous **Accès facultatifs**.
   « Alarmes et rappels » : « Activer les alarmes et rappels » (activé par défaut), « Durée de la sonnerie » (5 minutes par défaut), « Sonnerie des réveils et minuteurs » avec « Écouter », « Nouvelle échéance » (« Réveil », « Minuteur » ou « Rappel », « Pour », « Heure », « Date », « Répéter ») et la liste des « Échéances » (« Arrêter », « Supprimer »). Voir [Les alarmes et les rappels](../fonctionnalites/alarmes-et-rappels.md).
 - **Maison** :
   - « Home Assistant » : « Adresse Home Assistant », « Jeton longue durée », « Connecter Home Assistant », puis le choix des appareils autorisés. « Autoriser Cornelius à utiliser la sélection », « Réserver aux personnes reconnues » et « Régler les thermostats » (désactivés par défaut). Voir [Home Assistant](../fonctionnalites/home-assistant.md) ;
@@ -172,10 +181,14 @@ Une seule liste, en trois groupes : un module peut aussi bien donner des informa
   - « Cartes » : « Cartes à l’écran » (1 à 4, 3 par défaut), « Disparition après » (30 s, 1 minute par défaut, 2 ou 5 minutes) et « Raccourcir les cartes au second plan » (activé par défaut : une carte passée sur le côté garde son titre, sa valeur et deux lignes) ;
   - « Web » : « Autoriser la recherche web » (activé par défaut). Les sources s’affichent sur la carte ;
   - « Vision » : la description de ce que voit la caméra, calculée sur cet ordinateur, en trois étapes (« Choisir le modèle », « Installer », « Activer »). « Quand regarder » : « Jamais », « Au début de la conversation, puis sur demande » (par défaut) ou « Uniquement sur demande ». « Calcul » : automatique, carte graphique ou processeur. Voir [La vision locale](../fonctionnalites/vision-locale.md) ;
-  - « Génération d’image » : « Où créer les images », sur ce PC (quatre modèles, de « Léger » à « Très précis », installés sur cet ordinateur en trois étapes) ou avec OpenAI (la même clé que la conversation, un modèle GPT Image et une qualité au choix, rien à installer). « Autoriser la création d’images », « Charger le modèle dès le démarrage » et « Illustrer automatiquement les cartes », tous trois désactivés par défaut. Voir [La génération d’images](../fonctionnalites/generation-d-images.md) ;
+  - « Génération d’image » : « Où créer les images », sur ce PC (quatre modèles, de « Léger » à « Très précis », installés sur cet ordinateur en trois étapes) ou avec OpenAI (la clé OpenAI, même si la conversation passe par un autre service, un modèle GPT Image et une qualité au choix, rien à installer). « Autoriser la création d’images », « Charger le modèle dès le démarrage » et « Illustrer automatiquement les cartes », tous trois désactivés par défaut. Voir [La génération d’images](../fonctionnalites/generation-d-images.md) ;
   - « E-mail » : le compte d’envoi (boutons Gmail, iCloud, Orange, Free, SFR, OVH, puis « Serveur SMTP », « Port », « Chiffrement », « Adresse d’envoi », « Mot de passe »), « Tester la connexion », les « Destinataires » (nom à dire, adresse, profil relié, plusieurs adresses par profil possibles, « Envoyer un essai ») et « Autoriser l’envoi par e-mail » (désactivé par défaut). Voir [L’envoi par e-mail](../fonctionnalites/envoi-par-e-mail.md).
 
 Voir [Les modules](../modules/README.md).
+
+## Installer des modules
+
+Le bouton **Installer** dans **Modules** ouvre aussi cette rubrique. Recherchez un module ou un dépôt et choisissez l’état qui vous intéresse. **Détails du dépôt** donne les informations techniques. Un redémarrage applique les installations et les retraits. La désinstallation conserve les sources. Voir [Le catalogue](../modules/README.md#installer-des-modules).
 
 ## Agents
 
@@ -190,6 +203,8 @@ Un agent Hermes est un assistant personnel installé à part, à qui Cornelius p
 Un badge résume l’état : « À configurer », « Désactivé », « Connexion à vérifier », « Connexion indisponible » ou « Disponible pour Cornelius ». Voir [Les agents Hermes](../fonctionnalites/agents-hermes.md).
 
 ## Micro et haut-parleurs
+
+Pour vérifier le mot « Cornelius », choisissez-le dans **Quand il écoute**, puis utilisez [Diagnostic du mot d’appel](../fonctionnalites/mot-d-appel.md#le-diagnostic-du-mot-dappel). Aucune empreinte vocale n’est nécessaire.
 
 *Le miroir.* Par où Cornelius vous entend, et par où il vous répond.
 

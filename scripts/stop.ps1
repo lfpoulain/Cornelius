@@ -14,23 +14,23 @@ $stopped = @()
 foreach ($name in @('perception', 'frontend', 'backend')) {
   $processId = 0
   if ($state.ContainsKey($name)) { $processId = [int]$state[$name] }
-  if ($processId -gt 0 -and (Stop-CorneliusTree -ProcessId $processId)) {
+  if ($processId -gt 0 -and (Stop-CorneliusTree -ProcessId $processId -Name $name -Tracked)) {
     $stopped += "$name (PID $processId)"
   }
 }
 
-# Processus orphelins : ceux qui écoutent les ports, puis les workers de perception.
-foreach ($port in @((Get-CorneliusDevPort), (Get-CorneliusPort))) {
+# Après un redémarrage depuis l'administration, le serveur a changé de PID.
+foreach ($name in @('frontend', 'backend')) {
+  $port = if ($name -eq 'frontend') { Get-CorneliusDevPort } else { Get-CorneliusPort }
   $owner = Get-CorneliusPortOwner -Port $port
-  if ($owner -gt 0 -and (Stop-CorneliusTree -ProcessId $owner)) {
+  if ($owner -gt 0 -and (Stop-CorneliusTree -ProcessId $owner -Name $name)) {
     $stopped += "port $port (PID $owner)"
   }
 }
-foreach ($workerPid in @(Get-CorneliusWorkerPids)) {
-  if (Stop-CorneliusTree -ProcessId $workerPid) { $stopped += "perception (PID $workerPid)" }
-}
-foreach ($workerPid in @(Get-CorneliusImageWorkerPids)) {
-  if (Stop-CorneliusTree -ProcessId $workerPid) { $stopped += "génération d'image (PID $workerPid)" }
+foreach ($name in @('perception', 'image')) {
+  foreach ($workerPid in @(Get-CorneliusWorkerPids -Name $name)) {
+    if (Stop-CorneliusTree -ProcessId $workerPid -Name $name) { $stopped += "$name (PID $workerPid)" }
+  }
 }
 
 if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }

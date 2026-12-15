@@ -114,6 +114,8 @@ export class ModuleStore {
   private readonly repositoriesRoot: string;
   /** Plan chargé au démarrage : comparé à l'état pour savoir s'il faut redémarrer. */
   private bootPlan: string;
+  /** Une désinstallation change le prochain démarrage, pas l’origine du code en service. */
+  private bootRepositories = new Map<string, string>();
   private loadedInfo: LoadedModuleInfo = {
     loaded: new Map(),
     rejected: [],
@@ -239,6 +241,9 @@ export class ModuleStore {
   setLoaded(info: LoadedModuleInfo): void {
     this.loadedInfo = info;
     this.bootPlan = this.planKey();
+    this.bootRepositories = new Map(
+      this.state.installed.map(({ id, repository }) => [id, repository]),
+    );
     this.cleanup();
   }
 
@@ -489,7 +494,8 @@ export class ModuleStore {
         const install = this.state.installed.find((item) => item.id === entry.id);
         const installed = install?.repository === repository.id;
         const loaded = this.loadedInfo.loaded.get(entry.id);
-        const loadedHere = installed && loaded?.origin === 'repository';
+        const loadedHere =
+          loaded?.origin === 'repository' && this.bootRepositories.get(entry.id) === repository.id;
         const compatible =
           !entry.minCoreVersion ||
           compareVersions(this.options.coreVersion, entry.minCoreVersion) >= 0;

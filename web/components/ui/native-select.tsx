@@ -43,7 +43,8 @@ function NativeSelectOption({ className, ...props }: React.ComponentProps<'optio
   return (
     <option
       data-slot="native-select-option"
-      className={cn('bg-[Canvas] text-[CanvasText]', className)}
+      // GrayText : une option désactivée doit se voir, sinon elle semble choisissable.
+      className={cn('bg-[Canvas] text-[CanvasText] disabled:text-[GrayText]', className)}
       {...props}
     />
   );

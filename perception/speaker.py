@@ -12,6 +12,7 @@ La voix sert à personnaliser (mémoire, sources), jamais à autoriser une actio
 voix s'imite et s'enregistre. Ni le son ni les empreintes ne sont journalisés.
 """
 import os
+import sys
 from collections import deque
 from pathlib import Path
 
@@ -73,24 +74,47 @@ class SpeakerRecognizer:
         self.extractor = None
         self.detail = None
         self.profiles = []            # [(profile_id, matrice des empreintes normalisées)]
-        self.threshold = float(os.getenv("CORNELIUS_VOICE_THRESHOLD", DEFAULT_THRESHOLD))
-        self.margin = float(os.getenv("CORNELIUS_VOICE_MARGIN", DEFAULT_MARGIN))
+        # Un réglage facultatif invalide ne doit pas arrêter la caméra ni le mot d'appel.
+        self.threshold = DEFAULT_THRESHOLD
+        self.margin = DEFAULT_MARGIN
+        for field in ("threshold", "margin"):
+            value = os.getenv("CORNELIUS_VOICE_" + field.upper())
+            if value:
+                try:
+                    self.configure(**{field: float(value.replace(",", "."))})
+                except ValueError:
+                    pass
 
     def ready(self):
         if self.extractor is not None:
             return True
         if self.detail is not None:
             return False
+        # Paquet et modèle s'installent à part, sur demande : sans eux, la carte de l'administration
+        # dit quoi lancer plutôt qu'un nom d'erreur (docs/fonctionnalites/reconnaissance-de-la-voix.md).
+        windows = sys.platform == "win32"
         try:
             import sherpa_onnx
-            if not self.path.exists():
-                raise FileNotFoundError(MODEL_NAME)
+        except ImportError:
+            self.detail = ("Reconnaissance de la voix non installée. Pour l'ajouter : "
+                           + ("powershell -ExecutionPolicy Bypass -File scripts\\install-windows.ps1 -Voice" if windows
+                              else "scripts/install-linux.sh --voice")
+                           + ", puis redémarrez Cornelius.")
+            return False
+        if not self.path.exists():
+            self.detail = ("Modèle de la voix absent. Pour le télécharger : "
+                           + (".venv\\Scripts\\python perception\\download_models.py --voice" if windows
+                              else ".venv/bin/python perception/download_models.py --voice")
+                           + ", puis redémarrez Cornelius.")
+            return False
+        try:
             config = sherpa_onnx.SpeakerEmbeddingExtractorConfig(
                 model=str(self.path), num_threads=2, provider="cpu")
             self.extractor = sherpa_onnx.SpeakerEmbeddingExtractor(config)
             return True
         except Exception as error:
-            self.detail = "Reconnaissance de la voix indisponible (" + type(error).__name__ + ")."
+            self.detail = ("Reconnaissance de la voix en échec au chargement du modèle ("
+                           + type(error).__name__ + ") : consultez le journal de la perception.")
             return False
 
     def status(self):

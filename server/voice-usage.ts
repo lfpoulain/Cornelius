@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { isVoiceProvider } from '../shared/voice-provider.js';
 import type { VoiceProvider, VoiceUsagePeriod, VoiceUsageView } from '../shared/voice-usage.js';
 
 /**
@@ -23,8 +24,9 @@ export const voiceUsageMigration = `CREATE TABLE IF NOT EXISTS voice_usage_days 
 const KEEP_DAYS = 70;
 
 /**
- * Seul fournisseur dont la documentation de Cornelius décrit une facturation à la minute de
- * session. OpenAI facture aux jetons (audio, texte, délégation, recherche) : pas d’estimation.
+ * Premier tarif à la minute, celui de Mistral. Grok a son propre tarif. GPT Live 1.1 facture
+ * à la seconde, avec deux tarifs (activité et attente) et les outils à part. La durée totale
+ * ne permet donc pas d’en estimer le coût. Localive est aussi compté sans estimation.
  */
 export const METERED_PROVIDER: VoiceProvider = 'mistral';
 
@@ -58,8 +60,8 @@ function dayIn(ms: number, timeZone: string): string {
 }
 
 /**
- * Minutes de conversation par fournisseur. Le coût n’est estimé que pour le temps passé avec le
- * fournisseur facturé à la durée, et seulement avec un prix saisi dans l’administration.
+ * Minutes de conversation par fournisseur. Seuls les tarifs renseignés pour Mistral et Grok
+ * donnent lieu à une estimation.
  */
 export class VoiceUsage {
   constructor(
@@ -72,7 +74,7 @@ export class VoiceUsage {
   /** Une conversation fermée, comptée le jour de sa fermeture, chez son fournisseur. */
   add(seconds: number, provider: VoiceProvider): void {
     if (!Number.isFinite(seconds) || seconds <= 0) return;
-    if (provider !== 'openai' && provider !== 'mistral' && provider !== 'xai') return;
+    if (!isVoiceProvider(provider)) return;
     const day = dayIn(this.now(), this.timeZone());
     this.db
       .prepare(

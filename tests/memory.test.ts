@@ -381,7 +381,13 @@ test('la mémoire et sa politique persistent après redémarrage', () => {
 
 async function liveFixture(
   t: TestContext,
-  options: { extractor?: MemoryExtractor; anonymous?: boolean; connectingMs?: number } = {},
+  options: {
+    extractor?: MemoryExtractor;
+    anonymous?: boolean;
+    connectingMs?: number;
+    localive?: boolean;
+    disabled?: boolean;
+  } = {},
 ) {
   const db = openDatabase(':memory:');
   let now = 1_000_000;
@@ -392,8 +398,10 @@ async function liveFixture(
   preferences.setSessionMode(1);
   const sent: ConnectClientEvent[] = [];
   let handlers!: Parameters<LiveGateway['attach']>[1];
+  let initial: unknown;
   const gateway: LiveGateway = {
-    async create() {
+    async create(config) {
+      initial = config;
       return { session: { id: 'fixture' }, transport: { type: 'webrtc', sdp: 'answer' } };
     },
     attach(_id, value) {
@@ -401,10 +409,14 @@ async function liveFixture(
       return { send: (e) => sent.push(e), dispose() {} };
     },
   };
-  const live = new LiveTransport(gateway, () => preferences.getOpenAIBlocked());
+  const live = new LiveTransport(gateway, () => preferences.getOpenAIBlocked(), undefined, {
+    isLocalive: () => options.localive === true,
+  });
   const controller = new SessionController(profiles, live, () => now, preferences);
   live.attach(controller);
   const repository = new MemoryRepository(db, () => now);
+  if (options.disabled)
+    repository.setEnabled(alice.id, false, repository.policy(alice.id)!.version);
   const extracted: MemoryExtractionInput[] = [];
   const memory = new PersonalMemory(
     repository,
@@ -479,6 +491,7 @@ async function liveFixture(
     scope,
     sent,
     extracted,
+    initial: initial as { localive?: { transcription?: boolean } },
     observe,
     advance,
     input,
@@ -486,6 +499,69 @@ async function liveFixture(
     close,
   };
 }
+test('Localive reçoit la politique du profil et suit la présence sans renvoyer les mêmes droits', async (t) => {
+  const f = await liveFixture(t, { localive: true });
+  assert.equal(f.initial.localive?.transcription, true);
+  f.advance(100);
+  f.advance(100, [f.alice.id, null]);
+  f.advance(100, [f.alice.id, null]);
+  f.advance(100);
+  const updates = f.sent.filter((e) => e.type === 'session.update');
+  assert.deepEqual(
+    updates.map((e) => e.session),
+    [{ localive: { transcription: false } }, { localive: { transcription: true } }],
+  );
+  const off = await liveFixture(t, { localive: true, disabled: true });
+  assert.equal(off.initial.localive?.transcription, false);
+  const anonymous = await liveFixture(t, { localive: true, anonymous: true });
+  assert.equal(anonymous.initial.localive?.transcription, false);
+  anonymous.advance(700);
+  assert.ok(
+    anonymous.sent.some(
+      (e) =>
+        e.type === 'session.update' &&
+        JSON.stringify(e.session) === JSON.stringify({ localive: { transcription: true } }),
+    ),
+  );
+  const other = await liveFixture(t);
+  assert.equal(other.initial.localive, undefined);
+  other.advance(100, [null]);
+  assert.ok(!other.sent.some((e) => e.type === 'session.update' && 'localive' in e.session));
+});
+
+test('Localive détecté à la connexion, la transcription tardive ne pilote pas la conversation', async (t) => {
+  const f = await liveFixture(t);
+  f.emit({ type: 'session.started', session: { id: 'fixture', model: 'localive' } });
+  assert.ok(f.sent.some((e) => e.type === 'session.update' && 'localive' in e.session));
+  f.emit({ type: 'voice.user_turn' });
+  f.advance(1200);
+  f.input('reply', 'Entendu.', 600, 900, true);
+  f.emit({
+    type: 'session.input_transcript.delta',
+    memory_only: true,
+    event_id: 'a',
+    start_ms: 100,
+    end_ms: 500,
+    delta: 'Je préfère le thé.',
+  });
+  f.advance(400);
+  f.emit({
+    type: 'session.input_transcript.delta',
+    memory_only: true,
+    event_id: 'b',
+    start_ms: 1000,
+    end_ms: 1350,
+    delta: 'Au revoir.',
+  });
+  f.emit({ type: 'session.delegation.created' });
+  assert.equal(f.controller.sessionState().phase, 'ready');
+  await f.close();
+  assert.deepEqual(
+    f.extracted[0]?.turns.map((turn) => turn.text),
+    ['Je préfère le thé.', 'Au revoir.'],
+  );
+});
+
 test('Live assemble les fragments une seule fois, extrait après clôture et restitue uniquement par outil', async (t) => {
   const f = await liveFixture(t);
   f.advance(600);
@@ -558,6 +634,24 @@ test('les paroles anonymes livrées après reconnaissance ne sont jamais réattr
   f.advance(100);
   await f.close();
   assert.equal(f.extracted.length, 0);
+});
+test('après une reconnaissance tardive, la mémoire conserve la chronologie de la conversation', async (t) => {
+  const f = await liveFixture(t, { anonymous: true });
+  f.advance(700);
+  f.input('late', 'Avant la reconnaissance.', 100, 400);
+  f.input('late-reply', 'Contexte anonyme.', 450, 600, true);
+  f.advance(700);
+  f.input('question', 'Quelle longueur préfères-tu ?', 950, 1300, true);
+  f.advance(800);
+  f.input('answer', 'Je préfère des réponses courtes.', 1500, 2100);
+  f.advance(100);
+  await f.close();
+  assert.equal(f.extracted.length, 1);
+  assert.equal(f.extracted[0]!.turns[0]?.precededBy, 'Quelle longueur préfères-tu ?');
+  assert.deepEqual(
+    f.extracted[0]!.turns.map((turn) => turn.text),
+    ['Je préfère des réponses courtes.'],
+  );
 });
 test('un tour traversant une présence ambiguë est écarté en entier', async (t) => {
   const f = await liveFixture(t);

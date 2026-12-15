@@ -31,7 +31,7 @@ L’orbe montre l’état de Cornelius d’un coup d’œil. Sa taille se règle
 | Ce que fait l’orbe | Ce que cela veut dire |
 |---|---|
 | Petit point | Personne n’est détecté devant le miroir, ou la caméra est éteinte en veille. |
-| Se déploie, gris, respire doucement | Quelqu’un est devant le miroir. Cornelius attend ce qui ouvre la conversation. Gris : aucune conversation n’est ouverte avec OpenAI, rien ne lui est envoyé (reconnaissance et mot d’appel restent sur l’ordinateur). |
+| Se déploie, gris, respire doucement | Quelqu’un est devant le miroir. Cornelius attend l’ouverture de la conversation. Le mot d’appel et la reconnaissance restent sur l’ordinateur de Cornelius. |
 | Fait un petit bond | Cornelius vient de reconnaître une personne du foyer, seule devant lui. |
 | Ambre doré, pulse | La conversation s’ouvre. |
 | Bleu | La conversation est ouverte, Cornelius attend que vous parliez. |
@@ -54,11 +54,11 @@ Sous le nom « cornelius / », une phrase couleur ambre apparaît seulement quan
 
 | Phrase affichée | Que faire |
 |---|---|
-| « Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur. » | La clé OpenAI manque. Suivez la rubrique « Mise en route » de l’administration. |
+| « Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur. » | Vérifiez la clé du fournisseur choisi pour la conversation dans la rubrique « Mise en route ». |
 | « Accès aux services IA bloqué depuis l’administration. » | Utilisez « Autoriser les services IA » dans l’administration. |
 | « Conversation arrêtée depuis l’administration. » | Utilisez « Démarrer la session » dans l’administration. Si le mot d’appel est prêt, la phrase se termine par « dites « Cornelius » pour reprendre » : le dire suffit. |
 | « Service caméra arrêté : relancez Cornelius sur cet ordinateur. » | Le service caméra (perception) ne tourne pas. Voir [Dépannage](depannage.md). |
-| « Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur. » | Même cause, quand « Cornelius » ouvre la conversation pour tout le monde (caméra éteinte en veille). |
+| « Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur. » | Le même service reconnaît aussi le mot d’appel, même quand la caméra est éteinte en veille. |
 | « Caméra du miroir indisponible : vérifiez-la dans l’administration. » | Choisissez ou rebranchez la caméra dans « Caméra et reconnaissance ». |
 | « Conversation en pause : plusieurs personnes devant le miroir. » | Le mode vie privée est actif. La conversation reprend quand une seule personne reste. |
 | « Mot d’appel indisponible : son modèle n’est pas prêt sur cet ordinateur. » | Le modèle du mot « Cornelius » manque. Voir [Le mot d’appel](../fonctionnalites/mot-d-appel.md). |
@@ -81,15 +81,19 @@ Une carte s’efface d’elle-même au bout d’une minute environ, et toutes di
 
 ### Ce qui sonne
 
-Un réveil, un minuteur ou un rappel qui arrive s’affiche en ambre au-dessus de l’orbe, l’écran de veille se retire et le miroir sonne, de plus en plus fort, une fois la voix activée. Ouvrir une conversation coupe le son : Cornelius annonce ce qui sonne, et « arrête » ou « encore dix minutes » y répondent. Au-dessus des informations permanentes, un bandeau montre aussi le minuteur en cours avec son compte à rebours, le prochain réveil et les pense-bêtes du jour. Voir [Les alarmes et les rappels](../fonctionnalites/alarmes-et-rappels.md).
+À l’heure prévue, l’écran de veille se retire et une carte ambrée apparaît au-dessus de l’orbe. Si le son du navigateur est activé, le miroir sonne même quand la conversation est indisponible. Ouvrir une conversation sur ce miroir coupe la sonnerie. Dites « arrête » ou « encore dix minutes ». Si la conversation est bloquée, utilisez **Modules → Alarmes et rappels** dans l’administration.
+
+Au-dessus des informations permanentes, un bandeau montre le compte à rebours des minuteurs, le prochain réveil et les pense-bêtes du jour. Voir [Les alarmes et les rappels](../fonctionnalites/alarmes-et-rappels.md).
 
 ### Ce qui joue
 
-Quand un module fait écouter une radio, un podcast ou un son (« mets France Inter »), un bandeau en haut de l’écran montre ce qui joue : le logo, l’état (« En direct », « Son baissé », « En pause »), le titre et un bouton **Arrêter**. Pendant une conversation, le son baisse quand Cornelius écoute et se coupe quand il parle ; un podcast se met en pause puis reprend. « Arrête la musique », « remets la radio » ou « plus fort » le commandent à la voix. Voir [Le lecteur audio](../fonctionnalites/lecteur-audio.md).
+Quand un module fait écouter une radio ou un podcast, un bandeau affiche le titre, le logo s’il existe et un bouton **Arrêter**. Si la lecture a lieu sur une enceinte Home Assistant, le bandeau indique sa pièce.
+
+Sur le miroir, la radio passe en « Son baissé » quand Cornelius écoute, puis en « Son coupé » quand il parle, pendant une sonnerie ou pendant une [annonce de Home Assistant](../fonctionnalites/home-assistant.md). Un podcast se met « En pause » et reprend au même endroit. Dites « arrête la musique », « remets la radio » ou « plus fort ». Voir [Le lecteur audio](../fonctionnalites/lecteur-audio.md).
 
 ### Les informations permanentes
 
-En haut de l’écran, des informations restent visibles sans rien demander : l’heure, la météo, les prochains passages d’une ligne de transport. Elles ne demandent ni micro, ni conversation, ni OpenAI, et ne font jamais parler Cornelius.
+En haut de l’écran, des informations restent visibles sans rien demander, comme l’heure, la météo et les prochains passages d’une ligne de transport. Elles fonctionnent sans micro ni conversation et ne font jamais parler Cornelius.
 
 - Chaque information porte le nom donné à sa source (par exemple « Météo maison »), puis sa valeur et l’heure du relevé (« Relevé 06/10 08:15 »).
 - Une valeur qui n’a pas pu être rafraîchie reste affichée avec son ancienneté : « Dernière donnée connue, il y a 12 min ». Les autres états possibles sont « Actualisation… », « Aucune donnée disponible » et « Source indisponible ».
@@ -132,13 +136,13 @@ Plutôt que de rester noir, le miroir peut afficher des peintures et vos photos 
   | Fondu | L’image s’éteint doucement vers le noir, sans se griser. |
   | Au hasard | Un des cinq effets animés, différent à chaque fois. |
   | Sans transition | L’image disparaît d’un coup, et revient de même. |
-- **Avec « Cornelius » ouvert à tout le monde.** La caméra reste éteinte en veille : les images restent jusqu’au mot d’appel.
+- **Quand la caméra est éteinte en veille**, l’image reste jusqu’au mot d’appel, à une alarme ou à un geste sur l’écran. Faites glisser un doigt ou la souris en maintenant le bouton enfoncé pour retirer l’image pendant au moins une minute.
 
 Si l’ordinateur demande de réduire les animations, l’image apparaît et disparaît par un simple fondu.
 
 ## Activer la voix
 
-Le navigateur ne laisse pas une page utiliser le micro et le son sans un geste de votre part. Au premier affichage, le miroir présente le bouton « Activer la voix », avec l’aide « Touchez pour autoriser le micro et le son. À refaire après un redémarrage du navigateur. ».
+Lorsque le navigateur attend votre autorisation, le miroir affiche « Activer la voix ». Si votre navigateur a déjà autorisé le micro et le son pour cette adresse, Cornelius essaie de les réactiver automatiquement.
 
 1. Touchez ou cliquez sur « Activer la voix ». Le bouton affiche « Autorisation du microphone… ».
 2. Le navigateur demande l’autorisation d’utiliser le micro : acceptez.
@@ -160,14 +164,14 @@ Ce qui ouvre la conversation se règle dans l’administration, rubrique « Quan
 - **À l’ouverture.** Le miroir peut jouer un son court. Si Cornelius vous reconnaît, il vous accueille par défaut d’un « Bonjour » suivi de votre prénom.
 - **Parler.** Parlez normalement, sans mot magique. Cornelius répond à voix haute et affiche une carte quand c’est utile. Il est réglé pour ignorer la télévision, la musique ou une conversation voisine, et ne répondre que si on s’adresse à lui.
 - **Interrompre.** Parlez pendant qu’il répond : il s’arrête et vous écoute.
-- **Terminer.** La conversation se ferme quand vous partez, quand vous détournez le regard (si c’est le regard qui l’ouvre, après 8 secondes par défaut), après un silence si la « Fin de parole » est réglée, dès la première réponse si « Fermer après la première réponse » est cochée, quand vous dites « merci » ou « c’est tout » si « Fermer quand on dit merci » est cochée, ou depuis l’administration avec « Arrêter la session ». Avec « Cornelius » ouvert à tout le monde, seuls le silence et l’administration la terminent, car la présence ne compte pas dans ce mode.
+- **Terminer.** Selon les [réglages d’ouverture](../fonctionnalites/ouverture-et-presence.md), la conversation se ferme au départ, quand le regard se détourne, après un silence, après la première réponse ou sur une formule de fin comme « merci ». Avec « Cornelius » ouvert à tout le monde ou la caméra allumée seulement au mot d’appel, votre départ ne suffit pas à terminer la conversation. « Arrêter la session » dans l’administration fonctionne dans tous les cas.
 - **Reprendre.** Regardez à nouveau le miroir, éloignez-vous puis revenez, ou dites « Cornelius » si c’est lui qui ouvre la conversation.
 
 ## Plusieurs personnes et vie privée
 
 Le miroir est un écran partagé. Quelques règles le protègent :
 
-- la ligne d’état ne cite jamais de prénom, mais les pastilles des personnes détectées montrent le prénom des personnes reconnues ;
+- la ligne d’état ne cite jamais de prénom. Les pastilles peuvent montrer le prénom reconnu par la voix avant même que la caméra confirme le visage. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
 - les cartes et les sources personnelles ne s’affichent que pour leur propriétaire reconnu ;
 - Cornelius ne retient des souvenirs que d’une conversation avec une seule personne, reconnue par la caméra (voir [La mémoire](../fonctionnalites/memoire.md)).
 
@@ -179,16 +183,18 @@ Avec le **mode vie privée** (rubrique « Quand il écoute », désactivé par d
 - aucune conversation ne s’ouvre tant qu’il y a plusieurs personnes, et la ligne d’état affiche « Conversation en pause : plusieurs personnes devant le miroir. » ;
 - les informations permanentes sont masquées.
 
-Les images de la caméra et les visages restent sur l’ordinateur. Le son du micro et le texte de la conversation partent chez OpenAI seulement pendant une conversation. Le détail est dans [Confidentialité](../reference/confidentialite.md).
+La caméra et le mot d’appel sont analysés sur l’ordinateur de Cornelius. Pendant la conversation, le fournisseur vocal choisi reçoit le son. Après la conversation, les propos admissibles peuvent être transmis au fournisseur de mémoire configuré. Le détail est dans [Confidentialité](../reference/confidentialite.md).
 
 ## Miroir ouvert dans un autre onglet
 
-Un seul onglet à la fois peut être le miroir : le dernier ouvert prend la main. L’onglet précédent affiche « Ce miroir est affiché dans un autre onglet. » et un bouton « Afficher ici ».
+Le dernier onglet ouvert prend la main. L’onglet précédent libère son micro, arrête ses lectures et affiche « Ce miroir est affiché dans un autre onglet. » avec un bouton **Afficher ici**.
 
 - Pour garder le miroir là où il est, fermez simplement l’autre onglet.
 - Pour le reprendre dans cet onglet, touchez « Afficher ici ». L’autre onglet passe à son tour en attente. Il peut falloir activer à nouveau la voix.
 
 Dans l’administration, « Voir le miroir » et « Activer et ouvrir le miroir » ouvrent le miroir dans sa propre fenêtre et laissent l’administration ouverte ; si cette fenêtre est déjà ouverte, elle revient au premier plan sans être rechargée. Un miroir déjà ouvert dans un autre onglet passe alors en attente.
+
+Quand une nouvelle version de l’interface est disponible, seul le miroir actif et connecté recharge sa page. Il attend la fin de la conversation, de la lecture audio, de l’annonce, de la sonnerie ou de l’enregistrement d’un visage ou d’une voix.
 
 ## Portrait et paysage
 

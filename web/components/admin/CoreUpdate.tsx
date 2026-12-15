@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, RefreshCw } from 'lucide-react';
 import type { CoreUpdateView } from '../../../shared/module-store';
-import { api } from '../../api';
+import { api, errorMessage } from '../../api';
 import type { RunAction } from './types';
 import { formatWhen, plural } from './format';
 import { useAdminResource } from './useAdminResource';
-import { ConfirmAction } from './shared';
+import { ConfirmAction, LoadError, LoadingCard } from './shared';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -16,17 +16,62 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui
  * suivie sinon. L'application arrête le serveur le temps de l'installation.
  */
 export function CoreUpdateCard({ run }: { run: RunAction }) {
-  const load = useCallback(() => api.coreUpdate(), []);
-  const { data } = useAdminResource<CoreUpdateView>(load);
+  const { data, error, loading, reload } = useAdminResource(api.coreUpdate);
   const [view, setView] = useState<CoreUpdateView | null>(null);
   useEffect(() => setView(data), [data]);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const rechecked = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const current = view ?? data;
-  if (!current) return null;
+  // Lecture locale uniquement. Le script peut refuser la mise à jour avant tout redémarrage,
+  // ou écrire son résultat juste après le retour du serveur.
+  useEffect(() => {
+    if (!current?.supported || busy || loading) return;
+    const pending = current.running || current.checking;
+    if (!pending && (rechecked.current || current.checkedAt !== null)) return;
+    const timer = setTimeout(
+      () => {
+        if (!pending) rechecked.current = true;
+        void reload();
+      },
+      pending ? 2000 : 5000,
+    );
+    return () => clearTimeout(timer);
+  }, [busy, current, loading, reload]);
+  if (!current)
+    return error ? (
+      <LoadError error={error} loading={loading} onRetry={reload} />
+    ) : (
+      <LoadingCard label="Lecture de la version de Cornelius…" />
+    );
   const target = current.target;
-  const check = () =>
-    void run('Recherche terminée.', async () => setView(await api.checkCoreUpdate()));
+  const locked = busy || current.checking || current.running || loading;
+  const problem = current.error ?? failure;
+  const update = async (commit?: string) => {
+    setConfirming(null);
+    setBusy(true);
+    setFailure(null);
+    try {
+      await run(
+        commit ? 'Mise à jour lancée.' : 'Recherche terminée.',
+        async () => {
+          const next = commit ? await api.applyCoreUpdate(commit) : await api.checkCoreUpdate();
+          setView(next);
+          if (next.error) throw new Error(next.error);
+        },
+        {
+          onError: (reason) => {
+            setFailure(errorMessage(reason));
+            void reload();
+          },
+        },
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <Card id="core-update">
       <CardHeader>
@@ -35,7 +80,7 @@ export function CoreUpdateCard({ run }: { run: RunAction }) {
           {current.branch && current.branch !== 'main' && (
             <Badge variant="outline">branche {current.branch}</Badge>
           )}
-          {target && <Badge>Mise à jour disponible</Badge>}
+          {target && !current.running && <Badge>Mise à jour disponible</Badge>}
         </CardTitle>
         <CardDescription>
           {current.supported
@@ -48,23 +93,25 @@ export function CoreUpdateCard({ run }: { run: RunAction }) {
       </CardHeader>
       {current.supported && (
         <CardContent className="space-y-4">
-          {current.lastRun && (
+          {error && <LoadError error={error} loading={loading} onRetry={reload} stale />}
+          {!current.running && current.lastRun && (
             <p
               className={current.lastRun.ok ? 'text-sm' : 'text-sm text-destructive'}
               role="status"
             >
-              Dernière mise à jour ({formatWhen(current.lastRun.at)}) : {current.lastRun.message}
+              {current.lastRun.ok ? 'Dernière mise à jour' : 'Échec de la mise à jour'} du{' '}
+              {formatWhen(current.lastRun.at)}. {current.lastRun.message}
             </p>
           )}
-          {current.error && (
+          {problem && problem !== current.lastRun?.message && (
             <Alert variant="destructive">
-              <AlertDescription>{current.error}</AlertDescription>
+              <AlertDescription>{problem}</AlertDescription>
             </Alert>
           )}
           {current.running ? (
             <p role="status" className="text-sm">
-              Mise à jour en cours : Cornelius s’arrête, s’installe puis redémarre. Cette page se
-              reconnectera seule ; il faudra peut-être se reconnecter.
+              Mise à jour en cours. Cornelius va redémarrer. Si le suivi s’interrompt,
+              reconnectez-vous à l’administration pour vérifier le résultat.
             </p>
           ) : target ? (
             <div className="space-y-3">
@@ -91,25 +138,20 @@ export function CoreUpdateCard({ run }: { run: RunAction }) {
                   </AlertDescription>
                 </Alert>
               )}
-              {confirming ? (
+              {confirming === target.commit ? (
                 <ConfirmAction
                   message="Mettre à jour maintenant ? Cornelius sera indisponible quelques minutes."
                   confirmLabel="Mettre à jour"
                   returnFocusTo={trigger}
-                  onCancel={() => setConfirming(false)}
-                  onConfirm={() => {
-                    setConfirming(false);
-                    void run('Mise à jour lancée.', async () =>
-                      setView(await api.applyCoreUpdate(target.commit)),
-                    );
-                  }}
+                  onCancel={() => setConfirming(null)}
+                  onConfirm={() => void update(target.commit)}
                 />
               ) : (
                 <Button
                   ref={trigger}
                   size="sm"
-                  disabled={current.dirty}
-                  onClick={() => setConfirming(true)}
+                  disabled={locked || current.dirty || !!error || !!problem}
+                  onClick={() => setConfirming(target.commit)}
                 >
                   <ArrowUpCircle aria-hidden="true" />
                   Mettre à jour vers {target.version ?? target.ref}
@@ -118,11 +160,13 @@ export function CoreUpdateCard({ run }: { run: RunAction }) {
             </div>
           ) : (
             current.checkedAt !== null &&
-            !current.error && <p className="text-sm">Cornelius est à jour.</p>
+            !problem &&
+            !error &&
+            !locked && <p className="text-sm">Cornelius est à jour.</p>
           )}
-          <Button variant="outline" size="sm" disabled={current.checking} onClick={check}>
+          <Button variant="outline" size="sm" disabled={locked} onClick={() => void update()}>
             <RefreshCw
-              className={current.checking ? 'animate-spin' : undefined}
+              className={busy || current.checking ? 'animate-spin' : undefined}
               aria-hidden="true"
             />
             Rechercher une mise à jour

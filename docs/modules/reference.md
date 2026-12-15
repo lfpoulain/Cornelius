@@ -85,9 +85,9 @@ Le chargeur lit les modules **au démarrage**, dans cet ordre.
 
 1. Les modules livrés dans `addons/` gardent leur identifiant.
 2. Les modules [installés depuis le catalogue](README.md#installer-des-modules) sont chargés depuis la copie du dépôt sélectionnée par Cornelius.
-3. Le dossier local (`cornelius-modules` voisin ou `CORNELIUS_MODULES_DIR`) est parcouru en dernier. Une copie locale d’un module installé est ignorée. Pour tester vos modifications locales, désinstallez la version du catalogue puis redémarrez.
+3. Le dossier local (`cornelius-modules` voisin ou `CORNELIUS_MODULES_DIR`) est parcouru en dernier. Si la version du catalogue a été chargée, Cornelius ignore la copie locale du même module. Pour tester vos modifications locales, désinstallez la version du catalogue puis redémarrez.
 
-Le chargeur ignore les dossiers dont le nom ne suit pas le motif (`_template`, `mon-module`) et les dossiers locaux sans `index.ts`. Un module livré ou installé sans point d’entrée est refusé. Un identifiant réservé ou pris par un module livré, une définition incomplète, un schéma invalide ou un `id` différent du dossier entraîne aussi un refus. La raison apparaît sous **Modules → Module non chargé** et dans le journal. Les autres modules se chargent normalement.
+Le chargeur ignore les dossiers dont le nom ne suit pas le motif (`_template`, `mon-module`) et les dossiers locaux sans `index.ts`. Le [gestionnaire du catalogue](../../server/module-store/store.ts) écarte les copies installées sans `index.ts` avant le chargement. Pour un module livré, le chargeur signale l’absence du point d’entrée sous **Modules → Module non chargé**. Cette rubrique indique aussi les autres motifs de refus, comme un identifiant réservé ou pris par un module livré, une définition incomplète, un schéma invalide ou un `id` différent du dossier. Les autres modules se chargent normalement.
 
 Le catalogue lit les métadonnées [sans exécuter le code](../../server/module-store/catalog.ts). Écrivez `version` et, s’il est nécessaire, `minCoreVersion` sous forme de chaînes littérales sur des lignes distinctes dans `index.ts`. Le chargeur ne vérifie ni les valeurs par défaut, ni la collecte, ni les longueurs de carte. Les tests du module DOIVENT le faire.
 
@@ -538,19 +538,19 @@ Déclarez chaque jeton dans `secrets` :
 | `optional` | Facultatif, faux par défaut : vrai quand le module fonctionne sans ce jeton, avec moins de fonctions (temps réel, avis…) |
 | `perSource` | Facultatif, faux par défaut : vrai quand le jeton peut être saisi séparément pour chaque source (par exemple une clé API par profil) |
 
-Si un jeton commun obligatoire manque, le module affiche « Jeton manquant » et **Ajouter une source** reste grisé.
+Si un jeton commun obligatoire manque, **Ajouter une source** reste grisé. Le badge indique **Jeton requis** avant la première source, **Jeton manquant** si une source est active et **Désactivé** si toutes les sources sont désactivées.
 
-Un jeton `optional` absent est seulement proposé : « Ce module peut utiliser … Il fonctionne sans, avec moins de fonctions. », sans badge « Jeton manquant » ni blocage de l’ajout d’une source. **Clés et accès → Clés et jetons** le marque « Facultatif ». Un cœur antérieur à 0.4.1 ignore le champ et traite le jeton comme requis : déclarez `minCoreVersion: '0.4.1'` si une source doit pouvoir être créée sans lui, sinon dites dans la fiche qu’il faut saisir le jeton sur un cœur plus ancien.
+Un jeton déclaré avec `optional: true` peut être saisi sous **Accès facultatifs**. Son absence ne bloque pas la création d’une source. Un cœur antérieur à 0.4.1 ignore ce champ et traite le jeton comme obligatoire. Déclarez `minCoreVersion: '0.4.1'` si la création d’une source sans jeton est indispensable.
 
-Avec `perSource: true`, la clé peut être saisie dans le formulaire de la source. Depuis Cornelius 0.5.0, `context.secret(name)` cherche d’abord la valeur propre à la source, puis celle du module saisie dans l’administration, puis la variable du fichier `.env`. Si le jeton est obligatoire, la source doit disposer d’une clé propre ou d’une clé commune. **Effacer** n’est proposé que pour un jeton facultatif ou si une clé commune existe.
+Avec `perSource: true`, le formulaire propose de saisir la clé **pour cette source uniquement**. Si la clé est obligatoire et qu’aucune clé commune n’est disponible, le champ apparaît directement. Depuis Cornelius 0.5.0, `context.secret(name)` cherche d’abord la valeur propre à la source, puis celle du module saisie dans l’administration, puis la variable du fichier `.env`. Si le jeton est obligatoire, la source doit disposer d’une clé propre ou d’une clé commune. **Effacer** n’est proposé que pour un jeton facultatif ou si une clé commune existe.
 
 Le `SecretStore` enregistre les clés saisies dans l’administration dans la base locale. La clé propre à la source reste séparée de `addon_instances.config` et disparaît avec la source ou son profil. Le journal masque les valeurs. L’administration montre au plus les quatre derniers caractères, pour les clés d’au moins douze caractères.
 
 Les versions antérieures à 0.5.0 ignorent `perSource`. Déclarez `minCoreVersion: '0.5.0'` si votre module en dépend. La recherche assistée (`search.find`) ne connaît pas la source. Si elle exige la clé commune, précisez-le dans la fiche.
 
-Une clé commune peut être ajoutée depuis la carte du module ou dans **Clés et accès → Clés et jetons**. Pour un module externe, indiquez la variable dans sa fiche et utilisez des valeurs fictives dans les tests. Pour un module livré, documentez aussi la variable sans valeur dans [.env.example](../../.env.example).
+Une clé commune peut être ajoutée depuis la carte du module ou dans **Clés et accès → Clés et jetons → Ajouter une clé**. Pour un module externe, indiquez la variable dans sa fiche et utilisez des valeurs fictives dans les tests. Pour un module livré, documentez aussi la variable sans valeur dans [.env.example](../../.env.example).
 
-Le [serveur](../../server/app.ts) ignore les déclarations qui utilisent une variable réservée au cœur (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `CUSTOM_OPENAI_API_KEY`, `CORNELIUS_ADMIN_PASSWORD`, `CORNELIUS_PERCEPTION_TOKEN`, `CORNELIUS_IMAGE_GENERATION_TOKEN`, `CORNELIUS_TRIGGER_TOKEN`, `CORNELIUS_SMTP_PASSWORD`).
+Le [serveur](../../server/app.ts) ignore les déclarations qui utilisent une variable réservée au cœur (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `LOCALIVE_API_KEY`, `CUSTOM_OPENAI_API_KEY`, `CORNELIUS_ADMIN_PASSWORD`, `CORNELIUS_PERCEPTION_TOKEN`, `CORNELIUS_IMAGE_GENERATION_TOKEN`, `CORNELIUS_TRIGGER_TOKEN`, `CORNELIUS_SMTP_PASSWORD`).
 
 Dans le module, un jeton requis absent DOIT lever `config_invalid`. Sans un jeton `optional`, le module DOIT répondre quand même avec ce qu’il sait faire, et DEVRAIT dire ce qui manque (« Horaire seulement : sans clé, ni avis ni temps réel. ») ; ses tests couvrent le jeton absent, refusé et accepté. La syntaxe `${secret:NOM}` et les variables `CORNELIUS_SECRET_<NOM>` sont réservées aux commandes HTTP : `context.secret()` ne les lit pas.
 
@@ -641,7 +641,7 @@ Une nouvelle `dataVersion` force une collecte, et l’ancien relevé n’est plu
 | La source redirige vers une autre adresse | Suivie (GET, trois fois au plus) ; refusée vers http ou pour un POST |
 | La réponse dépasse `maxBytes` | Coupée ; `response.truncated` vaut `true` |
 | Rien à signaler (`empty: true`) | Carte et phrase du module, statut `empty` ; sans phrase du module, « aucune donnée utile » |
-| Un jeton commun obligatoire manque | « Jeton manquant » et ajout de source grisé. Le module signale `config_invalid` pour une lecture qui exige ce jeton |
+| Un jeton commun obligatoire manque | **Ajouter une source** reste grisé. Le module signale `config_invalid` pour une lecture qui exige ce jeton |
 | Le fournisseur ne répond pas | `timeout` après `timeoutMs` ; repli sur le dernier succès s’il existe |
 | Les données ne respectent pas `dataSchema` | Échec `malformed`, traité comme une panne : repli sur le dernier succès s’il existe |
 | La carte dépasse une limite | « Données reçues mais illisibles. », détail au journal |

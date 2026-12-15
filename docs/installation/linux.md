@@ -6,9 +6,10 @@ Cette page explique comment installer Cornelius sur un ordinateur Linux (Debian,
 
 - Un ordinateur x86-64 ou ARM64 sous Debian, Ubuntu, Arch ou une dérivée. Le script reconnaît les familles Debian (dont Ubuntu) et Arch. Sur Raspberry Pi, lisez aussi [Installer sur Raspberry Pi](raspberry-pi.md).
 - Un compte avec `sudo`, pour installer les paquets du système.
-- Une webcam, un micro, des haut-parleurs et un écran.
+- Un micro, des haut-parleurs et un écran.
 - Un navigateur récent, par exemple Chromium ou Google Chrome.
-- Une clé OpenAI d’un compte payant : sans elle, Cornelius ne peut pas parler.
+- Une caméra pour le regard, la présence, les visages ou la vision. Elle est facultative pour le mot d’appel ouvert à tous.
+- Un accès au [fournisseur de la conversation](../fonctionnalites/fournisseur-vocal.md). OpenAI est choisi par défaut. Localive, Mistral, xAI ou un serveur compatible peuvent aussi assurer la conversation.
 - Node.js 24 (version 24.2 ou plus récente) et Python 3.12. Le script d’installation les installe, avec l’aide de fnm pour Node.js (voir « Préparer Node.js 24 »).
 - En option : une carte graphique (voir [GPU](gpu.md)), un jeton Météo Concept et un jeton PRIM pour les modules Météo et Transports.
 
@@ -49,18 +50,30 @@ Inutile d’installer Node.js vous-même : le script d’installation le fait av
 
 ## Installer en une commande
 
+Pour pouvoir dire **« Cornelius »** au miroir, utilisez cette commande. Elle prépare la caméra et la détection de la parole, puis lance Cornelius à chaque démarrage de l’ordinateur.
+
 ```sh
-scripts/install-linux.sh --system-deps --systemd
+scripts/install-linux.sh --system-deps --wake --systemd
 ```
 
-Le script peut être relancé autant de fois que nécessaire. Il garde le fichier `.env`, l’environnement Python et les modèles déjà vérifiés.
+**Pour commencer au regard**, retirez `--wake`. **Pour identifier qui parle**, remplacez `--wake` par `--voice` seul. Vous pourrez aussi ajouter cette option plus tard, en [relançant l’installateur](#mettre-à-jour).
+
+Choisissez le mot de passe quand le script le propose. Ouvrez ensuite l’adresse de l’administration affichée dans le terminal et suivez le [premier démarrage](premier-demarrage.md). Dans **Quand il écoute → Ouverture de la conversation**, choisissez **« Cornelius »** puis **Tout le monde** pour un premier essai. Vérifiez que le mot est indiqué comme prêt. Sur une installation neuve, **Le regard** reste sélectionné jusqu’à ce changement.
+
+Avec `--voice`, ouvrez ensuite le miroir et [mémorisez une voix](../fonctionnalites/reconnaissance-de-la-voix.md#mémoriser-une-voix). Pour choisir la voix de **réponse**, ouvrez **Voix et modèles**.
+
+<details>
+<summary>Étapes de l’installateur et autres options</summary>
+
+Le script garde le fichier `.env`, l’environnement Python et les modèles déjà vérifiés.
 
 | Option | Effet |
 |---|---|
 | `--system-deps` | Installe les paquets du système avec `sudo` : apt sur Debian et Ubuntu, pacman sur Arch. |
-| `--gpu auto\|cpu\|nvidia\|amd` | Moteur de calcul de la vision locale. `auto` (par défaut) choisit NVIDIA si une carte NVIDIA répond, sinon le processeur. `amd` est réservé aux Radeon dédiées avec ROCm. En ARM64, seuls `auto` et `cpu` sont acceptés. Voir [GPU](gpu.md). |
-| `--wake` | Installe l’écoute locale du mot d’appel « Cornelius ». |
-| `--no-models` | Ne télécharge pas les modèles (visages, détection de la voix, vision 450M). |
+| `--gpu auto\|cpu\|nvidia\|amd` | `auto` (par défaut) conserve le moteur GPU installé. À la première installation, il choisit NVIDIA si une carte NVIDIA répond, sinon le processeur. `amd` est réservé aux Radeon dédiées avec ROCm. En ARM64, seuls `auto` et `cpu` sont acceptés. Voir [GPU](gpu.md). |
+| `--wake` | Permet d’ouvrir une conversation en disant « Cornelius ». |
+| `--voice` | Ajoute la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md) pour identifier **qui** dit « Cornelius ». Comprend `--wake`. La voix de réponse se choisit dans l’administration. |
+| `--no-models` | Installe les paquets sans télécharger les modèles, même avec `--wake` ou `--voice`. Relancez la commande sans `--no-models` pour récupérer les modèles manquants. |
 | `--no-build` | Ne compile pas l’interface. `scripts/start.sh` la compilera au premier démarrage. |
 | `--systemd` | Installe et démarre les deux services qui lancent Cornelius au démarrage de l’ordinateur, même sans session ouverte (demande le mot de passe `sudo`). |
 | `-h`, `--help` | Affiche l’aide. |
@@ -73,23 +86,27 @@ Voici ce que fait réellement le script, dans l’ordre :
 4. Il crée l’environnement Python `.venv` en Python 3.12, la version validée. Ubuntu 24.04 fournit Python 3.12. Sur Debian 12 (Python 3.11), Debian 13 et Arch (versions plus récentes), il passe par [uv](https://docs.astral.sh/uv/), qui télécharge un Python 3.12 autonome sans toucher au Python du système. Un `.venv` existant est gardé ; s’il n’est pas en 3.12, un avertissement vous invite à le supprimer pour le recréer.
 5. Il installe la perception (`perception/requirements.txt`), puis le moteur de la vision choisi par `--gpu`.
 6. Il télécharge les modèles, chacun vérifié par son empreinte SHA-256, avec `perception/download_models.py --device auto`.
-7. Avec `--wake`, il installe openWakeWord et prévient si le modèle `models/cornelius.onnx` manque. Ce modèle est fourni dans le dépôt : voir [Mot d’appel](../fonctionnalites/mot-d-appel.md).
+7. Avec `--wake`, il installe openWakeWord et prévient si le modèle `models/cornelius.onnx` manque. Ce modèle est fourni dans le dépôt : voir [Mot d’appel](../fonctionnalites/mot-d-appel.md). Avec `--voice`, il installe en plus `perception/requirements-voice.txt` et le modèle `campplus.onnx`.
 8. Il liste les caméras `/dev/video*` et signale celles qui ne sont pas lisibles.
 9. Avec `--systemd`, il installe et démarre les services, puis les autorise à tourner sans session ouverte (voir plus bas).
 10. Si l’administration a encore le mot de passe de départ `cornelius`, il vous en demande un autre (8 caractères au moins, saisie masquée, Entrée pour le faire plus tard). Depuis un autre appareil, l’administration refuse de s’ouvrir avec le mot de passe de départ : sur une installation par SSH, c’est le moment de le changer. Hors d’un terminal (installation automatisée), il passe sans rien demander.
 
-À la fin, il affiche l’adresse de l’administration, sur cet ordinateur et depuis un autre appareil du réseau, et rappelle la clé OpenAI si elle manque.
+À la fin, il affiche l’adresse de l’administration sur cet ordinateur et depuis un autre appareil du réseau.
+
+</details>
 
 Si le script s’arrête en route, corrigez la cause puis relancez-le avec les mêmes options. Il refait chaque étape, mais garde ce qui est déjà prêt. Deux cas courants :
 
 - un téléchargement de modèle échoue (connexion coupée, accès refusé par un proxy) : le message se termine par une erreur réseau, par exemple `<urlopen error ...>`. Relancez quand la connexion revient. Les petits modèles déjà vérifiés sont gardés ;
 - le dernier message est `Failed to connect to bus` : systemd n’est pas disponible pour votre compte (conteneur, WSL sans systemd, session ouverte sans systemd). Tout le reste est installé : démarrez avec `scripts/start.sh` (voir [Sans systemd](#sans-systemd--les-scripts)) au lieu des services.
 
-## Renseigner la clé OpenAI
+## Configurer la conversation
 
-`npm run setup` crée le fichier `.env` à la racine du dossier, lisible par vous seul. Il contient le port (`PORT=3000`), la base de données, le mot de passe de l’administration (`cornelius` au départ), un jeton privé pour la perception et une ligne `OPENAI_API_KEY=` vide. Sur un `.env` existant, il ne change rien et complète seulement les lignes manquantes.
+Après le démarrage, choisissez le [fournisseur de la conversation](../fonctionnalites/fournisseur-vocal.md) dans l’administration puis renseignez sa clé ou, pour Localive, vérifiez son adresse. La modification s’applique sans redémarrage.
 
-Le plus simple : collez la clé dans l’administration, rubrique **Clés et accès**, carte **Clés et jetons** ; elle compte tout de suite. Vous pouvez aussi ouvrir `.env` avec un éditeur de texte et coller votre clé après le signe égal :
+`npm run setup` crée le fichier `.env` à la racine du dossier avec le port (`PORT=3000`), le chemin de la base de données, le mot de passe de départ (`cornelius`), un jeton privé pour la perception et une ligne `OPENAI_API_KEY=` vide. Sur un fichier existant, il conserve vos valeurs, complète le mot de passe et le jeton s’ils manquent et retire les anciens jetons d’administration et de kiosque.
+
+Avec OpenAI, vous pouvez aussi coller votre clé dans `.env`, après le signe égal.
 
 ```sh
 nano .env
@@ -159,7 +176,7 @@ Options de `start.sh` et `restart.sh` :
 
 Les journaux de ces scripts sont dans `data/run/logs/` : `backend.out.log` et `backend.err.log` pour le serveur, `perception.out.log` et `perception.err.log` pour la perception. Le serveur écrit aussi son journal détaillé dans `data/logs/cornelius.log`, que l’administration affiche dans la rubrique « Journal ».
 
-`scripts/stop.sh` arrête aussi tout programme qui écoute sur le port de Cornelius (3000 par défaut) ou sur le port de l’interface de développement (5173, ou `CORNELIUS_DEV_PORT`), et toute perception ou tout générateur d’images de Cornelius encore actif, même lancé depuis un autre dossier. Si une autre application utilise le port 3000, choisissez un autre `PORT` dans `.env` (de 1024 à 65535), puis relancez : les adresses deviennent alors `http://127.0.0.1:PORT/admin` et `http://127.0.0.1:PORT/`.
+`scripts/stop.sh` vérifie les processus de cette installation avant d’arrêter le serveur, la perception, le générateur d’images et l’interface de développement. Si une autre application occupe le port, elle reste active. Choisissez un autre `PORT` (3000 par défaut) ou `CORNELIUS_DEV_PORT` (5173) dans `.env`, puis relancez.
 
 ## Afficher le miroir
 
@@ -189,13 +206,13 @@ Le premier réglage se fait ensuite pas à pas : voir [Premier démarrage](premi
 
 ## Mettre à jour
 
-Le plus simple : **État du système → Mettre à jour vers …** dans l’administration. Sur `main`, Cornelius suit les versions publiées (tag `vX.Y.Z`) ; sur une autre branche (`beta`), la branche distante. La mise à jour lance `scripts/update.sh`, qui arrête Cornelius, avance le dépôt, réinstalle les dépendances qui ont changé, recompile l’interface et relance les services systemd, ou `scripts/start.sh` sans eux. Elle est refusée si des fichiers de Cornelius ont été modifiés à la main ou si l’historique a divergé, et revient au commit de départ en cas d’échec. Le déroulé est dans `data/run/logs/update.log`. Le même script se lance aussi à la main (`--check` montre seulement la version proposée) :
+Dans l’administration, choisissez **État du système → Mettre à jour vers …**. Le journal est dans `data/run/logs/update.log`. Sur `main`, Cornelius suit les versions publiées (`vX.Y.Z`). Sur une autre branche, il suit la branche distante. Des fichiers suivis modifiés ou un historique divergent bloquent la mise à jour. Pour lancer le même script depuis le terminal, utilisez la commande ci-dessous. Ajoutez `--check` pour voir seulement la version proposée.
 
 ```sh
 scripts/update.sh
 ```
 
-Le script garde une variante GPU d’ONNX Runtime déjà installée. Après une mise à jour qui change les dépendances du mot d’appel ou du GPU, ou pour tout remettre d’aplomb, relancez l’installateur comme ci-dessous.
+Le script garde le moteur GPU en place. Il met à jour les modèles de base et, si la reconnaissance de la voix est déjà installée, son paquet et son modèle. En cas d’échec, il tente de restaurer le code précédent et de le relancer. Les paquets Python et les données ne sont pas restaurés par Git. Après une mise à jour qui change les dépendances du mot d’appel ou du GPU, relancez l’installateur avec les mêmes options.
 
 Avec les services systemd, arrêtez-les, récupérez la nouvelle version, puis relancez l’installateur avec les mêmes options qu’au départ (par exemple `--gpu amd` si vous l’aviez utilisé). Il met à jour les dépendances Node et Python, recompile l’interface et redémarre les services :
 
@@ -233,6 +250,7 @@ Ouvrez `https://<adresse de la machine>:3443/admin` depuis n’importe quel appa
 
 ## Voir aussi
 
+- [Commandes de gestion du miroir](../../scripts/README.md)
 - [Premier démarrage](premier-demarrage.md)
 - [GPU](gpu.md)
 - [Installer sous Windows](windows.md)

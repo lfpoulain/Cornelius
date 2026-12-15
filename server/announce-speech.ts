@@ -13,6 +13,8 @@ export interface AnnounceAudio {
 
 /** Échec lisible : dit à Home Assistant et au journal, sans le texte de l’annonce. */
 export class AnnounceSpeechError extends Error {}
+export const LOCALIVE_ANNOUNCE_UNAVAILABLE =
+  'Localive ne propose pas la synthèse des annonces hors conversation.';
 
 export interface AnnounceSpeechOptions {
   provider: VoiceProvider;
@@ -72,6 +74,7 @@ export async function synthesizeAnnouncement(
   options: AnnounceSpeechOptions,
 ): Promise<AnnounceAudio> {
   const { provider, key } = options;
+  if (provider === 'localive') throw new AnnounceSpeechError(LOCALIVE_ANNOUNCE_UNAVAILABLE);
   const http = options.fetch ?? fetch;
   const signal = AbortSignal.timeout(options.timeoutMs ?? 20_000);
   if (!key) throw new AnnounceSpeechError('Clé du fournisseur vocal absente.');

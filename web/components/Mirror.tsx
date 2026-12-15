@@ -30,6 +30,7 @@ import {
   subscribeAudioPreparation,
   prepareAudio,
   restoreAudioPermission,
+  invalidateAudioPreparation,
 } from '../audio/preparation';
 import { useMeasures } from '../audio/useMeasures';
 import {
@@ -271,18 +272,21 @@ function useCursorIdle() {
 
 export function Mirror({ connection }: { connection: MirrorConnection }) {
   const { state, fresh, now, interrupted, reconnect } = connection;
-  // Après une mise à jour, recharger la page pour afficher la nouvelle interface, au repos
-  // seulement (ni conversation, ni lecture, ni enregistrement de visage en cours).
-  useReloadOnNewBuild(mirrorAtRest(state), connection.event?.bootId);
+  // Seul le miroir actif peut se recharger. Sinon, un ancien onglet reprendrait la main.
+  useReloadOnNewBuild(fresh && mirrorAtRest(state), connection.event?.bootId);
   const preparation = useSyncExternalStore(subscribeAudioPreparation, audioPreparation);
+  useEffect(() => {
+    if (interrupted) invalidateAudioPreparation();
+  }, [interrupted]);
   // Tant que la voix n’est pas prête, réessayer seul : si le navigateur autorise déjà le micro
   // et le son pour ce site, un rechargement de page n’exige pas de nouveau clic.
   useEffect(() => {
-    if (preparation.ready || preparation.busy) return;
-    void restoreAudioPermission();
+    if (!fresh || preparation.ready || preparation.busy) return;
+    // Un refus ou un micro absent ne doit pas relancer immédiatement la même demande.
+    if (!preparation.error) void restoreAudioPermission();
     const retry = setInterval(() => void restoreAudioPermission(), 5000);
     return () => clearInterval(retry);
-  }, [preparation.ready, preparation.busy]);
+  }, [fresh, preparation.ready, preparation.busy, preparation.error]);
   const { readAudio, audioLocked } = useVoice(state, fresh);
   useMeasures(state, fresh, readAudio);
   // Le son joue même sous l’écran de veille : le lecteur ne dépend pas de l’affichage.
@@ -443,7 +447,13 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
           onSceneChange={setScreensaverScene}
         />
       )}
-      {fresh && <AlarmRinging alarms={state?.alarms} muted={phase !== 'idle'} />}
+      {fresh && (
+        <AlarmRinging
+          alarms={state?.alarms}
+          muted={playerContext.conversation}
+          blocked={phase === 'blocked' || state?.openaiBlocked === true}
+        />
+      )}
       <div className="mirror-orb-anchor" data-testid="mirror-orb" />
       <Orb
         fullscreen
@@ -534,7 +544,7 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
                   <TriangleAlert className="mirror-hint-icon" aria-hidden="true" />
                 )}
                 {preparation.error ??
-                  'Touchez pour autoriser le micro et le son. À refaire après un redémarrage du navigateur.'}
+                  'Touchez pour autoriser le micro et le son sur ce navigateur.'}
               </p>
             </div>
           )}

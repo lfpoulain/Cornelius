@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DelegationMode } from '../../../shared/delegation';
-import { delegationModelsOf } from '../../../shared/live-endpoint';
+import { delegationModelsOf, type LiveEndpointView } from '../../../shared/live-endpoint';
 import type { MirrorState } from '../../../shared/types';
 import { api } from '../../api';
 import type { RunAction } from './types';
 import { isSessionActive } from './format';
 import { ConfirmAction, Field } from './shared';
 import { liveServerLabel } from './LiveEndpointSettings';
-import { loadLiveModels, useLiveEndpoint } from './liveEndpointStore';
 import { ChoiceGroup } from '../ui/choice-card';
 import { Button } from '../ui/button';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
@@ -24,15 +23,14 @@ const modes: { value: DelegationMode; label: string; meta: string; description: 
     value: 'fast',
     label: 'Rapide',
     meta: 'GPT-6 Luna',
-    description:
-      'Le modèle actuel avec un traitement plus rapide et un coût supérieur au mode normal.',
+    description: 'Traitement prioritaire si votre compte le permet. Plus cher que le mode Normal.',
   },
   {
     value: 'ultrafast',
     label: 'Ultra rapide',
     meta: 'GPT-6 Astra',
     description:
-      'Passe à Astra, avec le traitement le plus rapide d’OpenAI. Plus coûteux, pour privilégier la vitesse et le raisonnement.',
+      'Demande à Astra de répondre plus vite, à un tarif supérieur. En cas de refus, essayez le mode Normal.',
   },
 ];
 
@@ -42,13 +40,22 @@ interface Pending {
   apply: () => Promise<boolean>;
 }
 
-export function DelegationSettings({ state, run }: { state: MirrorState; run: RunAction }) {
+export function DelegationSettings({
+  state,
+  run,
+  view,
+  reloadModels,
+}: {
+  state: MirrorState;
+  run: RunAction;
+  view: LiveEndpointView;
+  reloadModels: () => Promise<void>;
+}) {
   const active = isSessionActive(state);
   const [confirming, setConfirming] = useState<Pending | null>(null);
   const answer = useRef<((ok: boolean) => void) | null>(null);
   // Le serveur Live décide de ce qui se règle ici : les modes pour OpenAI, un modèle sinon.
-  const { view } = useLiveEndpoint();
-  const kind = view?.kind ?? 'openai';
+  const kind = view.kind;
   const decide = (confirmed: boolean) => {
     const resolve = answer.current;
     const pending = confirming;
@@ -86,11 +93,16 @@ export function DelegationSettings({ state, run }: { state: MirrorState; run: Ru
           { key: 'delegation-model', payload: next },
         ),
     });
-  const serverModels = delegationModelsOf(view?.models ?? []);
+  const serverModels = delegationModelsOf(view.models);
   const orphan = model && !serverModels.includes(model);
-  const reload = () => void run('Liste des modèles relue.', loadLiveModels, { key: 'live-models' });
+  const reload = () => void run('Liste des modèles relue.', reloadModels, { key: 'live-models' });
   const reloadButton = (
-    <Button type="button" variant="outline" onClick={reload}>
+    <Button
+      type="button"
+      variant="outline"
+      disabled={state.openaiBlocked || !state.setup?.openaiKey}
+      onClick={reload}
+    >
       Relire la liste
     </Button>
   );
@@ -102,7 +114,7 @@ export function DelegationSettings({ state, run }: { state: MirrorState; run: Ru
         <CardDescription>
           {kind === 'openai'
             ? 'Choisissez la vitesse des recherches, des cartes et des commandes confiées par Cornelius.'
-            : `Les recherches, les cartes et les commandes confiées par Cornelius passent par le serveur Live (${view ? liveServerLabel(view) : ''}).`}
+            : `Les recherches, les cartes et les commandes confiées par Cornelius passent par le serveur Live (${liveServerLabel(view)}).`}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

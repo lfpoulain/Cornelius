@@ -41,21 +41,29 @@ export function WakeDiagnosticCard({ wakeEnabled }: { wakeEnabled: boolean }) {
       <CardHeader>
         <CardTitle>Diagnostic du mot d’appel</CardTitle>
         <CardDescription>
-          Pourquoi « Cornelius » réveille, ou ne réveille pas, le miroir et les satellites. Des
-          chiffres en direct, calculés seulement pendant le diagnostic : aucun son n’est enregistré,
-          rien n’est gardé après.
+          Vérifiez si le micro entend « Cornelius ». Le test ne demande aucune empreinte vocale.
+          Seules les mesures s’affichent, sans enregistrer le son.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {wakeEnabled
-              ? 'Lancez-le, puis dites « Cornelius » à votre distance habituelle.'
-              : 'L’ouverture n’est pas « Cornelius » : personne n’écoute le mot d’appel. Changez-la dans « Quand il écoute ».'}
+            {wakeEnabled ? (
+              'Lancez-le, puis dites « Cornelius » à votre distance habituelle.'
+            ) : (
+              <>
+                Pour réveiller le miroir à la voix, choisissez « Cornelius » dans{' '}
+                <a href="#voice" className="underline">
+                  Quand il écoute
+                </a>
+                .
+              </>
+            )}
           </p>
           <Button
             variant="outline"
             size="sm"
+            disabled={!wakeEnabled && !open}
             aria-expanded={open}
             onClick={() => setOpen((value) => !value)}
           >
@@ -121,7 +129,7 @@ function WakeTester() {
     : !live
       ? 'Mesure en cours…'
       : !live.connected
-        ? 'Service caméra arrêté : c’est lui qui entend « Cornelius ». Relancez Cornelius sur cet ordinateur.'
+        ? 'L’écoute locale est arrêtée. Relancez Cornelius sur l’ordinateur du miroir.'
         : !live.ready
           ? (live.detail ?? 'Mot d’appel indisponible : son modèle n’est pas prêt.')
           : live.streams.length === 0

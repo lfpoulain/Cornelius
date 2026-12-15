@@ -25,6 +25,14 @@ test('les modules se filtrent par personne, se recherchent et gardent leurs favo
     await page.locator('#module-weather > summary').click();
     await page.getByRole('button', { name: 'Ajouter une source' }).click();
     await expect(page.getByLabel('Propriétaire', { exact: true })).toHaveValue(profile.id);
+    await page.getByLabel('Nom affiché').fill('Brouillon météo');
+    await page.getByLabel('Sources de', { exact: true }).selectOption('household');
+    await expect(page.getByLabel('Propriétaire', { exact: true })).toHaveValue(profile.id);
+    await page.getByRole('button', { name: 'Favoris', exact: true }).click();
+    await page.getByLabel('Rechercher un module ou une source').clear();
+    await expect(page.locator('#module-clock')).toBeHidden();
+    await expect(page.getByLabel('Nom affiché')).toHaveValue('Brouillon météo');
+    await page.getByRole('button', { name: 'Annuler', exact: true }).click();
     await page.reload();
     await page.getByRole('button', { name: 'Modules', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Favori : Météo' })).toHaveAttribute(
@@ -55,11 +63,11 @@ test('un jeton manquant est expliqué en tête du module et bloque l’ajout de 
   const weather = page
     .locator('[data-slot="card"]')
     .filter({ has: page.locator('#module-weather') });
-  await expect(weather.getByText('Jeton manquant', { exact: true })).toBeVisible();
+  await expect(weather.getByText('Jeton requis', { exact: true })).toBeVisible();
   await page.locator('#module-weather > summary').click();
   await expect(
     weather.getByText(
-      'Ce module a besoin d’un jeton Météo Concept (gratuit). Collez-le ici : il est pris en compte tout de suite (ou ajoutez CORNELIUS_METEO_CONCEPT_TOKEN dans le fichier .env).',
+      'Ce module a besoin d’un jeton Météo Concept (gratuit). Le jeton est utilisable dès l’enregistrement.',
     ),
   ).toBeVisible();
   await expect(weather.getByRole('link', { name: /api\.meteo-concept\.com/ })).toHaveAttribute(
@@ -68,22 +76,23 @@ test('un jeton manquant est expliqué en tête du module et bloque l’ajout de 
   );
   const add = weather.getByRole('button', { name: 'Ajouter une source' });
   await expect(add).toBeDisabled();
-  await expect(add).toHaveAccessibleDescription(/une fois le jeton ajouté/);
+  await expect(add).toHaveAccessibleDescription(/Ajoutez le jeton/);
+  await expect(weather).not.toContainText(/redémarr|CORNELIUS_/);
   // Transports : le même mot, « jeton », dans le badge et dans l’explication.
   const transit = page
     .locator('[data-slot="card"]')
     .filter({ has: page.locator('#module-transit') });
-  await expect(transit.getByText('Jeton manquant', { exact: true })).toBeVisible();
+  await expect(transit.getByText('Jeton requis', { exact: true })).toBeVisible();
   await page.locator('#module-transit > summary').click();
   await expect(
     transit.getByText(
-      'Ce module a besoin d’un jeton PRIM d’Île-de-France Mobilités (gratuit). Collez-le ici : il est pris en compte tout de suite (ou ajoutez CORNELIUS_PRIM_API_KEY dans le fichier .env).',
+      'Ce module a besoin d’un jeton PRIM d’Île-de-France Mobilités (gratuit). Le jeton est utilisable dès l’enregistrement.',
     ),
   ).toBeVisible();
   await expect(transit).not.toContainText(/clé/i);
   // L’heure n’a besoin d’aucun jeton.
   const clock = page.locator('[data-slot="card"]').filter({ has: page.locator('#module-clock') });
-  await expect(clock.getByText('Jeton manquant', { exact: true })).toHaveCount(0);
+  await expect(clock.getByText('Jeton requis', { exact: true })).toHaveCount(0);
 });
 
 test('un jeton facultatif manquant est proposé sans bloquer l’ajout de source', async ({
@@ -108,13 +117,13 @@ test('un jeton facultatif manquant est proposé sans bloquer l’ajout de source
   const weather = page
     .locator('[data-slot="card"]')
     .filter({ has: page.locator('#module-weather') });
-  await expect(weather.getByText('Jeton manquant', { exact: true })).toHaveCount(0);
+  await expect(weather.getByText('Jeton requis', { exact: true })).toHaveCount(0);
   await page.locator('#module-weather > summary').click();
-  await expect(
-    weather.getByText(
-      'Ce module peut utiliser un jeton Météo Concept (gratuit). Il fonctionne sans, avec moins de fonctions. Collez-le ici : il est pris en compte tout de suite (ou ajoutez CORNELIUS_METEO_CONCEPT_TOKEN dans le fichier .env).',
-    ),
-  ).toBeVisible();
+  const optional = weather.getByLabel('Jeton Météo Concept', { exact: true });
+  await expect(optional).toBeHidden();
+  await weather.getByText('Accès facultatifs', { exact: true }).click();
+  await expect(optional).toBeVisible();
+  await expect(weather).toContainText('Ce module fonctionne aussi sans jeton Météo Concept.');
   await expect(weather.getByRole('button', { name: 'Ajouter une source' })).toBeEnabled();
 });
 

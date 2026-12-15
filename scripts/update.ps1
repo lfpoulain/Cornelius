@@ -51,6 +51,15 @@ function Test-Git {
   return ($LASTEXITCODE -eq 0)
 }
 
+# Sous Windows PowerShell 5.1, même un avertissement redirigé de pip interrompt un
+# script en mode Stop. Le code de sortie suffit à repérer les options déjà installées.
+function Test-CorneliusPackage {
+  param([string[]]$Names)
+  $ErrorActionPreference = 'Continue'
+  & $python -m pip show --quiet @Names 2>&1 | Out-Null
+  return $LASTEXITCODE -eq 0
+}
+
 Push-Location $Root
 try {
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Stop-Update 'git est introuvable.' }
@@ -66,7 +75,8 @@ try {
   try { $branch = Invoke-Git symbolic-ref --short -q HEAD } catch { $branch = '' }
   if (-not $Target) {
     if (-not $branch -or $branch -eq 'main') {
-      $tag = Invoke-Git for-each-ref --sort=-v:refname --count=1 '--format=%(refname:short)' 'refs/tags/v*'
+      $tags = Invoke-Git for-each-ref --sort=-v:refname '--format=%(refname:short)' 'refs/tags/v*'
+      $tag = $tags -split "`r?`n" | Where-Object { $_ -cmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' } | Select-Object -First 1
       if (-not $tag) { Stop-Update 'Aucune version publiée (tag vX.Y.Z).' }
       $Target = Invoke-Git rev-parse "$tag^{commit}"
     } else {
@@ -92,21 +102,22 @@ try {
 
   $changed = (Invoke-Git diff --name-only $script:old $Target) -split "`r?`n"
   $restart = Join-Path $PSScriptRoot 'restart.ps1'
+  $advanced = $false
 
   try {
     # Arrêt d'abord : sous Windows, des fichiers ouverts par le serveur gêneraient la suite.
     & (Join-Path $PSScriptRoot 'stop.ps1')
     if ($branch) { Invoke-Git merge --ff-only --quiet $Target | Out-Null } else { Invoke-Git checkout --quiet --detach $Target | Out-Null }
+    $advanced = $true
     $python = Join-Path $Root '.venv\Scripts\python.exe'
     if ((Test-Path -LiteralPath $python) -and ($changed -contains 'perception/requirements.txt')) {
       Write-Host 'Dépendances Python modifiées : installation…'
       # Une variante GPU d'ONNX Runtime (DirectML…) reste en place : la version processeur de
       # requirements.txt l'abîmerait (docs/installation/gpu.md).
       $requirements = Join-Path $RunDir 'update-requirements.txt'
-      & $python -m pip show --quiet onnxruntime 2>&1 | Out-Null
-      $plainOnnx = ($LASTEXITCODE -eq 0)
+      $gpuOnnx = Test-CorneliusPackage -Names @('onnxruntime-gpu', 'onnxruntime-directml')
       Get-Content -LiteralPath (Join-Path $Root 'perception\requirements.txt') |
-        Where-Object { $plainOnnx -or $_ -notmatch '^onnxruntime==' } |
+        Where-Object { -not $gpuOnnx -or $_ -notmatch '^onnxruntime==' } |
         Set-Content -LiteralPath $requirements -Encoding ascii
       & $python -m pip install --disable-pip-version-check --quiet -r $requirements
       if ($LASTEXITCODE -ne 0) { throw "pip install a échoué (code $LASTEXITCODE)." }
@@ -120,17 +131,36 @@ try {
         Write-Host 'Modèles de base : téléchargement à refaire plus tard (réseau indisponible ?).'
       }
     }
+    # Reconnaissance de la voix déjà installée (install-windows.ps1 -Voice) : son paquet et son
+    # modèle suivent la mise à jour. Absente, elle le reste : elle s'installe à part, sur demande.
+    if ((Test-Path -LiteralPath $python) -and (Test-CorneliusPackage -Names 'sherpa-onnx')) {
+      if ($changed -contains 'perception/requirements-voice.txt') {
+        Write-Host 'Reconnaissance de la voix modifiée : installation…'
+        & $python -m pip install --disable-pip-version-check --quiet -r (Join-Path $Root 'perception\requirements-voice.txt')
+        if ($LASTEXITCODE -ne 0) { throw "pip install a échoué (code $LASTEXITCODE)." }
+      }
+      & $python (Join-Path $Root 'perception\download_models.py') --voice
+      if ($LASTEXITCODE -ne 0) {
+        Write-Host 'Modèle de la voix : téléchargement à refaire plus tard (réseau indisponible ?).'
+      }
+    }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restart -Build
     if ($LASTEXITCODE -ne 0) { throw "Le redémarrage a échoué (code $LASTEXITCODE)." }
     Write-UpdateResult $true "Cornelius $version installé." $script:old $Target
     Write-Host 'Mise à jour terminée.'
   } catch {
     Write-Host "Échec : $($_.Exception.Message)"
-    Write-Host 'Retour au commit de départ…'
-    if ($branch) { & git reset --keep --quiet $script:old } else { & git checkout --quiet --detach $script:old }
+    if ($advanced) {
+      Write-Host 'Retour au commit de départ…'
+      if ($branch) { & git reset --keep --quiet $script:old } else { & git checkout --quiet --detach $script:old }
+      if ($LASTEXITCODE -ne 0) { Stop-Update "Retour au commit $script:old impossible. Vérifiez git status." }
+    }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restart -Build
+    if ($LASTEXITCODE -ne 0) { Stop-Update 'Code précédent conservé, mais redémarrage impossible. Consultez data\run\logs\.' }
     Stop-Update 'La mise à jour a échoué, Cornelius est revenu à la version précédente (voir data\run\logs\update.log).'
   }
+} catch {
+  Stop-Update "Vérification de la mise à jour impossible. Consultez data\run\logs\update.log."
 } finally {
   Pop-Location
   if ($FromServer) { try { Stop-Transcript | Out-Null } catch { } }

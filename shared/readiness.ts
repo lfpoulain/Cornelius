@@ -1,6 +1,11 @@
-import { cameraWatchesInStandby, currentOpening, type Opening } from './opening.js';
+import {
+  cameraWatchesInStandby,
+  currentOpening,
+  voiceOrFaceOpening,
+  type Opening,
+} from './opening.js';
 import type { CameraStatus, DevicesStatus, MirrorState, VisionMode } from './types.js';
-import { voiceProviderName } from './voice-provider.js';
+import { voiceProviderName, voiceProviderRequiresKey } from './voice-provider.js';
 
 /**
  * Préparation du miroir, calculée à partir de l’état diffusé par le serveur :
@@ -54,6 +59,7 @@ export interface ReadinessDevices {
     connected: boolean;
     camera: Pick<CameraStatus, 'devices' | 'selectedId' | 'error'> & { suspended?: boolean };
     vision?: { mode: VisionMode };
+    voice?: { ready: boolean; voices: readonly { profileId: string }[]; cameraConfirms: boolean };
   };
 }
 
@@ -67,45 +73,65 @@ export interface ReadinessInput {
   enrolledFaces: number;
 }
 
-const restart =
-  'relancez Cornelius avec scripts/start.sh (scripts/start.ps1 sous Windows), qui démarre aussi ce service';
-
 /**
  * La caméra sert-elle avec cette ouverture ? Elle veille sauf pour « Cornelius » ouvert à tout
  * le monde ; elle s’allume alors pendant la conversation pour la reconnaissance ou la vision.
  * Sans état de la vision (`undefined`), elle est supposée active, comme par défaut.
  */
-export function needsCamera(opening: Opening, vision?: VisionMode): boolean {
-  return cameraWatchesInStandby(opening) || opening.recognizeVoice || vision !== 'off';
+export function needsCamera(opening: Opening, vision?: VisionMode, voiceReady = false): boolean {
+  return (
+    cameraWatchesInStandby(opening) ||
+    opening.recognizeVoice ||
+    vision !== 'off' ||
+    (voiceOrFaceOpening(opening) && !voiceReady)
+  );
+}
+
+/** voiceKey indique aussi qu’un serveur sans jeton est configuré. Le repli historique sur
+ * openaiKey ne doit jamais valider un autre fournisseur. */
+function voiceConfigured(
+  state: MirrorState,
+  devices?: Pick<ReadinessDevices, 'apiConfigured'> | null,
+) {
+  return (
+    state.setup?.voiceKey ??
+    devices?.apiConfigured ??
+    ((state.voiceProvider ?? 'openai') === 'openai' && state.setup?.openaiKey === true)
+  );
 }
 
 /** Liste de préparation, dans l’ordre où les étapes se font au premier lancement. */
 export function readinessChecklist(input: ReadinessInput): ReadinessItem[] {
   const { state, devices, defaultPassword, enrolledFaces } = input;
   const opening = currentOpening(state);
-  const openaiKey =
-    devices?.apiConfigured ?? state.setup?.voiceKey ?? state.setup?.openaiKey ?? false;
+  const provider = state.voiceProvider ?? 'openai';
+  const requiresKey = voiceProviderRequiresKey(provider);
   const perception = devices?.perception.connected ?? state.setup?.perception ?? false;
   const voice = opening.trigger === 'voice' || state.wakeWord.enabled;
-  const camera = needsCamera(opening, devices?.perception.vision?.mode);
+  const speaker = devices?.perception.voice;
+  const voiceReady = !!speaker?.ready && speaker.voices.length > 0;
+  const camera = needsCamera(opening, devices?.perception.vision?.mode, voiceReady);
   return [
-    openaiKey
+    voiceConfigured(state, devices)
       ? {
           id: 'openai-key',
           status: 'done',
-          title: 'Clé ' + voiceProviderName(state.voiceProvider ?? 'openai'),
-          detail: 'Renseignée. Elle reste sur cet ordinateur.',
+          title: (requiresKey ? 'Clé ' : 'Serveur ') + voiceProviderName(provider),
+          detail: requiresKey
+            ? 'Renseignée. La connexion sera vérifiée à la première conversation.'
+            : 'La connexion sera vérifiée à la première conversation.',
         }
       : {
           id: 'openai-key',
           status: 'todo',
-          title: 'Clé ' + voiceProviderName(state.voiceProvider ?? 'openai'),
-          detail:
-            'Sans elle, Cornelius ne peut pas parler. Collez-la dans « Clés et accès », carte « Clés et jetons » : elle compte tout de suite.',
-          action: { kind: 'section', section: 'access' },
+          title: 'Fournisseur vocal',
+          detail: requiresKey
+            ? 'Dans « Voix et modèles », choisissez votre service et saisissez sa clé si nécessaire. Une seule suffit pour parler à Cornelius.'
+            : 'Dans « Voix et modèles », vérifiez l’adresse de votre serveur Localive. Le jeton est facultatif.',
+          action: { kind: 'section', section: 'assistant' },
         },
     perceptionItem(perception, camera),
-    cameraItem(devices, perception, camera),
+    cameraItem(devices, perception, camera, opening),
     state.browserConnected
       ? {
           id: 'mirror',
@@ -124,7 +150,7 @@ export function readinessChecklist(input: ReadinessInput): ReadinessItem[] {
       ? {
           id: 'voice',
           status: 'blocked',
-          title: 'Voix activée sur le miroir',
+          title: 'Micro et son du miroir',
           detail: 'Possible une fois le miroir ouvert.',
           action: { kind: 'mirror' },
         }
@@ -132,18 +158,26 @@ export function readinessChecklist(input: ReadinessInput): ReadinessItem[] {
         ? {
             id: 'voice',
             status: 'todo',
-            title: 'Voix activée sur le miroir',
-            detail:
-              'Touchez « Activer la voix » sur le miroir pour autoriser le microphone et le son.',
+            title: 'Micro et son du miroir',
+            detail: state.openaiBlocked
+              ? 'Autorisez les services IA pour réactiver le micro.'
+              : 'Touchez « Activer la voix » sur le miroir pour autoriser le microphone et le son.',
             action: { kind: 'mirror' },
           }
         : {
             id: 'voice',
             status: 'done',
-            title: 'Voix activée sur le miroir',
+            title: 'Micro et son du miroir',
             detail: 'Microphone et son autorisés.',
           },
-    facesItem(opening, perception, enrolledFaces, state.profiles.length),
+    facesItem(
+      opening,
+      perception,
+      enrolledFaces,
+      state.profiles.length,
+      voiceReady,
+      !!speaker?.cameraConfirms,
+    ),
     wakeWordItem(state, voice, perception),
     defaultPassword
       ? {
@@ -183,16 +217,17 @@ export function readinessComplete(items: readonly ReadinessItem[]): boolean {
 }
 
 function perceptionItem(connected: boolean, camera: boolean): ReadinessItem {
-  const title = 'Service caméra (perception)';
-  if (connected) return { id: 'perception', status: 'done', title, detail: 'Lancé et connecté.' };
+  const title = 'Écoute et caméra';
+  if (connected)
+    return { id: 'perception', status: 'done', title, detail: 'Le service local fonctionne.' };
   // Le mot d’appel est reconnu par ce même service : il reste nécessaire caméra éteinte.
   return {
     id: 'perception',
     status: 'todo',
     title,
     detail: camera
-      ? `Arrêté : ${restart}. En cas d’échec, la raison est dans data/run/logs/perception.err.log.`
-      : `Arrêté. Il entend aussi le mot « Cornelius », même caméra éteinte : ${restart}.`,
+      ? 'Le service local est arrêté. Relancez Cornelius sur la machine qui héberge le miroir.'
+      : 'L’écoute de « Cornelius » est arrêtée. Relancez Cornelius sur la machine qui héberge le miroir.',
     action: { kind: 'section', section: 'diagnostic' },
   };
 }
@@ -201,6 +236,7 @@ function cameraItem(
   devices: ReadinessDevices | null,
   perception: boolean,
   needed: boolean,
+  opening: Opening,
 ): ReadinessItem {
   const title = 'Caméra choisie';
   const action = { kind: 'section', section: 'camera' } as const;
@@ -210,7 +246,9 @@ function cameraItem(
       status: 'optional',
       title,
       detail:
-        'Pas nécessaire avec « Cornelius » ouvert à tout le monde, sans reconnaissance ni vision locale.',
+        opening.cameraOnWake || devices?.perception.voice?.cameraConfirms
+          ? 'La caméra peut s’allumer après le mot d’appel. Elle est facultative pour ouvrir à la voix.'
+          : 'Vous pouvez dire « Cornelius » sans caméra.',
       action,
     };
   if (!perception)
@@ -218,7 +256,7 @@ function cameraItem(
       id: 'camera',
       status: 'blocked',
       title,
-      detail: 'Possible une fois le service caméra (perception) lancé.',
+      detail: 'Possible une fois le service local lancé.',
     };
   if (!devices)
     return { id: 'camera', status: 'blocked', title, detail: 'Lecture des caméras en cours.' };
@@ -256,6 +294,8 @@ function facesItem(
   perception: boolean,
   count: number,
   profiles: number,
+  voiceReady: boolean,
+  cameraConfirms: boolean,
 ): ReadinessItem {
   const title = 'Visage enregistré';
   const action = { kind: 'section', section: 'profiles' } as const;
@@ -266,6 +306,26 @@ function facesItem(
       title,
       detail: count > 1 ? `${count} visages enregistrés.` : '1 visage enregistré.',
     };
+  if (opening.trigger === 'voice' && opening.audience === 'members') {
+    if (voiceReady)
+      return {
+        id: 'faces',
+        status: 'optional',
+        title,
+        action,
+        detail: cameraConfirms
+          ? 'Une voix mémorisée peut ouvrir. Pour accéder aux données personnelles, mémorisez aussi le visage.'
+          : 'Une voix mémorisée peut ouvrir. Le visage prend le relais si la voix est inconnue.',
+      };
+    return {
+      id: 'faces',
+      status: perception ? 'todo' : 'blocked',
+      title: 'Visage ou voix du foyer',
+      detail:
+        'Pour réserver l’ouverture aux membres, mémorisez un visage ou une voix. Pour un premier essai, choisissez « Tout le monde ».',
+      action,
+    };
+  }
   if (opening.audience === 'everyone')
     return {
       id: 'faces',
@@ -303,7 +363,13 @@ function wakeWordItem(state: MirrorState, needed: boolean, perception: boolean):
       detail: 'Pas nécessaire : la conversation ne s’ouvre pas au mot « Cornelius ».',
     };
   if (state.wakeWord.ready)
-    return { id: 'wake-word', status: 'done', title, detail: 'Modèle local prêt.' };
+    return {
+      id: 'wake-word',
+      status: 'done',
+      title,
+      detail:
+        'Le mot est reconnu en local. Aucune empreinte vocale à enregistrer pour le détecter.',
+    };
   if (!perception)
     return {
       id: 'wake-word',
@@ -352,10 +418,8 @@ export function mirrorBlocker(
   if (!connection.fresh)
     return { id: 'connection', reason: 'Connexion au serveur interrompue, reconnexion en cours.' };
   if (['connecting', 'ready', 'closing'].includes(state.session.phase)) return null;
-  // Le miroir suit la clé du fournisseur vocal choisi (Mistral ou OpenAI), comme la liste de
-  // préparation et l’administration : `voiceKey` d’abord, `openaiKey` en repli. Un serveur qui
-  // ne diffuse pas encore sa configuration (`setup` absent) ne bloque pas à tort.
-  if (state.setup && !(state.setup.voiceKey ?? state.setup.openaiKey ?? false))
+  // Un serveur qui ne diffuse pas encore sa configuration ne bloque pas le miroir à tort.
+  if (state.setup && !voiceConfigured(state))
     return {
       id: 'openai-key',
       reason: 'Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur.',
@@ -384,6 +448,11 @@ export function mirrorBlocker(
       reason: cameraWatchesInStandby(opening)
         ? 'Service caméra arrêté : relancez Cornelius sur cet ordinateur.'
         : 'Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur.',
+    };
+  if (state.session.mode === 4 && state.privacyBlocked)
+    return {
+      id: 'privacy',
+      reason: 'Conversation en pause : plusieurs personnes devant le miroir.',
     };
   if (state.session.mode !== 4) {
     if (state.presence.health !== 'ok')
@@ -444,10 +513,12 @@ export function adminBlockers(
   const blockers: AdminBlocker[] = [];
   const add = (id: AdminBlockerId, reason: string, manualStart = false) =>
     blockers.push({ id, reason, manualStart });
-  if (!(state.setup?.voiceKey ?? state.setup?.openaiKey ?? devices?.apiConfigured ?? false))
+  if (!voiceConfigured(state, devices))
     add(
       'openai-key',
-      'Clé du fournisseur vocal absente : ajoutez-la dans Clés et accès, carte « Clés et jetons ».',
+      voiceProviderRequiresKey(state.voiceProvider ?? 'openai')
+        ? 'Clé du fournisseur vocal absente. Voir « Voix et modèles ».'
+        : 'Vérifiez l’adresse du serveur Localive dans « Voix et modèles ».',
     );
   if (state.openaiBlocked)
     add('openai-blocked', 'Autorisez les services IA pour permettre la conversation.');
@@ -460,11 +531,14 @@ export function adminBlockers(
     if (perceptionDown)
       add(
         'perception',
-        'Service caméra (perception) arrêté : le mot « Cornelius » ne peut pas être entendu.',
-        true,
+        'L’écoute locale est arrêtée. Relancez Cornelius pour rétablir la détection de parole.',
       );
+    else if (state.privacyBlocked)
+      add('privacy', 'Mode vie privée : plusieurs personnes sont présentes.');
     else if (!state.wakeWord.ready)
       add('wake-word', state.wakeWord.detail ?? 'Modèle du mot d’appel indisponible.', true);
+    if (state.knownPeopleOnly && !state.activeProfile)
+      add('recognition', 'Ouverture réservée au foyer. Dites « Cornelius » pour être reconnu.');
     return blockers;
   }
   if (state.presence.health !== 'ok') {
@@ -476,7 +550,11 @@ export function adminBlockers(
   }
   if (state.privacyMode && state.presence.peopleCount > 1)
     add('privacy', 'Mode vie privée : plusieurs personnes sont présentes.');
-  if (state.session.mode === 2 && !state.activeProfile)
+  if (
+    (state.session.mode === 2 && !state.activeProfile) ||
+    (state.knownPeopleOnly &&
+      (!state.activeProfile || !state.presence.people.some((person) => person.profileId !== null)))
+  )
     add('recognition', 'En attente d’une personne reconnue.');
   else if (state.session.mode === 3 && state.presence.state !== 'engaged')
     add('engagement', 'En attente d’une personne qui regarde le miroir.');

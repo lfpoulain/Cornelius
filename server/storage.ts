@@ -1,3 +1,9 @@
+import {
+  DEFAULT_LOCALIVE_BASE_URL,
+  isLocaliveVoice,
+  normalizeLocaliveBaseUrl,
+  type LocaliveSettings,
+} from '../shared/localive.js';
 import { voiceUsageMigration } from './voice-usage.js';
 import { satelliteGesturesMigration } from './satellite-gestures.js';
 import { googlePhotosMigration } from './google-photos.js';
@@ -544,6 +550,30 @@ ${googlePhotosMigration}`,
   announceMigration,
   // Sorties du lecteur audio : enceintes de Home Assistant nommées par pièce ; aucune au départ.
   playerOutputsMigration,
+  // Localive a une adresse, une voix et un compteur distincts. Aucune clé ni adresse
+  // historique n’est transférée automatiquement vers cette nouvelle destination.
+  `CREATE TABLE IF NOT EXISTS localive_preferences (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    base_url TEXT NOT NULL,
+    voice TEXT NOT NULL CHECK (voice IN ('female', 'male'))
+  ) STRICT;
+  CREATE TABLE voice_provider_preferences_localive (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    provider TEXT NOT NULL DEFAULT 'openai' CHECK (provider IN ('openai', 'mistral', 'xai', 'localive'))
+  ) STRICT;
+  INSERT INTO voice_provider_preferences_localive SELECT id, provider FROM voice_provider_preferences;
+  DROP TABLE voice_provider_preferences;
+  ALTER TABLE voice_provider_preferences_localive RENAME TO voice_provider_preferences;
+  CREATE TABLE voice_usage_days_localive (
+    day TEXT NOT NULL CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+    provider TEXT NOT NULL CHECK (provider IN ('openai', 'mistral', 'xai', 'localive')),
+    seconds INTEGER NOT NULL DEFAULT 0 CHECK (seconds >= 0),
+    sessions INTEGER NOT NULL DEFAULT 0 CHECK (sessions >= 0),
+    PRIMARY KEY (day, provider)
+  ) STRICT;
+  INSERT INTO voice_usage_days_localive SELECT day, provider, seconds, sessions FROM voice_usage_days;
+  DROP TABLE voice_usage_days;
+  ALTER TABLE voice_usage_days_localive RENAME TO voice_usage_days;`,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */
@@ -805,10 +835,38 @@ export class SessionPreferences {
       .get()?.provider;
     return isVoiceProvider(value) ? value : 'openai';
   }
-  setVoiceProvider(provider: VoiceProvider): void {
-    this.db
-      .prepare('UPDATE voice_provider_preferences SET provider = ? WHERE id = 1')
-      .run(provider);
+  getLocalive(): LocaliveSettings {
+    const row = this.db
+      .prepare('SELECT base_url, voice FROM localive_preferences WHERE id = 1')
+      .get();
+    return {
+      baseUrl: row ? normalizeLocaliveBaseUrl(String(row.base_url)) : DEFAULT_LOCALIVE_BASE_URL,
+      voice: isLocaliveVoice(row?.voice) ? row.voice : 'female',
+    };
+  }
+  setVoiceProvider(provider: VoiceProvider, settings?: LocaliveSettings): void {
+    const save = this.db.prepare('UPDATE voice_provider_preferences SET provider = ? WHERE id = 1');
+    if (!settings) {
+      save.run(provider);
+      return;
+    }
+    if (provider !== 'localive' || !isLocaliveVoice(settings.voice))
+      throw new Error('Choix Localive invalide.');
+    const url = normalizeLocaliveBaseUrl(settings.baseUrl);
+    this.db.exec('SAVEPOINT choose_voice');
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO localive_preferences (id, base_url, voice) VALUES (1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET base_url = excluded.base_url, voice = excluded.voice`,
+        )
+        .run(url, settings.voice);
+      save.run(provider);
+      this.db.exec('RELEASE choose_voice');
+    } catch (error) {
+      this.db.exec('ROLLBACK TO choose_voice; RELEASE choose_voice');
+      throw error;
+    }
   }
   getXaiVoice(): XaiVoice {
     const voice = this.db

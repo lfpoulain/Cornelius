@@ -95,7 +95,7 @@ export function Camera({
                 En veille, la caméra reste éteinte. Elle s’allume pendant la conversation, pour
                 reconnaître le visage et pour la vision.
                 {opening.audience === 'members' &&
-                  ' Réservé aux membres du foyer : la voix doit être reconnue (Profils → Reconnaissance de la voix).'}
+                  ' Pour les membres du foyer, une voix mémorisée ouvre tout de suite. Sinon, la caméra cherche un visage connu.'}
               </p>
             </div>
             <Switch
@@ -106,7 +106,7 @@ export function Camera({
                 void run(
                   cameraOnWake
                     ? 'Caméra allumée seulement au mot d’appel.'
-                    : 'Caméra de nouveau allumée en veille.',
+                    : 'Réglage de la caméra en veille enregistré.',
                   () => api.opening({ ...opening, cameraOnWake }),
                 )
               }

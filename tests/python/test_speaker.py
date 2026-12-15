@@ -1,4 +1,6 @@
+import os
 import sys
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -151,6 +153,45 @@ class SpeakerTests(unittest.TestCase):
         self.assertEqual(enrollment.templates(FakeRecognizer()), (None, "silence"))
         self.feed(enrollment, tone(300, 4))
         self.assertEqual(enrollment.templates(FakeRecognizer()), (None, "short"))
+
+
+class UnavailableTests(unittest.TestCase):
+    """Voix installée à part : sans elle, la carte dit quoi lancer, pas un nom d'erreur."""
+
+    def test_missing_package_names_the_install_option(self):
+        saved = sys.modules.get("sherpa_onnx")
+        sys.modules["sherpa_onnx"] = None  # import refusé, comme sans le paquet
+        try:
+            recognizer = SpeakerRecognizer(Path("."))
+            self.assertFalse(recognizer.ready())
+        finally:
+            if saved is None:
+                del sys.modules["sherpa_onnx"]
+            else:
+                sys.modules["sherpa_onnx"] = saved
+        self.assertIn("non installée", recognizer.detail)
+        self.assertIn("-Voice" if sys.platform == "win32" else "--voice", recognizer.detail)
+        self.assertNotIn("Error", recognizer.detail)
+        self.assertLessEqual(len(recognizer.detail), 200)  # coupé au-delà par le serveur
+
+    def test_missing_model_names_the_download(self):
+        try:
+            import sherpa_onnx  # noqa: F401
+        except ImportError:
+            self.skipTest("sherpa-onnx absent")
+        recognizer = SpeakerRecognizer(Path(__file__).parent)  # dossier sans campplus.onnx
+        self.assertFalse(recognizer.ready())
+        self.assertIn("download_models.py --voice", recognizer.detail)
+        self.assertLessEqual(len(recognizer.detail), 200)
+
+
+
+class SpeakerConfigurationTests(unittest.TestCase):
+    def test_bad_optional_voice_settings_do_not_break_startup(self):
+        for invalid in ["", "abc", "nan", "-1", "1.5"]:
+            with patch.dict(os.environ, {"CORNELIUS_VOICE_THRESHOLD": invalid, "CORNELIUS_VOICE_MARGIN": "0,12"}):
+                recognizer = SpeakerRecognizer(Path("."))
+                self.assertEqual((recognizer.threshold, recognizer.margin), (0.45, 0.12))
 
 
 if __name__ == "__main__":

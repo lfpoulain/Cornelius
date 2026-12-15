@@ -15,18 +15,26 @@ import type {
   StoreModuleView,
   StoreRepositoryView,
 } from '../../../shared/module-store';
-import { api } from '../../api';
+import { api, errorMessage } from '../../api';
 import type { RunAction } from './types';
 import { addonIcon } from './addon-icons';
-import { formatWhen, plural } from './format';
+import { formatWhen, matchesSearch, plural } from './format';
 import { useAdminResource } from './useAdminResource';
-import { ConfirmAction, LoadError, LoadingCard } from './shared';
+import {
+  CollapsibleSection,
+  ConfirmAction,
+  Fold,
+  LoadError,
+  LoadingCard,
+  SearchInput,
+} from './shared';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 
 const shortCommit = (commit: string | null) => (commit ? commit.slice(0, 7) : '—');
 
@@ -34,6 +42,27 @@ function iconOf(name: string | null) {
   return addonIcon(
     name && (addonIcons as readonly string[]).includes(name) ? (name as AddonIcon) : undefined,
   );
+}
+
+type Filter = 'all' | 'available' | 'installed' | 'blocked' | 'local';
+
+function installable(module: StoreModuleView) {
+  return !module.installed && module.compatible && !module.problem;
+}
+
+function matchesFilter(module: StoreModuleView, filter: Filter) {
+  switch (filter) {
+    case 'all':
+      return true;
+    case 'available':
+      return installable(module);
+    case 'installed':
+      return module.installed;
+    case 'blocked':
+      return !!module.problem || !module.compatible;
+    case 'local':
+      return false;
+  }
 }
 
 /**
@@ -46,6 +75,10 @@ export function ModuleStore({ run }: { run: RunAction }) {
   const [view, setView] = useState<ModuleStoreView | null>(null);
   useEffect(() => setView(data), [data]);
   const current = view ?? data;
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
 
   // Premier passage : un dépôt jamais lu (l'officiel, à l'installation) est téléchargé.
   const firstRead = useRef(false);
@@ -56,16 +89,36 @@ export function ModuleStore({ run }: { run: RunAction }) {
     const unread = current.repositories.filter((repository) => !repository.commit);
     if (unread.length === 0) return;
     void (async () => {
+      setChecking(true);
       for (const repository of unread) {
-        const next = await api.checkModuleRepository(repository.id).catch(() => null);
-        if (next) setView(next);
+        try {
+          setView(await api.checkModuleRepository(repository.id));
+        } catch (failure) {
+          setCheckError(errorMessage(failure));
+        }
       }
+      setChecking(false);
     })();
   }, [current]);
 
   /** Action du catalogue : la réponse est le nouvel état. */
   const act = (label: string, task: () => Promise<ModuleStoreView>) =>
     run(label, async () => setView(await task()));
+
+  // Une vérification peut réussir en HTTP mais signaler un dépôt inaccessible dans sa réponse.
+  const check = (id?: string) =>
+    run('Vérification terminée.', async () => {
+      setChecking(true);
+      setCheckError(null);
+      try {
+        const next = await (id ? api.checkModuleRepository(id) : api.checkModuleRepositories());
+        setView(next);
+        if (next.repositories.some((repo) => (!id || repo.id === id) && repo.error))
+          throw new Error('Un dépôt n’a pas pu être vérifié. Consultez le message du dépôt.');
+      } finally {
+        setChecking(false);
+      }
+    });
 
   if (error && !current) return <LoadError error={error} loading={loading} onRetry={reload} />;
   if (!current) return <LoadingCard label="Lecture du catalogue de modules…" />;
@@ -78,37 +131,121 @@ export function ModuleStore({ run }: { run: RunAction }) {
       </Alert>
     );
 
+  const reset = () => {
+    setQuery('');
+    setFilter('all');
+  };
+  const filtered = !!query.trim() || filter !== 'all';
+  const repositories = current.repositories.map((repository) => ({
+    repository,
+    visible: repository.modules.filter(
+      (module) =>
+        matchesFilter(module, filter) &&
+        matchesSearch(query, module.name, module.description, module.id, repository.name),
+    ),
+  }));
+  const local = current.local;
+  const localModules =
+    local?.modules.filter(
+      (module) =>
+        (filter === 'all' || filter === 'local') &&
+        matchesSearch(query, module.name, module.id, 'Dossier local'),
+    ) ?? [];
+  const count = repositories.reduce((sum, item) => sum + item.visible.length, localModules.length);
+  const hasModules =
+    !!local?.modules.length || repositories.some(({ repository }) => repository.modules.length);
+
   return (
     <div className="space-y-5">
       {current.pendingRestart && <RestartNotice run={run} />}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Les modules viennent de dépôts git publics. Installer, désinstaller ou mettre à jour prend
-          effet au redémarrage de Cornelius. Les sources d’un module désinstallé sont gardées pour
-          une réinstallation.
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={loading}
-          onClick={() => void act('Dépôts vérifiés.', () => api.checkModuleRepositories())}
-        >
-          <RefreshCw aria-hidden="true" />
-          Rechercher des mises à jour
-        </Button>
-      </div>
-      {current.repositories.map((repository) => (
-        <RepositoryCard
-          key={repository.id}
-          repository={repository}
-          coreVersion={current.coreVersion}
-          act={act}
-        />
-      ))}
-      {current.local && current.local.modules.length > 0 && (
-        <LocalFolderCard local={current.local} />
+      <p className="text-sm text-muted-foreground">
+        Choisissez un module, redémarrez Cornelius puis configurez-le dans <strong>Modules</strong>.
+        Une désinstallation conserve vos sources.
+      </p>
+      {(hasModules || filtered) && (
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <div className="grid gap-2">
+            <Label htmlFor="store-search">Rechercher dans le catalogue</Label>
+            <SearchInput
+              id="store-search"
+              placeholder="Météo, radio, vélos…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="store-filter">Afficher</Label>
+            <NativeSelect
+              id="store-filter"
+              wrapperClassName="w-full"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as Filter)}
+            >
+              <NativeSelectOption value="all">Tous les modules</NativeSelectOption>
+              <NativeSelectOption value="available">À installer</NativeSelectOption>
+              <NativeSelectOption value="installed">Installés</NativeSelectOption>
+              <NativeSelectOption value="blocked">Indisponibles</NativeSelectOption>
+              {!!local?.modules.length && (
+                <NativeSelectOption value="local">Dossier local</NativeSelectOption>
+              )}
+            </NativeSelect>
+          </div>
+        </div>
       )}
-      <AddRepositoryCard act={act} />
+      {(hasModules || filtered || checking || repositories.length > 1) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted-foreground" role="status">
+              {checking
+                ? 'Vérification des dépôts…'
+                : filtered && !count
+                  ? 'Aucun module ne correspond à ces critères.'
+                  : plural(count, 'module')}
+            </span>
+            {filtered && (
+              <Button variant="link" size="sm" onClick={reset}>
+                Tout afficher
+              </Button>
+            )}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={checking || loading}
+            onClick={() => void check()}
+          >
+            <RefreshCw className={checking ? 'animate-spin' : undefined} aria-hidden="true" />
+            Rechercher des mises à jour
+          </Button>
+        </div>
+      )}
+      {checkError && (
+        <Alert variant="destructive">
+          <AlertDescription>{checkError}</AlertDescription>
+        </Alert>
+      )}
+      <fieldset className="min-w-0 space-y-5" disabled={checking} aria-label="Dépôts de modules">
+        {repositories.map(({ repository, visible }) =>
+          filtered &&
+          !visible.length &&
+          repository.commit &&
+          !repository.update &&
+          !repository.error ? null : (
+            <RepositoryCard
+              key={repository.id}
+              repository={repository}
+              visible={visible}
+              coreVersion={current.coreVersion}
+              check={() => void check(repository.id)}
+              act={act}
+            />
+          ),
+        )}
+        {local && localModules.length > 0 && (
+          <LocalFolderCard local={{ ...local, modules: localModules }} />
+        )}
+        <AddRepositoryCard act={act} onAdded={reset} />
+      </fieldset>
     </div>
   );
 }
@@ -149,47 +286,78 @@ type Act = (label: string, task: () => Promise<ModuleStoreView>) => Promise<bool
 
 function RepositoryCard({
   repository,
+  visible,
   coreVersion,
+  check,
   act,
 }: {
   repository: StoreRepositoryView;
+  visible: StoreModuleView[];
   coreVersion: string;
+  check: () => void;
   act: Act;
 }) {
   const [removing, setRemoving] = useState(false);
   const removeTrigger = useRef<HTMLButtonElement>(null);
+  // Retirer ou mettre à jour un dépôt concerne aussi les modules masqués par la recherche.
   const installed = repository.modules.filter((module) => module.installed);
   const titleId = `repository-${repository.id}`;
+  const verify = (
+    <Button
+      variant={repository.commit ? 'outline' : 'default'}
+      size="sm"
+      onClick={check}
+      aria-describedby={titleId}
+    >
+      <RefreshCw aria-hidden="true" />
+      Vérifier ce dépôt
+    </Button>
+  );
   return (
     <Card aria-labelledby={titleId}>
       <CardHeader>
-        <CardTitle id={titleId} className="flex flex-wrap items-center gap-2">
-          <FolderGit2 className="size-4" aria-hidden="true" />
-          {repository.name}
-          <Badge variant={repository.official ? 'default' : 'outline'}>
-            {repository.official ? 'Dépôt officiel' : 'Dépôt ajouté'}
-          </Badge>
-        </CardTitle>
-        <CardDescription className="flex flex-wrap gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <CardTitle id={titleId} className="flex min-w-0 flex-wrap items-center gap-2">
+            <FolderGit2 className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{repository.name}</span>
+            <Badge variant={repository.official ? 'secondary' : 'outline'}>
+              {repository.official ? 'Dépôt officiel' : 'Dépôt ajouté'}
+            </Badge>
+          </CardTitle>
+          {repository.commit && verify}
+        </div>
+        {repository.commit && (
+          <CardDescription>
+            {plural(repository.modules.length, 'module')} · {plural(installed.length, 'installé')}
+            {repository.checkedAt !== null && ` · Vérifié le ${formatWhen(repository.checkedAt)}`}
+          </CardDescription>
+        )}
+        <Fold
+          summary="Détails du dépôt"
+          variant="inline"
+          className="min-w-0 text-sm"
+          contentClassName="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground"
+        >
           <a
-            className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+            className="inline-flex min-w-0 items-center gap-1 underline-offset-2 hover:underline"
             href={repository.url}
             target="_blank"
             rel="noreferrer"
           >
-            {repository.url.replace(/^https:\/\//u, '')}
-            <ExternalLink className="size-3" aria-hidden="true" />
+            <span className="min-w-0 break-all">{repository.url.replace(/^https:\/\//u, '')}</span>
+            <ExternalLink className="size-3 shrink-0" aria-hidden="true" />
           </a>
-          <span>Branche {repository.branch ?? 'par défaut'}</span>
-          <span>Commit {shortCommit(repository.commit)}</span>
-          <span>Vérifié : {formatWhen(repository.checkedAt)}</span>
-        </CardDescription>
+          <span className="break-all">Branche {repository.branch ?? 'par défaut'}</span>
+          {repository.commit && <span>Commit {shortCommit(repository.commit)}</span>}
+        </Fold>
       </CardHeader>
       <CardContent className="space-y-4">
         {repository.error && (
           <Alert variant="destructive">
             <TriangleAlert aria-hidden="true" />
-            <AlertDescription>{repository.error}</AlertDescription>
+            <AlertDescription className="min-w-0 [overflow-wrap:anywhere]">
+              {repository.error}
+            </AlertDescription>
           </Alert>
         )}
         {repository.update && (
@@ -197,7 +365,7 @@ function RepositoryCard({
             <Download aria-hidden="true" />
             <AlertDescription className="gap-2 text-foreground">
               <p>
-                Mise à jour prête (commit {shortCommit(repository.update.commit)}) :{' '}
+                Mise à jour prête pour tout le dépôt ({shortCommit(repository.update.commit)}).{' '}
                 {[
                   repository.update.changed > 0 &&
                     plural(repository.update.changed, 'module modifié', 'modules modifiés'),
@@ -205,14 +373,14 @@ function RepositoryCard({
                     plural(repository.update.added, 'nouveau module', 'nouveaux modules'),
                 ]
                   .filter(Boolean)
-                  .join(', ') || 'corrections sans changement de version'}
+                  .join(', ') || 'Corrections sans changement de version'}
                 .
               </p>
               <div>
                 <Button
                   size="sm"
                   onClick={() =>
-                    void act('Mise à jour appliquée : redémarrez Cornelius.', () =>
+                    void act('Mise à jour du dépôt appliquée.', () =>
                       api.updateModuleRepository(repository.id),
                     )
                   }
@@ -224,15 +392,20 @@ function RepositoryCard({
             </AlertDescription>
           </Alert>
         )}
-        {repository.modules.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {repository.commit
-              ? 'Aucun module dans ce dépôt (un module est un dossier avec un index.ts).'
-              : 'Catalogue pas encore téléchargé : cliquez sur « Vérifier ce dépôt ».'}
-          </p>
-        ) : (
-          <ul className="divide-y rounded-md border" aria-label={`Modules de ${repository.name}`}>
-            {repository.modules.map((module) => (
+        {!repository.commit && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              Vérifiez ce dépôt pour télécharger la liste des modules. Rien ne sera installé.
+            </p>
+            {verify}
+          </div>
+        )}
+        {repository.commit && !repository.modules.length && (
+          <p className="text-sm text-muted-foreground">Aucun module trouvé dans ce dépôt.</p>
+        )}
+        {visible.length > 0 && (
+          <ul className="divide-y" aria-label={`Modules de ${repository.name}`}>
+            {visible.map((module) => (
               <ModuleRow
                 key={module.id}
                 module={module}
@@ -243,57 +416,46 @@ function RepositoryCard({
             ))}
           </ul>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void act('Dépôt vérifié.', () => api.checkModuleRepository(repository.id))
-            }
-          >
-            <RefreshCw aria-hidden="true" />
-            Vérifier ce dépôt
-          </Button>
-          {!repository.official &&
-            (removing ? (
-              <ConfirmAction
-                message={
-                  installed.length > 0
-                    ? `Retirer ce dépôt désinstalle ${plural(installed.length, 'module')} (${installed
-                        .map((module) => module.name)
-                        .join(', ')}). Continuer ?`
-                    : 'Retirer ce dépôt de la liste ?'
-                }
-                confirmLabel="Retirer"
-                returnFocusTo={removeTrigger}
-                onCancel={() => setRemoving(false)}
-                onConfirm={() => {
-                  setRemoving(false);
-                  void act('Dépôt retiré.', () => api.removeModuleRepository(repository.id));
-                }}
-              />
-            ) : (
-              <Button
-                ref={removeTrigger}
-                variant="outline"
-                size="sm"
-                onClick={() => setRemoving(true)}
-              >
-                <Trash2 aria-hidden="true" />
-                Retirer le dépôt
-              </Button>
-            ))}
-        </div>
+        {!repository.official &&
+          (removing ? (
+            <ConfirmAction
+              message={
+                installed.length > 0
+                  ? `Retirer ce dépôt désinstalle ${plural(installed.length, 'module')} (${installed
+                      .map((module) => module.name)
+                      .join(', ')}). Continuer ?`
+                  : 'Retirer ce dépôt de la liste ?'
+              }
+              confirmLabel="Retirer"
+              returnFocusTo={removeTrigger}
+              onCancel={() => setRemoving(false)}
+              onConfirm={() => {
+                setRemoving(false);
+                void act('Dépôt retiré.', () => api.removeModuleRepository(repository.id));
+              }}
+            />
+          ) : (
+            <Button
+              ref={removeTrigger}
+              variant="danger-outline"
+              size="sm"
+              onClick={() => setRemoving(true)}
+            >
+              <Trash2 aria-hidden="true" />
+              Retirer le dépôt
+            </Button>
+          ))}
       </CardContent>
     </Card>
   );
 }
 
 function moduleState(module: StoreModuleView): string | null {
-  if (module.installed && !module.loaded) return 'Actif après redémarrage';
   if (!module.installed && module.loaded) return 'Retiré au redémarrage';
+  if (module.problem || !module.compatible) return module.installed ? 'Non chargé' : 'Indisponible';
+  if (module.installed && !module.loaded) return 'Actif après redémarrage';
   if (module.loadedVersion)
-    return `${module.loadedVersion} en service, ${module.version} au redémarrage`;
+    return `${module.loadedVersion} en service, ${module.version ?? 'nouvelle version'} au redémarrage`;
   return null;
 }
 
@@ -312,43 +474,46 @@ function ModuleRow({
   const trigger = useRef<HTMLButtonElement>(null);
   const Icon = iconOf(module.icon);
   const state = moduleState(module);
-  const installable = !module.installed && !module.problem;
+  const problem =
+    module.problem || (!module.compatible && `Version incompatible avec Cornelius ${coreVersion}.`);
+  const problemId = `store-${repositoryId}-${module.id}-problem`;
   return (
-    <li className="grid gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+    <li className="grid min-w-0 gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="flex min-w-0 gap-3">
         <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
-        <div className="min-w-0 space-y-1">
-          <p className="flex flex-wrap items-center gap-2 font-medium">
-            {module.name}
-            {module.version && (
-              <span className="text-xs font-normal text-muted-foreground">
-                {module.version}
-                {module.nextVersion && ` → ${module.nextVersion}`}
-              </span>
-            )}
-            {module.installed && (
+        <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="font-medium">{module.name}</h3>
+            {state ? (
+              <Badge
+                className="max-w-full whitespace-normal"
+                variant={problem ? 'destructive' : 'outline'}
+              >
+                {state}
+              </Badge>
+            ) : module.installed ? (
               <Badge variant="secondary">
                 <PackageCheck aria-hidden="true" />
                 Installé
               </Badge>
-            )}
-            {state && <Badge variant="outline">{state}</Badge>}
-          </p>
+            ) : null}
+          </div>
           <p className="text-sm text-muted-foreground">{module.description}</p>
-          {module.problem && (
-            <p
-              className={
-                module.installed ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'
-              }
-            >
-              {module.installed ? 'Refusé au démarrage : ' : ''}
-              {module.problem}
-              {!module.compatible && !module.installed && ` Cornelius installé : ${coreVersion}.`}
+          {(module.nextVersion || (module.version && !module.loadedVersion)) && (
+            <p className="text-xs text-muted-foreground">
+              {module.version && `Version ${module.version}`}
+              {module.version && module.nextVersion && ' · '}
+              {module.nextVersion && `Mise à jour vers ${module.nextVersion}`}
+            </p>
+          )}
+          {problem && (
+            <p id={problemId} className="text-sm text-destructive">
+              {problem}
             </p>
           )}
         </div>
       </div>
-      <div className="flex justify-end">
+      <div className={confirming ? 'min-w-0 sm:col-span-2' : 'flex justify-end'}>
         {module.installed ? (
           confirming ? (
             <ConfirmAction
@@ -358,15 +523,13 @@ function ModuleRow({
               onCancel={() => setConfirming(false)}
               onConfirm={() => {
                 setConfirming(false);
-                void act(`${module.name} désinstallé : redémarrez Cornelius.`, () =>
-                  api.uninstallModule(module.id),
-                );
+                void act(`${module.name} désinstallé.`, () => api.uninstallModule(module.id));
               }}
             />
           ) : (
             <Button
               ref={trigger}
-              variant="outline"
+              variant="danger-outline"
               size="sm"
               aria-label={`Désinstaller ${module.name}`}
               onClick={() => setConfirming(true)}
@@ -378,12 +541,11 @@ function ModuleRow({
         ) : (
           <Button
             size="sm"
-            disabled={!installable}
+            disabled={!installable(module)}
             aria-label={`Installer ${module.name}`}
+            aria-describedby={problem ? problemId : undefined}
             onClick={() =>
-              void act(`${module.name} installé : redémarrez Cornelius.`, () =>
-                api.installModule(repositoryId, module.id),
-              )
+              void act(`${module.name} installé.`, () => api.installModule(repositoryId, module.id))
             }
           >
             <Download aria-hidden="true" />
@@ -404,13 +566,13 @@ function LocalFolderCard({ local }: { local: NonNullable<ModuleStoreView['local'
           Dossier local
         </CardTitle>
         <CardDescription>
-          Modules chargés tels quels depuis <code className="break-all">{local.directory}</code>{' '}
-          (dépôt cloné à côté de Cornelius ou CORNELIUS_MODULES_DIR). Ils se mettent à jour par git,
-          hors de cette page. Un module installé depuis un dépôt remplace celui du même nom.
+          Ces modules se mettent à jour avec Git dans{' '}
+          <code className="break-all">{local.directory}</code>. Une installation depuis le catalogue
+          remplace la copie locale du même identifiant.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-1 text-sm [overflow-wrap:anywhere]">
           {local.modules.map((module) => (
             <li key={module.id}>
               {module.name}{' '}
@@ -426,7 +588,7 @@ function LocalFolderCard({ local }: { local: NonNullable<ModuleStoreView['local'
   );
 }
 
-function AddRepositoryCard({ act }: { act: Act }) {
+function AddRepositoryCard({ act, onAdded }: { act: Act; onAdded: () => void }) {
   const [url, setUrl] = useState('');
   const [branch, setBranch] = useState('');
   const submit = async (event: FormEvent) => {
@@ -437,54 +599,55 @@ function AddRepositoryCard({ act }: { act: Act }) {
     if (ok) {
       setUrl('');
       setBranch('');
+      onAdded();
     }
   };
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Ajouter un dépôt</CardTitle>
-        <CardDescription>
-          L’adresse https d’un dépôt public (GitHub, GitLab, Gitea, Forgejo, Codeberg) qui suit la
-          forme de cornelius-modules : un dossier par module, avec son index.ts.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Alert className="mb-4" role="note">
-          <TriangleAlert aria-hidden="true" />
-          <AlertDescription className="text-foreground">
-            Un module s’exécute avec les mêmes droits que Cornelius : il peut lire vos réglages et
-            vos clés. N’installez que des modules dont vous connaissez l’auteur.
-          </AlertDescription>
-        </Alert>
-        <form
-          className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end"
-          onSubmit={(event) => void submit(event)}
-        >
-          <div className="grid gap-1.5">
-            <Label htmlFor="module-repository-url">Adresse du dépôt</Label>
-            <Input
-              id="module-repository-url"
-              type="url"
-              inputMode="url"
-              placeholder="https://github.com/nom/mes-modules"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="module-repository-branch">Branche (facultatif)</Label>
-            <Input
-              id="module-repository-branch"
-              placeholder="par défaut"
-              value={branch}
-              onChange={(event) => setBranch(event.target.value)}
-            />
-          </div>
-          <Button type="submit" disabled={!url.trim().startsWith('https://')}>
-            Ajouter
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+    <CollapsibleSection
+      title="Ajouter un dépôt"
+      icon={FolderGit2}
+      defaultOpen={false}
+      description="Pour installer des modules depuis un autre dépôt public."
+    >
+      <p className="text-sm text-muted-foreground">
+        Indiquez l’adresse HTTPS d’un dépôt public (GitHub, GitLab, Gitea, Forgejo, Codeberg).
+        Prévoyez un dossier par module avec son fichier <code>index.ts</code>.
+      </p>
+      <Alert role="note">
+        <TriangleAlert aria-hidden="true" />
+        <AlertDescription className="text-foreground">
+          Un module a les mêmes droits que Cornelius. Il peut lire vos réglages et vos clés.
+          N’installez que des modules dont vous connaissez l’auteur.
+        </AlertDescription>
+      </Alert>
+      <form
+        className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end"
+        onSubmit={(event) => void submit(event)}
+      >
+        <div className="grid gap-1.5">
+          <Label htmlFor="module-repository-url">Adresse du dépôt</Label>
+          <Input
+            id="module-repository-url"
+            type="url"
+            inputMode="url"
+            placeholder="https://github.com/nom/mes-modules"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="module-repository-branch">Branche (facultatif)</Label>
+          <Input
+            id="module-repository-branch"
+            placeholder="par défaut"
+            value={branch}
+            onChange={(event) => setBranch(event.target.value)}
+          />
+        </div>
+        <Button type="submit" disabled={!url.trim().startsWith('https://')}>
+          Ajouter
+        </Button>
+      </form>
+    </CollapsibleSection>
   );
 }
