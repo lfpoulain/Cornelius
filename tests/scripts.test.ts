@@ -8,11 +8,29 @@ import { parseEnv } from 'node:util';
 
 const scripts = join(import.meta.dirname, '..', 'scripts');
 
-test('chaque script accessible à la racine figure dans le guide des commandes', () => {
+test('chaque script destiné aux utilisateurs figure dans le guide des commandes', () => {
+  const internal = new Set([
+    'dev.ps1',
+    'dev.sh',
+    'lib.ps1',
+    'lib.sh',
+    'mesures.ts',
+    'notices.ts',
+    'recette-lib.ts',
+    'recette.ts',
+    'satellite-ajouter.ts',
+    'satellite-sim.ts',
+    'satellite-sonde.ts',
+    'setup.ts',
+    'test-modules.ts',
+    'wait-server.mjs',
+  ]);
   const index = readFileSync(join(scripts, 'README.md'), 'utf8');
   for (const file of readdirSync(scripts).filter((name) => /\.(sh|ps1|ts|mjs)$/u.test(name))) {
+    if (internal.delete(file)) continue;
     assert.ok(index.includes(`(${file})`), `Ajouter ${file} au guide scripts/README.md`);
   }
+  assert.deepEqual([...internal], [], 'Retirer les scripts internes qui ont disparu');
 });
 
 function installation(t: TestContext) {
