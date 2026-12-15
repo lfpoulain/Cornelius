@@ -93,6 +93,7 @@ L’administration construit le formulaire d’une source à partir de `configSc
 | `type: "string"`, `"integer"`, `"number"` | Champ de texte ou de nombre ; un décimal se saisit avec la virgule |
 | `type: "boolean"` | Interrupteur |
 | Une propriété nommée `timeZone` | Liste des fuseaux horaires, par région |
+| `format: "home-assistant-entity"` | Liste déroulante des entités cochées dans la sélection Home Assistant de Cornelius (aussi dans une liste) ; voir [Lire Home Assistant](#lire-home-assistant) |
 | `enum` | Liste déroulante, valeurs affichées telles quelles |
 | `oneOf: [{ const, title }]` | Liste déroulante avec un libellé par choix ; un `const: null` donne le choix « vide » (« Tous ») |
 | Un type avec `"null"` | Champ facultatif ; une liste déroulante propose alors « Aucun », ou le `title` du choix `null` |
@@ -137,6 +138,7 @@ L’aperçu d’une source sous son nom (« 20 vélos · Mairie - Opéra ») est
 | `context.args` | Les [arguments typés](#les-arguments-typés) donnés par le modèle, déjà contrôlés ; absent pour une lecture ordinaire |
 | `context.play` | `true` quand l’outil appelé est un [outil de lecture](#loutil-de-lecture) ; absent sinon (**Tester**, affichage permanent, autres outils) |
 | `context.timeZone` | Le fuseau horaire du foyer (IANA, « Europe/Paris » par défaut, réglé par `CORNELIUS_TIMEZONE`) : « aujourd’hui », « ce soir » et les heures DOIVENT s’y calculer |
+| `context.homeAssistant` | Présent quand les réglages déclarent un champ d’entité : `state(entityId)` lit une entité choisie dans la source, par la connexion de Cornelius ([Lire Home Assistant](#lire-home-assistant)) |
 
 `present` et `ambient.present` reçoivent `{ instance, now(), timeZone }`. `search.find` reçoit `{ http, signal, secret, timeZone }`, sans source ni horloge.
 
@@ -538,6 +540,40 @@ La déclaration suffit à brancher le jeton : il se saisit dans la carte du modu
 
 Dans le module, un jeton requis absent DOIT lever `config_invalid`. Sans un jeton `optional`, le module DOIT répondre quand même avec ce qu’il sait faire, et DEVRAIT dire ce qui manque (« Horaire seulement : sans clé, ni avis ni temps réel. ») ; ses tests couvrent le jeton absent, refusé et accepté. La syntaxe `${secret:NOM}` et les variables `CORNELIUS_SECRET_<NOM>` sont réservées aux commandes HTTP : `context.secret()` ne les lit pas.
 
+## Lire Home Assistant
+
+Un module peut lire des entités de Home Assistant **par la connexion de Cornelius**, sans jeton à lui, en lecture seule (Cornelius 0.5.1). Il déclare dans `configSchema` un ou plusieurs champs au format `home-assistant-entity` ; la personne y choisit les entités dans l’administration, parmi celles **déjà cochées dans la sélection Home Assistant de Cornelius** (**Modules → Home Assistant**). Un champ d’entité peut être seul, dans une liste, ou dans une ligne d’objet :
+
+```json
+{
+  "batterie": { "type": "string", "format": "home-assistant-entity", "title": "Charge de la batterie" },
+  "panneaux": {
+    "type": "array",
+    "maxItems": 10,
+    "items": { "type": "string", "format": "home-assistant-entity" }
+  }
+}
+```
+
+`collect` reçoit alors `context.homeAssistant`, dont `state(entityId)` rend :
+
+| Champ | Contenu |
+| --- | --- |
+| `entityId`, `name` | Identifiant et nom de l’entité dans Home Assistant |
+| `state` | État brut (« 21.5 », « on », « unavailable »…) : au module de le convertir et de traiter `unavailable` et `unknown` |
+| `unit`, `deviceClass` | Unité et classe, ou `null` |
+| `attributes` | Attributs utiles seulement (températures, position, fin de minuterie…) |
+| `lastChanged` | Dernier changement d’état (ISO 8601), ou `null` |
+
+`state()` rend `null` pour une entité cochée qui n’existe plus dans Home Assistant, et rejette une `AddonCollectError` :
+
+- `config_invalid` pour une entité qui n’est pas choisie dans les réglages de **cette** source (un identifiant tapé dans un autre champ, ou écrit dans le code, n’ouvre aucun droit), ou qui n’est pas cochée dans la sélection de Cornelius ;
+- `unavailable` quand l’intégration est coupée dans l’administration ou injoignable (Cornelius retombe sur le dernier relevé, comme pour toute panne).
+
+L’état vient du suivi en direct de Cornelius (événements de Home Assistant) : une lecture ne coûte aucune requête, et le module ne voit jamais l’adresse ni le jeton. Aucune commande n’est possible par ce chemin. La lecture groupée et l’historique ne sont pas proposés.
+
+Un cœur plus ancien ne connaît pas le format `home-assistant-entity` et refuse le schéma : déclarez `minCoreVersion: '0.5.1'`.
+
 ## La recherche assistée
 
 Pour choisir un arrêt, une station ou une direction sans taper d’identifiant, déclarez `search` : une liste `fields` et une fonction `find(input, context)`. Le module Transports ([addons/transit/index.ts](../../addons/transit/index.ts)) en est l’exemple :
@@ -580,8 +616,9 @@ fields: [
 | `routes` | Réponses : `{ 'morceau d’adresse': réponse }`, la première clé contenue dans l’adresse répond ; ou une fonction de la requête. Une réponse est un objet (envoyé en JSON), une chaîne, ou `{ status, body?, headers?, truncated? }` ; sans correspondance, 404 |
 | `secrets` | Jetons déclarés, par nom |
 | `ref` | Identifiant de la source (`test` par défaut) |
+| `homeAssistant` | Faux Home Assistant de Cornelius : `{ 'sensor.salon': { state: '21.5', unit: '°C' } }` pour les entités cochées dans sa sélection ; `null` pour une entité cochée mais disparue ; `false` pour une intégration coupée ou injoignable |
 
-Le résultat donne `read()` (lecture ordinaire, cache compris), `invoke(outil, arguments)` (appel tel que le modèle le ferait, arguments contrôlés), `ambient()`, `configure(réglages)`, `at(instant)`, `advance(ms)`, `route(réponses)`, `calls` (requêtes envoyées), `runtime`, `instances`, `instance`, et `contract(résultat)` : la liste des écarts au contrat (définition, relevé, carte, affichage permanent, résultat d’outil), vide si tout est conforme.
+Le résultat donne `read()` (lecture ordinaire, cache compris), `invoke(outil, arguments)` (appel tel que le modèle le ferait, arguments contrôlés), `ambient()`, `configure(réglages)`, `at(instant)`, `advance(ms)`, `route(réponses)`, `calls` (requêtes envoyées), `homeAssistant(états)` et `entityReads` (entités demandées au faux Home Assistant), `runtime`, `instances`, `instance`, et `contract(résultat)` : la liste des écarts au contrat (définition, relevé, carte, affichage permanent, résultat d’outil), vide si tout est conforme.
 
 ```ts
 const f = createTestModule(t, addon, { routes: { '/parkings/': { name: 'Gare', available: 4 } } });
@@ -597,6 +634,7 @@ Les mêmes exports qu’avant restent disponibles : `validateAddonDefinition`, `
 
 | Cornelius | Ajouts compatibles v1 |
 | --- | --- |
+| 0.5.1 | `format: "home-assistant-entity"` dans `configSchema` et `context.homeAssistant` : [lecture d’entités de Home Assistant](#lire-home-assistant) par la connexion de Cornelius, sans jeton ; `createTestModule` : `homeAssistant`, `entityReads` |
 | 0.5.0 | `perSource` d’un jeton déclaré dans `secrets` : un jeton par source, lu d’abord par `context.secret()` ; outil de lecture : [flux HLS](#les-flux-hls) (liste `.m3u8` rendue avec `kind: 'live'`) |
 | 0.4.1 | `optional` d’un jeton déclaré dans `secrets` : le module fonctionne sans, l’administration ne bloque plus l’ajout d’une source ; [outil de lecture](#loutil-de-lecture) : `play` d’un outil, `context.play`, `playback` de la collecte, commandes communes `player__control` |
 | 0.4.0 | Icônes des cartes et de l’affichage permanent : `icon` sur la valeur et sur les lignes, liste `cardIcons` ; client HTTP : `bytes()`, corps brut d’une réponse (format binaire) ; `createTestModule` accepte une réponse en `Uint8Array` |

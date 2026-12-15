@@ -1,4 +1,10 @@
-import { toolResult, type AddonHttpClient, type ToolResult } from '../shared/addons.js';
+import {
+  AddonCollectError,
+  toolResult,
+  type AddonHomeAssistantState,
+  type AddonHttpClient,
+  type ToolResult,
+} from '../shared/addons.js';
 import {
   HOME_ASSISTANT_CONTROL_DOMAINS,
   HOME_ASSISTANT_ENTITY_PATTERN,
@@ -895,6 +901,46 @@ export class HomeAssistant {
     if (!entity || entity.id !== id)
       throw new HomeAssistantError('malformed', 'État Home Assistant invalide.');
     return { ...entity, aliases: this.entities.get(id)?.aliases ?? [] };
+  }
+  /**
+   * État d'une entité pour un module (#90) : lecture seule, par la connexion de Cornelius, sans
+   * jeton donné au module. Seules les entités cochées dans la sélection sont lisibles ; l'état
+   * vient du suivi en direct (événements `state_changed`), sans requête par lecture.
+   */
+  async moduleState(
+    entityId: string,
+    signal: AbortSignal,
+  ): Promise<AddonHomeAssistantState | null> {
+    if (signal.aborted) throw new AddonCollectError('unavailable', 'Lecture annulée.', true);
+    if (!this.config.enabled || !this.config.url || !this.config.token)
+      throw new AddonCollectError(
+        'unavailable',
+        'Home Assistant est coupé ou pas configuré dans Cornelius.',
+        false,
+      );
+    if (!this.config.selected.includes(entityId))
+      throw new AddonCollectError(
+        'config_invalid',
+        `${entityId} n’est pas cochée dans la sélection Home Assistant de Cornelius.`,
+        false,
+      );
+    if (!this.connected)
+      throw new AddonCollectError(
+        'unavailable',
+        this.error ?? 'Home Assistant est injoignable pour le moment.',
+        true,
+      );
+    const entity = this.entities.get(entityId);
+    if (!entity) return null;
+    return {
+      entityId: entity.id,
+      name: entity.name,
+      state: entity.state,
+      unit: entity.unit ?? null,
+      deviceClass: entity.deviceClass ?? null,
+      attributes: { ...(entity.attributes ?? {}) },
+      lastChanged: entity.observedAt,
+    };
   }
   /** Enceintes cochées dans la sélection : les seules sorties possibles du lecteur audio. */
   mediaPlayers(): { id: string; name: string }[] {

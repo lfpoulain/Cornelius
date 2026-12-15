@@ -390,6 +390,8 @@ export async function createApp(
     now,
     secretSource: addonSecret,
     timeZone,
+    // Lecture des entités par la connexion de Cornelius (#90) ; homeAssistant est créé juste après.
+    homeAssistant: { state: (entityId, signal) => homeAssistant.moduleState(entityId, signal) },
   });
   const actionExecutor = new ActionExecutor(actionRepository, http, logs, Date.now, () =>
     actionSecrets(

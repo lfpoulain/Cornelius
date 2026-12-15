@@ -28,6 +28,8 @@ export type RunAction = (
 export interface AddonConfigField {
   type?: string | string[];
   pattern?: string;
+  /** `home-assistant-entity` : une entité de la sélection Home Assistant de Cornelius (#90). */
+  format?: string;
   minimum?: number;
   maximum?: number;
   maxLength?: number;

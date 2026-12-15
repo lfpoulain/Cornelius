@@ -6,6 +6,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-15 : les modules lisent Home Assistant sans jeton
+
+**Ajouté**
+
+- **Lecture de Home Assistant par les modules, par la connexion de Cornelius.** Un module déclare dans ses réglages un champ au format `home-assistant-entity` ; l’administration y propose une liste déroulante des entités déjà cochées dans la sélection Home Assistant de Cornelius, et la collecte reçoit `context.homeAssistant.state(entityId)`. Lecture seule, sans jeton donné au module, limitée aux entités choisies dans la source et cochées dans la sélection ; refus clair quand l’intégration est coupée ou injoignable. L’état vient du suivi en direct, sans requête par lecture. `createTestModule` accepte un faux Home Assistant (`homeAssistant`). Lecture groupée et historique : plus tard. Voir [Lire Home Assistant](docs/modules/reference.md#lire-home-assistant) ([#90](https://github.com/lfpoulain/Cornelius/issues/90), proposé par [CasaMora](https://github.com/CasaMora)).
+
 ### 2026-12-15 : vision locale plus rapide sur le processeur
 
 **Modifié**

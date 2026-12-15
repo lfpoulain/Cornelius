@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Plus, Search, Trash2 } from 'lucide-react';
 import type { Profile } from '../../../shared/types';
-import { refFromLabel } from '../../../shared/addons';
+import { HOME_ASSISTANT_ENTITY_FORMAT, refFromLabel } from '../../../shared/addons';
+import type { HomeAssistantView } from '../../../shared/home-assistant';
 import { api, errorMessage } from '../../api';
 import type {
   AddonConfigError,
@@ -192,9 +193,100 @@ function toConfig(
   return config;
 }
 
+/**
+ * Un champ d'entité de Home Assistant (#90) devient une liste déroulante des entités cochées
+ * dans la sélection de Cornelius : seules celles-là sont lisibles par un module. Une valeur
+ * déjà enregistrée mais retirée de la sélection reste visible, signalée.
+ */
+function withEntityChoices(
+  field: AddonConfigField,
+  entities: { id: string; label: string }[],
+  values: Set<string>,
+): AddonConfigField {
+  const next: AddonConfigField = { ...field };
+  if (field.format === HOME_ASSISTANT_ENTITY_FORMAT) {
+    const known = new Set(entities.map((entity) => entity.id));
+    const missing = [...values]
+      .filter((id) => !known.has(id))
+      .map((id) => ({ const: id, title: `${id} (pas dans la sélection)` }));
+    next.oneOf = [
+      ...(isNullable(field) ? [{ const: null, title: 'Aucune' }] : []),
+      ...entities.map((entity) => ({ const: entity.id, title: entity.label })),
+      ...missing,
+    ];
+  }
+  if (field.items) next.items = withEntityChoices(field.items, entities, values);
+  if (field.properties)
+    next.properties = Object.fromEntries(
+      Object.entries(field.properties).map(([key, child]) => [
+        key,
+        withEntityChoices(child, entities, values),
+      ]),
+    );
+  return next;
+}
+
+function hasEntityField(field: AddonConfigField | undefined, depth = 0): boolean {
+  if (!field || depth > 8) return false;
+  return (
+    field.format === HOME_ASSISTANT_ENTITY_FORMAT ||
+    hasEntityField(field.items, depth + 1) ||
+    Object.values(field.properties ?? {}).some((child) => hasEntityField(child, depth + 1))
+  );
+}
+
+/** Définition dont les champs d'entité proposent la sélection Home Assistant de Cornelius. */
+function useEntityChoices(
+  definition: AddonDefinitionView,
+  config: Record<string, unknown>,
+): AddonDefinitionView {
+  const needed = hasEntityField({ properties: definition.configSchema.properties });
+  const [view, setView] = useState<HomeAssistantView | null>(null);
+  useEffect(() => {
+    if (!needed) return;
+    let alive = true;
+    api
+      .homeAssistant()
+      .then((result) => {
+        if (alive) setView(result);
+      })
+      .catch(() => {
+        /* Sans la sélection, les identifiants enregistrés restent proposés. */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [needed]);
+  return useMemo(() => {
+    if (!needed) return definition;
+    const selected = new Set(view?.selected ?? []);
+    const entities = (view?.entities ?? [])
+      .filter((entity) => selected.has(entity.id))
+      .map((entity) => ({
+        id: entity.id,
+        label: `${entity.name}${entity.unit ? ` (${entity.unit})` : ''} · ${entity.id}`,
+      }));
+    const values = new Set<string>();
+    const collect = (value: unknown) => {
+      if (typeof value === 'string' && /^[a-z_]+\.[a-z0-9_]+$/u.test(value)) values.add(value);
+      else if (Array.isArray(value)) value.forEach(collect);
+      else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+    };
+    collect(config);
+    return {
+      ...definition,
+      configSchema: withEntityChoices(
+        definition.configSchema as AddonConfigField,
+        entities,
+        values,
+      ) as AddonDefinitionView['configSchema'],
+    };
+  }, [needed, definition, view, config]);
+}
+
 export function InstanceForm({
   defaultProfileId = null,
-  definition,
+  definition: declared,
   profiles,
   instance,
   siblings = [],
@@ -212,6 +304,7 @@ export function InstanceForm({
   onDone: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const definition = useEntityChoices(declared, instance?.config ?? declared.configDefaults);
   const [label, setLabel] = useState(instance?.label ?? '');
   const [ref, setRef] = useState(instance?.ref ?? '');
   // Tant que l’identifiant n’a pas été modifié à la main, il suit le nom affiché.

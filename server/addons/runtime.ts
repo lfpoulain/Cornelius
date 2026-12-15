@@ -4,6 +4,10 @@ import {
   toolResult,
   type AddonArgumentValue,
   type AddonDefinition,
+  type AddonHomeAssistantReader,
+  type AddonHomeAssistantState,
+  declaresHomeAssistant,
+  homeAssistantEntitiesOf,
   type AddonDisplay,
   type AmbientDisplay,
   type AddonHttpClient,
@@ -132,6 +136,13 @@ export interface AddonRuntimeOptions {
   secretSource?: (name: string, instanceId?: string) => string | undefined;
   /** Fuseau horaire du foyer, transmis aux modules (« Europe/Paris » par défaut). */
   timeZone?: string;
+  /**
+   * Lecture d'une entité par la connexion Home Assistant de Cornelius (#90) : refuse ce qui
+   * n'est pas dans la sélection, et quand l'intégration est coupée ou injoignable.
+   */
+  homeAssistant?: {
+    state(entityId: string, signal: AbortSignal): Promise<AddonHomeAssistantState | null>;
+  };
 }
 
 function iso(time: number | null): string | null {
@@ -211,6 +222,39 @@ export class AddonRuntime {
 
   private presentContext(instance: AddonInstance) {
     return { instance, now: this.now, timeZone: this.timeZone };
+  }
+
+  /**
+   * Lecteur Home Assistant d'une collecte (#90), seulement pour un module qui déclare un champ
+   * d'entité : les entités lisibles sont celles choisies dans les réglages de cette source.
+   */
+  private homeAssistantContext(
+    addon: AddonDefinition,
+    config: unknown,
+    signal: AbortSignal,
+  ): { homeAssistant?: AddonHomeAssistantReader } {
+    if (!declaresHomeAssistant(addon.configSchema)) return {};
+    const chosen = new Set(homeAssistantEntitiesOf(addon.configSchema, config));
+    const source = this.options.homeAssistant;
+    return {
+      homeAssistant: {
+        state: async (entityId: string) => {
+          if (typeof entityId !== 'string' || !chosen.has(entityId))
+            throw new AddonCollectError(
+              'config_invalid',
+              'Entité Home Assistant non choisie dans les réglages de la source.',
+              false,
+            );
+          if (!source)
+            throw new AddonCollectError(
+              'unavailable',
+              'Home Assistant n’est pas configuré dans Cornelius.',
+              false,
+            );
+          return source.state(entityId, signal);
+        },
+      },
+    };
   }
 
   list(): AddonDefinition[] {
@@ -781,6 +825,7 @@ export class AddonRuntime {
       signal,
       secret: (name) => this.secret(name, instance.id),
       timeZone: this.timeZone,
+      ...this.homeAssistantContext(addon, config, signal),
       ...(request.query !== null ? { query: request.query } : {}),
       ...(request.args !== null ? { args: request.args } : {}),
       ...(request.play ? { play: true as const } : {}),
@@ -852,6 +897,7 @@ export class AddonRuntime {
         signal,
         secret: (name) => this.secret(name, instance.id),
         timeZone: this.timeZone,
+        ...this.homeAssistantContext(addon, config, signal),
       });
       if (signal.aborted || !this.isCurrent(instance))
         throw new AddonCollectError('unavailable', 'Collecte annulée ou source modifiée.', true);

@@ -6,9 +6,11 @@
  * `createTestModule` réunit le tout : une source créée, une horloge réglable, un client HTTP
  * simulé par une table d'adresses, et le contrôle du contrat en une ligne.
  */
+import { AddonCollectError } from '../../shared/addons.js';
 import type {
   AddonArgumentValue,
   AddonDefinition,
+  AddonHomeAssistantState,
   AddonHttpClient,
   AddonHttpRequest,
   AddonInstance,
@@ -57,6 +59,13 @@ export interface TestModuleOptions {
   secrets?: Record<string, string>;
   /** Identifiant vocal de la source (« test » par défaut). */
   ref?: string;
+  /**
+   * Faux Home Assistant de Cornelius (#90) : états des entités cochées dans sa sélection, par
+   * identifiant (`{ 'sensor.salon': { state: '21.5', unit: '°C' } }`). Une entité absente de la
+   * table n'est pas dans la sélection ; `null` : cochée mais disparue de Home Assistant.
+   * `false` : Home Assistant coupé ou injoignable.
+   */
+  homeAssistant?: Record<string, Partial<AddonHomeAssistantState> | null> | false;
 }
 
 function isReplyObject(reply: TestReply): reply is TestResponse {
@@ -134,6 +143,9 @@ export function createTestModule(
       return asResponse(typeof reply === 'function' ? reply(request) : reply);
     },
   };
+  let homeAssistant = options.homeAssistant;
+  /** Lectures Home Assistant reçues par le cœur, dans l'ordre. */
+  const entityReads: string[] = [];
   const runtime = new AddonRuntime({
     addons: [definition],
     instances,
@@ -141,6 +153,30 @@ export function createTestModule(
     now: () => now,
     timeZone: options.timeZone,
     secrets: options.secrets,
+    homeAssistant: {
+      async state(entityId) {
+        entityReads.push(entityId);
+        if (homeAssistant === false || homeAssistant === undefined)
+          throw new AddonCollectError('unavailable', 'Home Assistant injoignable (test).', true);
+        if (!(entityId in homeAssistant))
+          throw new AddonCollectError(
+            'config_invalid',
+            `${entityId} n’est pas cochée dans la sélection Home Assistant de Cornelius.`,
+            false,
+          );
+        const entity = homeAssistant[entityId];
+        if (!entity) return null;
+        return {
+          entityId,
+          name: entity.name ?? entityId,
+          state: entity.state ?? 'unknown',
+          unit: entity.unit ?? null,
+          deviceClass: entity.deviceClass ?? null,
+          attributes: entity.attributes ?? {},
+          lastChanged: entity.lastChanged ?? null,
+        };
+      },
+    },
   });
   const signal = () => new AbortController().signal;
   return {
@@ -150,6 +186,12 @@ export function createTestModule(
       return instance;
     },
     calls,
+    /** Entités de Home Assistant demandées par le module, dans l'ordre. */
+    entityReads,
+    /** Remplace les états du faux Home Assistant (`false` : coupé ou injoignable). */
+    homeAssistant: (next: Record<string, Partial<AddonHomeAssistantState> | null> | false) => {
+      homeAssistant = next;
+    },
     /** Lecture ordinaire, comme l'outil `read` sans argument (cache compris). */
     read: () => runtime.read(definition.id, null, ref, signal()),
     /** Appel d'outil tel que le modèle le ferait : question et arguments typés contrôlés. */
