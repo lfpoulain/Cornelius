@@ -6,13 +6,19 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-15 : lecteurs média de Home Assistant
+
+**Ajouté**
+
+- **Lecteurs média Home Assistant** (`media_player`) : pilotage vocal des lecteurs cochés dans l’administration (lecture, pause, bascule, piste suivante ou précédente, volume, mode aléatoire, choix d’enceinte ou de source), lecture de l’état en cours (titre, artiste, album, source) et confirmation par relecture après chaque commande ([Home Assistant : piloter les enceintes et lecteurs (`media_player`) #83](https://github.com/lfpoulain/Cornelius/issues/83), par [cynik37](https://github.com/cynik37)).
+
 ### V1 en bêta
 
 - **Première conversation.** Le guide distingue le regard, le mot « Cornelius » et l’identification facultative de la personne. Le diagnostic et les prérequis suivent le mode d’ouverture. Un parcours sans inscription est documenté pour Windows et Linux.
 - **Voix et modèles.** Choix du fournisseur et clé manquante réunis. Serveur Live, délégation et extraction des souvenirs sont repliés. La détection des modèles de mémoire ne modifie plus les choix enregistrés. Le blocage des services IA interrompt aussi la détection.
-- **Localive.** Choix direct dans *Voix et modèles*, adresse et jeton facultatif séparés d’OpenAI, découverte du moteur et des noms des voix. Les anciennes connexions Live conservent leurs réglages. La migration garde les choix précédents et compte le temps Localive séparément. [Configuration](docs/fonctionnalites/fournisseur-vocal.md#utiliser-localive).
+- **Localive.** Choix direct dans _Voix et modèles_, adresse et jeton facultatif séparés d’OpenAI, découverte du moteur et des noms des voix. Les anciennes connexions Live conservent leurs réglages. La migration garde les choix précédents et compte le temps Localive séparément. [Configuration](docs/fonctionnalites/fournisseur-vocal.md#utiliser-localive).
 - **Fournisseurs vocaux.** Passage à `gpt-live-1.1` chez OpenAI, sans changement de modèle sur les serveurs compatibles. Les satellites gardent leurs outils audio après une actualisation. Grok attend la fin de la lecture avant de reprendre après une commande. Une perte audio isolée ne coupe plus Mistral. Les consignes limitent le bavardage pendant les recherches.
-- **Modules et clés.** Les favoris, les sources configurées et les affichages permanents ont chacun un filtre. Les brouillons gardent leur propriétaire. Modifier le nom ou l’affichage conserve le dernier relevé. Le catalogue distingue les modules indisponibles des changements en attente de redémarrage. *Clés et accès* affiche les clés configurées et permet d’en ajouter une à la fois.
+- **Modules et clés.** Les favoris, les sources configurées et les affichages permanents ont chacun un filtre. Les brouillons gardent leur propriétaire. Modifier le nom ou l’affichage conserve le dernier relevé. Le catalogue distingue les modules indisponibles des changements en attente de redémarrage. _Clés et accès_ affiche les clés configurées et permet d’en ajouter une à la fois.
 - **Vie privée.** Le profil de conversation, l’accès aux données et les conditions pour mémoriser sont vérifiés séparément. La caméra peut confirmer la voix même sans vision locale. Le bouton de démarrage et le déclencheur Home Assistant respectent aussi l’accès réservé au foyer avec caméra au mot d’appel. Seul le micro actif du miroir sert à mémoriser une voix.
 - **Son.** Le miroir attend la fin des activités avant rechargement et libère le micro quand un autre onglet prend le relais. Les alarmes locales restent audibles si l’IA est bloquée. Les annonces revérifient la disponibilité du miroir avant la lecture.
 - **Installation et mise à jour.** [Index des commandes](scripts/README.md), vérification du serveur, des processus et des redémarrages, meilleure remontée des échecs et protection contre les installations concurrentes.

@@ -56,6 +56,8 @@ export interface HomeAssistantEntity {
   colorTempKelvin?: number | null;
   minColorTempKelvin?: number | null;
   maxColorTempKelvin?: number | null;
+  /** Lecteurs média : sources/enceintes disponibles et support de fonctions. */
+  sourceList?: string[];
 }
 
 export function isControllable(entity: Pick<HomeAssistantEntity, 'domain'>): boolean {

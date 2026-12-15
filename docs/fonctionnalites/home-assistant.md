@@ -84,7 +84,7 @@ Pour une commande, Cornelius relit l’état de l’appareil, vérifie qu’il e
 
 Pour un capteur, Cornelius relit toujours l’état actuel, jamais une valeur gardée en mémoire. Pour une minuterie, la fin d’un programme (lave-linge, lave-vaisselle…) ou une date, le serveur calcule lui-même l’heure de fin et le temps restant. Un capteur « indisponible » ou « inconnu » est signalé comme tel. L’état est lu jusqu’à 255 caractères, la limite de Home Assistant, et un attribut texte jusqu’à 80 ; au-delà, le texte coupé finit par « … », pour que Cornelius sache que l’information est partielle.
 
-Cornelius ne peut utiliser que les actions marche et arrêt (activer et désactiver un mode, lancer et arrêter un script, activer une scène), la luminosité, la couleur et le blanc, et, si **Régler les thermostats** est activé, la consigne de température. Aucune autre commande, adresse ou donnée ne peut lui être dictée par la conversation.
+Cornelius ne peut utiliser que les actions marche et arrêt (activer et désactiver un mode, lancer et arrêter un script, activer une scène), la luminosité, la couleur et le blanc, et, si **Régler les thermostats** est activé, la consigne de température. Pour les lecteurs média (`media_player`) cochés : lecture, pause, arrêt, piste suivante ou précédente, volume, mode aléatoire, choix de la source ou de l’enceinte, et lecture du titre en cours. Aucune autre commande, adresse ou donnée ne peut lui être dictée par la conversation.
 
 ## Connexion et coupures
 
