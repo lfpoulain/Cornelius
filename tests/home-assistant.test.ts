@@ -1025,3 +1025,104 @@ test('l’heure de fin lue à un capteur suit le fuseau du foyer', () => {
   assert.equal(montreal.endsAtLocal, '07:00');
   assert.equal(montreal.remainingMinutes, 30);
 });
+
+test('media_player : lecture de l’état, commandes, volume, source et garde-fous', async (t) => {
+  const f = await fixture(t);
+  const base = haState('media_player.spotify', 'paused');
+  const player: ReturnType<typeof haState> & { attributes: Record<string, unknown> } = {
+    ...base,
+    attributes: {
+      ...base.attributes,
+      friendly_name: 'Spotify Salon',
+      media_title: 'Harder, Better, Faster, Stronger',
+      media_artist: 'Daft Punk',
+      media_album_name: 'Discovery',
+      volume_level: 0.35,
+      is_volume_muted: false,
+      shuffle: false,
+      source: 'Salon',
+      source_list: ['Salon', 'Cuisine', 'Chambre'],
+    },
+  };
+  f.fake.states.set(player.entity_id, player);
+  f.fake.emit(player);
+  await until(() => f.home.view().entities.some((e) => e.id === 'media_player.spotify'));
+
+  const catalogPlayer = f.home.view().entities.find((e) => e.id === 'media_player.spotify');
+  assert.deepEqual(catalogPlayer?.sourceList, ['Salon', 'Cuisine', 'Chambre']);
+
+  const denied = await f.home.run(
+    { entityId: 'media_player.spotify', action: 'play', volumePct: null, source: null },
+    signal(),
+    'home_assistant__media',
+  );
+  assert.equal(denied.status, 'failed');
+
+  f.select(['media_player.spotify']);
+  const toolNames = f.home.tools().map((entry) => entry.name);
+  assert.ok(toolNames.includes('home_assistant__read'));
+  assert.ok(toolNames.includes('home_assistant__media'));
+
+  const read = await f.home.run(
+    { entityId: 'media_player.spotify' },
+    signal(),
+    'home_assistant__read',
+  );
+  assert.equal(read.status, 'succeeded');
+  const readEntity = read.result?.entity as { attributes?: Record<string, unknown> };
+  assert.equal(readEntity.attributes?.media_title, 'Harder, Better, Faster, Stronger');
+  assert.equal(readEntity.attributes?.media_artist, 'Daft Punk');
+
+  f.fake.states.set('media_player.spotify', { ...player, state: 'playing' });
+  const playRes = await f.home.run(
+    { entityId: 'media_player.spotify', action: 'play', volumePct: null, source: null },
+    signal(),
+    'home_assistant__media',
+  );
+  assert.equal(playRes.status, 'succeeded');
+  assert.equal(playRes.result?.confirmed, true);
+  assert.equal(f.fake.calls.at(-1)?.path, '/api/services/media_player/media_play');
+
+  f.fake.states.set('media_player.spotify', {
+    ...player,
+    state: 'playing',
+    attributes: { ...player.attributes, volume_level: 0.6 } as unknown as typeof base.attributes,
+  });
+  const volRes = await f.home.run(
+    { entityId: 'media_player.spotify', action: 'volume_set', volumePct: 60, source: null },
+    signal(),
+    'home_assistant__media',
+  );
+  assert.equal(volRes.status, 'succeeded');
+  assert.equal(volRes.result?.confirmed, true);
+  assert.equal(f.fake.calls.at(-1)?.path, '/api/services/media_player/volume_set');
+  assert.equal(f.fake.calls.at(-1)?.body.volume_level, 0.6);
+
+  f.fake.states.set('media_player.spotify', {
+    ...player,
+    state: 'playing',
+    attributes: { ...player.attributes, source: 'Cuisine' } as unknown as typeof base.attributes,
+  });
+  const srcRes = await f.home.run(
+    {
+      entityId: 'media_player.spotify',
+      action: 'select_source',
+      volumePct: null,
+      source: 'cuisine',
+    },
+    signal(),
+    'home_assistant__media',
+  );
+  assert.equal(srcRes.status, 'succeeded');
+  assert.equal(srcRes.result?.confirmed, true);
+  assert.equal(f.fake.calls.at(-1)?.body.source, 'Cuisine');
+
+  f.home.setAccess({ knownPeopleOnly: true, revision: f.home.view().revision });
+  const unauth = await f.home.run(
+    { entityId: 'media_player.spotify', action: 'pause', volumePct: null, source: null },
+    signal(),
+    'home_assistant__media',
+    false,
+  );
+  assert.equal(unauth.status, 'failed');
+});

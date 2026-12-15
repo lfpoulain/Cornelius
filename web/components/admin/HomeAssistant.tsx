@@ -72,6 +72,24 @@ function sensorLabel(entity: HomeAssistantEntity): string {
           new Date(value),
         )
       : null;
+  if (entity.domain === 'media_player') {
+    const title =
+      typeof entity.attributes?.media_title === 'string' ? entity.attributes.media_title : null;
+    const artist =
+      typeof entity.attributes?.media_artist === 'string' ? entity.attributes.media_artist : null;
+    const track = title ? (artist ? `${title} — ${artist}` : title) : null;
+    const labels: Record<string, string> = {
+      playing: 'En lecture',
+      paused: 'En pause',
+      idle: 'Au repos',
+      buffering: 'Chargement',
+      standby: 'Veille',
+      off: 'Éteint',
+      on: 'Allumé',
+    };
+    const label = labels[entity.state] ?? stateLabel(entity.state);
+    return track ? `${label} · ${track}` : label;
+  }
   if (entity.domain === 'timer') {
     const end = at(entity.attributes?.finishes_at);
     return entity.state === 'active'
