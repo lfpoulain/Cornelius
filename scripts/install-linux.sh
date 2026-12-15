@@ -198,6 +198,10 @@ if [ "$wake" = 1 ]; then
   .venv/bin/python -m pip install --disable-pip-version-check -r perception/requirements-wake.txt
   .venv/bin/python -m pip install --disable-pip-version-check --no-deps openwakeword==0.6.0
   .venv/bin/python perception/install_wake_features.py
+  # Reconnaissance de la voix : qui dit « Cornelius » (docs/fonctionnalites/reconnaissance-de-la-voix.md).
+  # Le modèle vient avec son paquet, pas avec les modèles de base.
+  .venv/bin/python -m pip install --disable-pip-version-check -r perception/requirements-voice.txt
+  .venv/bin/python perception/download_models.py --voice || warn "modèle de la voix non téléchargé (réseau ?)."
   [ -f models/cornelius.onnx ] || warn "placez le modèle du mot d’appel dans models/cornelius.onnx (docs/fonctionnalites/mot-d-appel.md)."
 fi
 

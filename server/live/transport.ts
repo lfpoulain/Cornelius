@@ -491,14 +491,18 @@ export class LiveTransport implements SessionTransport {
       return;
     }
     // Profil rattaché au satellite (choisi dans l’administration), ou conversation anonyme.
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     const {
       client: _client,
       audio,
       ...config
-    } = this.configuration(profileId, !!active.satelliteId);
+    } = this.configuration(
+      profileId,
+      !!active.satelliteId,
+      this.controller.activeProfile()?.id ?? null,
+    );
     active.toolsProfileId = profileId;
-    // Mémoire personnelle seulement au nom d’un profil : une conversation anonyme ne laisse rien.
+    // Mémoire personnelle seulement au nom d’un profil confirmé : rien tant que c’est provisoire.
     if (profileId) this.memory?.open(active.scope);
     this.logs?.write(
       'info',
@@ -537,13 +541,13 @@ export class LiveTransport implements SessionTransport {
         },
       },
       !active.satelliteId &&
-        this.controller.sessionState().mode !== 4 &&
+        this.controller.greetsAfterWake() &&
         this.controller.greetingMode() === 'name' &&
         this.controller.activeProfile()?.name
         ? 'Bonjour ' + this.controller.activeProfile()!.name + '.'
         : undefined,
       !active.satelliteId &&
-        this.controller.sessionState().mode !== 4 &&
+        this.controller.greetsAfterWake() &&
         this.controller.greetingMode() === 'free' &&
         this.controller.activeProfile()?.name
         ? 'Salue ' +
@@ -572,8 +576,23 @@ export class LiveTransport implements SessionTransport {
       throw new Error('Session média périmée.');
     return active;
   }
+  /**
+   * Style (ton, façon de s'adresser) depuis le profil reconnu ; le contexte personnel déclaré
+   * suit les données : retenu tant que le visage n'a pas confirmé (dataProfileId null).
+   */
+  private sessionPreferences(dataProfileId: string | null, styleProfileId: string | null) {
+    const style = this.integrations.personality?.(styleProfileId);
+    if (styleProfileId === dataProfileId) return style;
+    const data = this.integrations.personality?.(dataProfileId);
+    if (!style) return data;
+    return { ...style, personalContext: data?.personalContext };
+  }
   /** Configuration Live du profil, avec les réglages du foyer (recherche web, délégation). */
-  private configuration(profileId: string | null, voiceOnly = false) {
+  private configuration(
+    profileId: string | null,
+    voiceOnly = false,
+    styleProfileId: string | null = profileId,
+  ) {
     return liveConfiguration(
       this.toolDescriptors(profileId).filter((tool) =>
         // Le volume n’existe que sur un satellite ; le miroir garde ses propres outils.
@@ -582,7 +601,7 @@ export class LiveTransport implements SessionTransport {
           : !SATELLITE_EXCLUDED_TOOLS.test(tool.name) &&
             (profileId !== null || !ANONYMOUS_EXCLUDED_TOOLS.test(tool.name)),
       ),
-      this.integrations.personality?.(profileId),
+      this.sessionPreferences(profileId, styleProfileId),
       this.controller.getDelegationMode(),
       {
         webSearch: this.controller.isWebSearchEnabled(),
@@ -701,11 +720,19 @@ export class LiveTransport implements SessionTransport {
     if (active.response) return active.response;
     this.logs?.write('info', 'openai', 'Offre média reçue', { interactionId: scope.interactionId });
     active.offer = sdp;
-    this.memory?.open(active.scope);
-    active.toolsProfileId = this.controller.activeProfile()?.id ?? null;
+    if (this.controller.dataProfile()) this.memory?.open(active.scope);
+    active.toolsProfileId = this.controller.dataProfile()?.id ?? null;
     // No retry: a timed-out creation may still be open remotely.
     active.response = gateway
-      .create(this.configuration(active.toolsProfileId), sdp, active.abort.signal)
+      .create(
+        this.configuration(
+          active.toolsProfileId,
+          false,
+          this.controller.activeProfile()?.id ?? null,
+        ),
+        sdp,
+        active.abort.signal,
+      )
       .then(async (result) => {
         active.remoteId = result.session.id;
         if (this.disposed || active.finalized || this.active !== active) {
@@ -915,12 +942,14 @@ export class LiveTransport implements SessionTransport {
       scope.interactionId !== active.scope.interactionId
     )
       return;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
+    const styleProfileId = this.controller.activeProfile()?.id ?? null;
     if (!profileId) return;
     if (active.toolsProfileId !== profileId) {
-      const preferences = this.integrations.personality?.(profileId);
+      const preferences = this.sessionPreferences(profileId, styleProfileId);
       const homeBefore = this.homeTools(active.toolsProfileId);
-      const config = this.configuration(profileId);
+      const config = this.configuration(profileId, false, styleProfileId);
+      this.memory?.open(active.scope);
       if (config.delegation?.type !== 'responses') return;
       if (
         !this.deliver(active, {
@@ -979,7 +1008,7 @@ export class LiveTransport implements SessionTransport {
     }
     // Mode voix : la personne vient de dire « Cornelius » et sa demande ; un « Bonjour » la
     // couperait. Le prénom reconnu par la caméra reste un contexte, sans salutation.
-    if (this.controller.sessionState().mode === 4) {
+    if (!this.controller.greetsAfterWake()) {
       if (
         this.append(
           active,
@@ -1698,7 +1727,7 @@ export class LiveTransport implements SessionTransport {
     args: unknown,
   ) {
     const bridge = this.integrations.agents!;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     let tool = toolFailure(
       'Une personne seule et reconnue doit être devant le miroir pour utiliser son agent.',
     );
@@ -1745,7 +1774,7 @@ export class LiveTransport implements SessionTransport {
     args: unknown,
   ) {
     const bridge = this.integrations.addons!;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     const rawRef = object(args).instanceRef;
     const instanceRef = typeof rawRef === 'string' && rawRef.trim() ? rawRef.trim() : null;
     let tool: ToolResult = toolFailure('Résultat indisponible.');
@@ -1843,7 +1872,7 @@ export class LiveTransport implements SessionTransport {
   ) {
     let result: ToolResult;
     // Une personne reconnue (ou choisie dans l’administration) doit être active à l’appel.
-    const recognized = this.controller.activeProfile() !== null;
+    const recognized = this.controller.dataProfile() !== null;
     try {
       result = await this.integrations.homeAssistant!.run(
         args,
@@ -1867,7 +1896,7 @@ export class LiveTransport implements SessionTransport {
     const parsed = object(args);
     const actionRef = typeof parsed.actionRef === 'string' ? parsed.actionRef : null;
     const confirmationId = typeof parsed.confirmationId === 'string' ? parsed.confirmationId : null;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     let tool: ToolResult;
     try {
       tool = actionRef
@@ -1891,7 +1920,7 @@ export class LiveTransport implements SessionTransport {
     this.finishTool(active, delegation);
   }
   private async runMail(active: ActiveSession, delegation: string, callId: string, args: unknown) {
-    const profile = this.controller.activeProfile();
+    const profile = this.controller.dataProfile();
     // « Cette image » : la carte image affichée dans cette conversation, s’il y en a une.
     const shown = this.controller
       .displayedCards()
@@ -1930,7 +1959,7 @@ export class LiveTransport implements SessionTransport {
     name: string,
     args: unknown,
   ) {
-    const profile = this.controller.activeProfile();
+    const profile = this.controller.dataProfile();
     let tool: ToolResult;
     try {
       const outcome = this.integrations.alarms!.run(
@@ -1964,7 +1993,7 @@ export class LiveTransport implements SessionTransport {
     callId: string,
     args: unknown,
   ) {
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     let tool: ToolResult;
     try {
       tool = await this.vision!.look(
@@ -1993,7 +2022,7 @@ export class LiveTransport implements SessionTransport {
     args: unknown,
   ) {
     const bridge = this.integrations.imageGeneration!;
-    const profileId = this.controller.activeProfile()?.id ?? null;
+    const profileId = this.controller.dataProfile()?.id ?? null;
     let outcome: { tool: ToolResult; card: ImageCard | null };
     try {
       if (name === 'image__recall') {
@@ -2050,7 +2079,7 @@ export class LiveTransport implements SessionTransport {
           { prompt, seed: null },
           abort.signal,
           true,
-          this.controller.activeProfile()?.id ?? null,
+          this.controller.dataProfile()?.id ?? null,
         );
         if (
           outcome.card &&

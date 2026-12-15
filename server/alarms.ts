@@ -186,7 +186,7 @@ export function durationWords(ms: number): string {
 export function ownerAlone(state: MirrorState, profileId: string): boolean {
   const presence = state.presence;
   return (
-    state.activeProfile?.id === profileId &&
+    state.dataProfileId === profileId &&
     presence.health === 'ok' &&
     presence.peopleCount === 1 &&
     presence.people[0]?.profileId === profileId

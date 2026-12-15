@@ -398,6 +398,7 @@ function mirror(
     privacyMode: false,
     profiles,
     activeProfile: profiles.find((profile) => profile.id === active) ?? null,
+    dataProfileId: profiles.some((profile) => profile.id === active) ? active : null,
     presence: {
       health: 'ok',
       state: people.length ? 'present' : 'absent',
