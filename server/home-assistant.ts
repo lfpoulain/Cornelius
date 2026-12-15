@@ -211,6 +211,7 @@ const mediaTool = 'home_assistant__media';
 export type MediaAction =
   | 'play'
   | 'pause'
+  | 'stop'
   | 'toggle'
   | 'next'
   | 'previous'
@@ -240,6 +241,7 @@ export const mediaSchema = {
       enum: [
         'play',
         'pause',
+        'stop',
         'toggle',
         'next',
         'previous',
@@ -1364,6 +1366,9 @@ export class HomeAssistant {
         case 'pause':
           service = 'media_pause';
           break;
+        case 'stop':
+          service = 'media_stop';
+          break;
         case 'toggle':
           service = 'media_play_pause';
           break;
@@ -1441,11 +1446,13 @@ export class HomeAssistant {
           ? 'playing'
           : args.action === 'pause'
             ? 'paused'
-            : args.action === 'toggle'
-              ? entity.state === 'playing'
-                ? 'paused'
-                : 'playing'
-              : null;
+            : args.action === 'stop'
+              ? 'idle'
+              : args.action === 'toggle'
+                ? entity.state === 'playing'
+                  ? 'paused'
+                  : 'playing'
+                : null;
 
       const reached = (candidate: HomeAssistantEntity) => {
         if (expectedState !== null) return candidate.state === expectedState;

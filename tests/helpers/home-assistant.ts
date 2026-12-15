@@ -84,6 +84,7 @@ export async function fakeHomeAssistant() {
             const attrs = entity.attributes as Record<string, unknown>;
             if (path.endsWith('/media_play')) entity.state = 'playing';
             else if (path.endsWith('/media_pause')) entity.state = 'paused';
+            else if (path.endsWith('/media_stop')) entity.state = 'idle';
             else if (path.endsWith('/media_play_pause'))
               entity.state = entity.state === 'playing' ? 'paused' : 'playing';
             else if (path.endsWith('/volume_set') && typeof body.volume_level === 'number')
