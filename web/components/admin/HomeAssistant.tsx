@@ -238,7 +238,7 @@ export function HomeAssistantSettings({
       id="module-home-assistant"
       icon={House}
       title="Home Assistant"
-      subtitle="Lumières et prises commandées, capteurs lus par Cornelius."
+      subtitle="Choisissez les appareils et lecteurs à commander et les capteurs à consulter."
       badge={
         <Badge variant={view?.connected ? 'secondary' : 'outline'}>
           {view?.connected ? 'Connecté' : view?.hasToken ? 'Déconnecté' : 'À configurer'}
@@ -352,7 +352,8 @@ export function HomeAssistantSettings({
                 <p className="text-xs text-muted-foreground">
                   Cornelius commande les appareils cochés (lumières, prises, modes, ventilateurs,
                   scripts et scènes) et lit les capteurs cochés (« quelle température dans la
-                  chambre ? »). Les capteurs ne sont jamais commandés.
+                  chambre ? »). Cocher un lecteur média autorise aussi la lecture, les changements
+                  de piste, le volume, le mode aléatoire et le choix de la source.
                 </p>
               </div>
               <Switch
@@ -503,6 +504,12 @@ export function HomeAssistantSettings({
               ))}
             </div>
           </div>
+          {kind === 'media' && (
+            <p className="text-sm text-muted-foreground">
+              Cocher un lecteur autorise les commandes vocales de lecture, de volume et de source.
+              Les fonctions disponibles dépendent du lecteur.
+            </p>
+          )}
           <div className="max-h-96 space-y-2 overflow-y-auto">
             {entities.map((entity) => (
               <div
@@ -535,7 +542,7 @@ export function HomeAssistantSettings({
                     </span>
                   </span>
                 </label>
-                <span className="text-sm text-muted-foreground">
+                <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
                   {entity.domain === 'scene'
                     ? ''
                     : isControllable(entity)

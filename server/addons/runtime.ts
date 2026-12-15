@@ -3,7 +3,10 @@ import {
   addonScope,
   toolResult,
   type AddonArgumentValue,
+  type AddonCollectContext,
   type AddonDefinition,
+  declaresHomeAssistant,
+  homeAssistantEntitiesOf,
   type AddonDisplay,
   type AmbientDisplay,
   type AddonHttpClient,
@@ -18,6 +21,7 @@ import {
   type ToolResult,
 } from '../../shared/addons.js';
 import { compile, validators } from '../../shared/validation.js';
+import type { HomeAssistant } from '../home-assistant.js';
 import type { DiagnosticLog } from '../logs.js';
 import type { AddonRepository } from '../storage.js';
 import { configFieldErrors, type ConfigFieldError } from './config-errors.js';
@@ -29,6 +33,7 @@ const minFreshMs = 5_000;
 export const defaultTimeZone = 'Europe/Paris';
 
 type ToolArgs = Record<string, AddonArgumentValue>;
+type CollectionAccess = Pick<AddonCollectContext, 'signal' | 'homeAssistant'>;
 
 /** Paramètres annoncés au modèle : ceux du module, plus ses arguments typés, facultatifs. */
 function toolParameters(tool: AddonToolDefinition): Record<string, unknown> {
@@ -132,6 +137,11 @@ export interface AddonRuntimeOptions {
   secretSource?: (name: string, instanceId?: string) => string | undefined;
   /** Fuseau horaire du foyer, transmis aux modules (« Europe/Paris » par défaut). */
   timeZone?: string;
+  /**
+   * Lecture d'une entité par la connexion Home Assistant de Cornelius (#90) : refuse ce qui
+   * n'est pas dans la sélection, et quand l'intégration est coupée ou injoignable.
+   */
+  homeAssistant?: Pick<HomeAssistant, 'checkModuleSelection' | 'moduleAccess' | 'moduleState'>;
 }
 
 function iso(time: number | null): string | null {
@@ -191,6 +201,7 @@ function fail(
 /** Exécute les addons pour le compte du serveur : droits, cache et enveloppe appartiennent au cœur. */
 export class AddonRuntime {
   private readonly addons = new Map<string, AddonDefinition>();
+  private readonly homeAssistantAddons = new Set<string>();
   private readonly configValidators = new Map<string, ReturnType<typeof compile>>();
   private readonly dataValidators = new Map<string, ReturnType<typeof compile>>();
   private readonly inflight = new Map<
@@ -204,13 +215,87 @@ export class AddonRuntime {
   private querySequence = 0;
 
   constructor(private readonly options: AddonRuntimeOptions) {
-    for (const addon of options.addons) this.addons.set(addon.id, addon);
+    for (const addon of options.addons) {
+      this.addons.set(addon.id, addon);
+      if (declaresHomeAssistant(addon.configSchema)) this.homeAssistantAddons.add(addon.id);
+    }
     this.now = options.now ?? Date.now;
     this.timeZone = options.timeZone ?? defaultTimeZone;
   }
 
   private presentContext(instance: AddonInstance) {
     return { instance, now: this.now, timeZone: this.timeZone };
+  }
+
+  /** Un relevé peut combiner plusieurs appareils, sans conserver leur provenance. */
+  homeAssistantChanged(): string[] {
+    if (!this.homeAssistantAddons.size) return [];
+    const ids = this.options.instances
+      .listInstances()
+      .filter((instance) => this.homeAssistantAddons.has(instance.addonId))
+      .map((instance) => instance.id);
+    for (const id of ids) this.options.instances.clearState(id);
+    return ids;
+  }
+
+  private homeAssistant() {
+    if (!this.options.homeAssistant)
+      throw new AddonCollectError(
+        'unavailable',
+        'Home Assistant n’est pas configuré dans Cornelius.',
+      );
+    return this.options.homeAssistant;
+  }
+
+  /** Seules les valeurs enregistrées comptent, avant tout appel à configMigrate. */
+  private homeAssistantAccess(instance: AddonInstance, recognized: boolean) {
+    if (!this.homeAssistantAddons.has(instance.addonId)) return null;
+    const addon = this.addons.get(instance.addonId)!;
+    const chosen = homeAssistantEntitiesOf(addon.configSchema, instance.config);
+    return {
+      chosen,
+      revoked: chosen.length ? this.homeAssistant().moduleAccess(chosen, recognized) : null,
+    };
+  }
+
+  private canRead(instance: AddonInstance, recognized: boolean): boolean {
+    try {
+      this.homeAssistantAccess(instance, recognized);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private collectionAccess(
+    instance: AddonInstance,
+    recognized: boolean,
+    signal: AbortSignal,
+  ): CollectionAccess {
+    const access = this.homeAssistantAccess(instance, recognized);
+    if (!access) return { signal };
+    if (access.revoked) signal = AbortSignal.any([signal, access.revoked]);
+    const check = () => {
+      if (signal.aborted || !this.isCurrent(instance))
+        throw new AddonCollectError('unavailable', 'Collecte annulée ou source modifiée.', true);
+    };
+    return {
+      signal,
+      homeAssistant: {
+        state: async (entityId: string) => {
+          if (!access.chosen.includes(entityId))
+            throw new AddonCollectError(
+              'config_invalid',
+              'Entité Home Assistant non choisie dans les réglages de la source.',
+              false,
+            );
+          check();
+          const state = await this.homeAssistant().moduleState(entityId, signal, recognized);
+          check();
+          return state;
+        },
+      },
+    };
   }
 
   list(): AddonDefinition[] {
@@ -242,7 +327,11 @@ export class AddonRuntime {
         : null;
     return this.list().flatMap((addon) => {
       const sources = authorized.filter((source) => source.addonId === addon.id);
-      if (sources.length === 0 && !withAnySource?.has(addon.id)) return [];
+      if (
+        sources.length === 0 &&
+        (this.homeAssistantAddons.has(addon.id) || !withAnySource?.has(addon.id))
+      )
+        return [];
       return addon.tools.map((tool) => ({
         name: `${addon.id}${toolSeparator}${tool.name}`,
         description: this.describeTool(tool.description, sources),
@@ -358,7 +447,22 @@ export class AddonRuntime {
       `${addon.id}@${addon.configVersion}`,
       addon.configSchema,
     );
-    if (validate(config)) return { ok: true };
+    if (validate(config)) {
+      if (this.homeAssistantAddons.has(addon.id)) {
+        const ids = homeAssistantEntitiesOf(addon.configSchema, config);
+        try {
+          if (ids.length) this.homeAssistant().checkModuleSelection(ids);
+        } catch (error) {
+          if (!(error instanceof AddonCollectError)) throw error;
+          return {
+            ok: false,
+            message: error.message,
+            errors: [{ path: '', message: error.message }],
+          };
+        }
+      }
+      return { ok: true };
+    }
     const errors = configFieldErrors(addon.configSchema, validate.errors, config);
     return {
       ok: false,
@@ -393,6 +497,7 @@ export class AddonRuntime {
    * sous-titre de la carte du module, calculés sans réseau sur le dernier relevé.
    */
   preview(instance: AddonInstance): string | null {
+    if (!this.canRead(instance, true)) return null;
     const addon = this.addons.get(instance.addonId);
     const snapshot = this.options.instances.getSnapshot(instance);
     if (!addon || !snapshot?.data || snapshot.dataVersion !== addon.dataVersion) return null;
@@ -464,7 +569,8 @@ export class AddonRuntime {
       .map(({ instance }) => instance);
   }
 
-  ambientSnapshot(instance: AddonInstance): ModuleSnapshot | null {
+  ambientSnapshot(instance: AddonInstance, recognized = false): ModuleSnapshot | null {
+    if (!this.canRead(instance, recognized)) return null;
     const addon = this.addons.get(instance.addonId);
     const snapshot = this.options.instances.getSnapshot(instance);
     if (!snapshot || snapshot.dataVersion !== addon?.dataVersion) return null;
@@ -473,8 +579,8 @@ export class AddonRuntime {
     return snapshot;
   }
 
-  ambientDisplay(instance: AddonInstance): AmbientDisplay {
-    const snapshot = this.ambientSnapshot(instance);
+  ambientDisplay(instance: AddonInstance, recognized = false): AmbientDisplay {
+    const snapshot = this.ambientSnapshot(instance, recognized);
     const display: AmbientDisplay = {
       instanceId: instance.id,
       profileId: instance.profileId,
@@ -499,7 +605,11 @@ export class AddonRuntime {
     }
   }
 
-  async refreshAmbient(instance: AddonInstance, signal: AbortSignal): Promise<ModuleSnapshot> {
+  async refreshAmbient(
+    instance: AddonInstance,
+    signal: AbortSignal,
+    recognized = false,
+  ): Promise<ModuleSnapshot> {
     const addon = this.addons.get(instance.addonId);
     if (
       !addon?.ambient ||
@@ -508,7 +618,11 @@ export class AddonRuntime {
       !this.isCurrent(instance)
     )
       throw new AddonCollectError('unavailable', 'Affichage désactivé.', false);
-    return this.ensureSnapshot(instance, addon, signal);
+    return this.ensureSnapshot(
+      instance,
+      addon,
+      this.collectionAccess(instance, recognized, signal),
+    );
   }
 
   private validator(
@@ -584,16 +698,21 @@ export class AddonRuntime {
     const instance = resolved.instance;
     let snapshot: ModuleSnapshot;
     let playback: AddonPlayback | undefined;
+    let access: CollectionAccess | undefined;
     try {
       if (signal.aborted) throw new AddonCollectError('unavailable', 'Collecte annulée.', true);
+      access = this.collectionAccess(instance, profileId !== null, signal);
       if (onDemand) {
-        const collected = await this.collectQuery(instance, addon, { query, args, play }, signal);
+        const collected = await this.collectQuery(instance, addon, { query, args, play }, access);
         snapshot = collected.snapshot;
         playback = collected.playback;
-      } else snapshot = await this.ensureSnapshot(instance, addon, signal);
-      if (signal.aborted || !this.isCurrent(instance))
+      } else snapshot = await this.ensureSnapshot(instance, addon, access);
+      if (access.signal.aborted || !this.isCurrent(instance))
         throw new AddonCollectError('unavailable', 'Collecte annulée ou source modifiée.', true);
     } catch (error) {
+      // Même une erreur du module peut contenir une valeur lue avant la révocation.
+      if (access?.homeAssistant && (access.signal.aborted || !this.isCurrent(instance)))
+        error = new AddonCollectError('unavailable', 'Collecte annulée ou source modifiée.', true);
       const described = this.describe(error, { addonId: addon.id, instanceId: instance.id });
       // Sans relevé enregistré, le message du module est dit tout de suite.
       return fail(
@@ -717,7 +836,7 @@ export class AddonRuntime {
   private async ensureSnapshot(
     instance: AddonInstance,
     addon: AddonDefinition,
-    signal: AbortSignal,
+    access: CollectionAccess,
   ): Promise<ModuleSnapshot> {
     const existing = this.options.instances.getSnapshot(instance);
     const now = this.now();
@@ -728,25 +847,26 @@ export class AddonRuntime {
       existing.validUntil !== null &&
       Date.parse(existing.validUntil) > now;
     if (existing && valid) return existing;
-    return this.refresh(instance, addon, signal);
+    return this.refresh(instance, addon, access);
   }
 
   /** Les requêtes identiques en vol sont regroupées ; une collecte ne rafraîchit jamais un échec. */
-  refresh(
+  private refresh(
     instance: AddonInstance,
     addon: AddonDefinition,
-    signal: AbortSignal,
+    access: CollectionAccess,
   ): Promise<ModuleSnapshot> {
+    const { signal } = access;
     const key = instanceKey(instance);
     const running = this.inflight.get(key);
     if (running && !running.signal.aborted)
       return running.promise.catch((error: unknown) => {
         // L'annulation du premier demandeur ne doit pas annuler une lecture encore active.
         if (running.signal.aborted && !signal.aborted && this.isCurrent(instance))
-          return this.refresh(instance, addon, signal);
+          return this.refresh(instance, addon, access);
         throw error;
       });
-    const promise = this.collect(instance, addon, signal).finally(() => {
+    const promise = this.collect(instance, addon, access).finally(() => {
       if (this.inflight.get(key)?.promise === promise) this.inflight.delete(key);
     });
     this.inflight.set(key, { promise, signal });
@@ -762,7 +882,7 @@ export class AddonRuntime {
     instance: AddonInstance,
     addon: AddonDefinition,
     request: { query: string | null; args: ToolArgs | null; play: boolean },
-    signal: AbortSignal,
+    access: CollectionAccess,
   ): Promise<{ snapshot: ModuleSnapshot; playback: AddonPlayback | undefined }> {
     const startedAt = this.now();
     const validateConfig = this.validator(
@@ -778,14 +898,14 @@ export class AddonRuntime {
       config: config as Record<string, unknown>,
       http: this.options.http,
       now: this.now,
-      signal,
+      ...access,
       secret: (name) => this.secret(name, instance.id),
       timeZone: this.timeZone,
       ...(request.query !== null ? { query: request.query } : {}),
       ...(request.args !== null ? { args: request.args } : {}),
       ...(request.play ? { play: true as const } : {}),
     });
-    if (signal.aborted || !this.isCurrent(instance))
+    if (access.signal.aborted || !this.isCurrent(instance))
       throw new AddonCollectError('unavailable', 'Collecte annulée ou source modifiée.', true);
     const validateData = this.validator(
       this.dataValidators,
@@ -830,8 +950,9 @@ export class AddonRuntime {
   private async collect(
     instance: AddonInstance,
     addon: AddonDefinition,
-    signal: AbortSignal,
+    access: CollectionAccess,
   ): Promise<ModuleSnapshot> {
+    const { signal } = access;
     const stored = this.options.instances.getSnapshot(instance);
     const previous = stored?.dataVersion === addon.dataVersion ? stored : null;
     const startedAt = this.now();
@@ -849,7 +970,7 @@ export class AddonRuntime {
         config: config as Record<string, unknown>,
         http: this.options.http,
         now: this.now,
-        signal,
+        ...access,
         secret: (name) => this.secret(name, instance.id),
         timeZone: this.timeZone,
       });
@@ -901,7 +1022,9 @@ export class AddonRuntime {
       // Une collecte obsolète ne doit jamais écraser le nouvel état ni recréer une source supprimée.
       if (signal.aborted || !this.isCurrent(instance)) throw error;
       const described = this.describe(error, { addonId: addon.id, instanceId: instance.id });
-      if (previous?.data) {
+      const denied =
+        access.homeAssistant && ['config_invalid', 'forbidden'].includes(described.code);
+      if (previous?.data && !denied) {
         // Un succès vide reste vide : le transformer en « périmé » ferait échouer la présentation.
         const degraded: ModuleSnapshot = {
           ...previous,
@@ -971,7 +1094,20 @@ export class AddonRuntime {
   private migrateConfig(addon: AddonDefinition, instance: AddonInstance): Record<string, unknown> {
     if (instance.configVersion === addon.configVersion || !addon.configMigrate)
       return instance.config;
-    return addon.configMigrate(instance.configVersion, instance.config) as Record<string, unknown>;
+    if (!this.homeAssistantAddons.has(addon.id))
+      return addon.configMigrate(instance.configVersion, instance.config) as Record<
+        string,
+        unknown
+      >;
+    // Une migration ne doit pas non plus présélectionner de nouvel appareil dans le formulaire.
+    const chosen = homeAssistantEntitiesOf(addon.configSchema, instance.config);
+    const migrated = addon.configMigrate(instance.configVersion, structuredClone(instance.config));
+    if (homeAssistantEntitiesOf(addon.configSchema, migrated).some((id) => !chosen.includes(id)))
+      throw new AddonCollectError(
+        'config_invalid',
+        'Choisissez les appareils dans les réglages de la source.',
+      );
+    return migrated as Record<string, unknown>;
   }
 
   /**
@@ -1001,7 +1137,7 @@ export class AddonRuntime {
     const addon = this.addons.get(instance.addonId);
     if (!addon) throw new Error('Module inconnu.');
     const controller = new AbortController();
-    return this.refresh(instance, addon, controller.signal);
+    return this.refresh(instance, addon, this.collectionAccess(instance, true, controller.signal));
   }
 
   private authorized(
@@ -1010,7 +1146,8 @@ export class AddonRuntime {
     const entries: { addon: AddonDefinition; instance: AddonInstance }[] = [];
     for (const addon of this.list())
       for (const instance of this.options.instances.instancesFor(addon.id, profileId))
-        if (instance.enabled) entries.push({ addon, instance });
+        if (instance.enabled && this.canRead(instance, profileId !== null))
+          entries.push({ addon, instance });
     return entries;
   }
 

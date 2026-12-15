@@ -9,6 +9,7 @@ Home Assistant est un logiciel de domotique installé à part. Cornelius s’y c
 - **Lumières et prises** (`light.*` et `switch.*`) : allumer, éteindre, lire l’état, et régler la luminosité des lumières qui le permettent (de 1 à 100 %), leur couleur (« mets le bureau en violet ») et leur blanc (« blanc chaud », de 1500 à 9000 K, ramené à la plage de l’ampoule). La couleur n’est confirmée que si Home Assistant la relit (à pleine intensité : une teinte sombre comme [128, 0, 128] est comparée à [255, 0, 255], et à une marge près, l’ampoule l’arrondissant à sa teinte).
 - **Modes et ventilateurs** (`input_boolean.*`, `fan.*`) : activer, désactiver, lire l’état (« passe en mode nuit »).
 - **Scripts et scènes** (`script.*`, `scene.*`) : lancer ou arrêter un script, activer une scène (une scène ne s’éteint pas). Leur lancement est confirmé par la mise à jour de leur état dans Home Assistant : un script court repasse aussitôt à « off », l’état d’une scène est l’heure de sa dernière activation. C’est un compromis : pour un script ou une scène, toute mise à jour de l’état pendant les 3 secondes d’attente vaut confirmation, même si elle ne vient pas de la commande, et l’arrêt d’un script déjà arrêté est confirmé aussitôt, sans que rien n’ait changé.
+- **Lecteurs média** (`media_player.*`) pour mettre en pause, reprendre, changer de piste, régler le volume, activer la lecture aléatoire ou choisir une source proposée par le lecteur. Cornelius peut aussi dire ce qui joue.
 - **Capteurs**, en lecture seule : capteurs et détecteurs, minuteries, dates et heures, nombres, listes de choix, compteurs, thermostats, volets et serrures. Un capteur n’est jamais commandé : Cornelius peut dire si une serrure est fermée, pas l’ouvrir.
 
 Un appareil ajouté ensuite dans Home Assistant apparaît tout seul dans la liste, marqué **Nouveau**, avec un compteur au-dessus de la liste, jusqu’au prochain enregistrement de la sélection. Seul ce choix des appareils vaut examen : changer les autorisations ou reconnecter la même adresse ne fait pas disparaître le repère, et les nouveaux appareils restent affichés avec « Afficher uniquement la sélection ». Un appareil déjà coché n’est jamais nouveau. Il n’est jamais utilisable avant d’être coché. Le journal note une fois chaque nouvel appareil, « Nouvel appareil Home Assistant à cocher », y compris ceux ajoutés pendant une coupure ou un arrêt de Cornelius.
@@ -30,12 +31,12 @@ Pour un contrôle local, choisissez l’adresse locale de Home Assistant plutôt
 
 ## Choisir les appareils
 
-Sous la connexion, la liste montre les lumières, prises et capteurs trouvés, avec leur état. Cochez ceux que Cornelius peut utiliser, puis cliquez sur **Enregistrer** dans la barre qui compte les modifications non enregistrées (**Annuler** revient à la sélection enregistrée).
+Sous la connexion, la liste montre les appareils, lecteurs et capteurs trouvés, avec leur état. Cochez ceux que Cornelius peut utiliser, puis cliquez sur **Enregistrer** dans la barre qui compte les modifications non enregistrées (**Annuler** revient à la sélection enregistrée).
 
 Pour s’y retrouver :
 
 - **Rechercher un appareil** cherche dans les noms, les identifiants et les autres noms ;
-- les boutons **Tout**, **Lumières et prises** et **Capteurs** filtrent par type ;
+- les boutons **Tout**, **Lumières et prises**, **Médias** et **Capteurs** filtrent par type ;
 - **Afficher uniquement la sélection** ne montre que les appareils cochés, même avant l’enregistrement ;
 - **Actualiser les appareils** relit la liste dans Home Assistant ;
 - **Retirer les appareils disparus de la sélection** apparaît quand un appareil coché n’existe plus.
@@ -52,7 +53,7 @@ Les boutons de la liste (**Allumer** et **Éteindre**, **Activer** et **Désacti
 
 Trois interrupteurs règlent l’accès :
 
-- **Autoriser Cornelius à utiliser la sélection** : Cornelius commande les appareils cochés (lumières, prises, modes, ventilateurs, scripts et scènes) et lit les capteurs cochés. Sans cette autorisation, il n’utilise pas Home Assistant.
+- **Autoriser Cornelius à utiliser la sélection** : Cornelius commande les appareils cochés (lumières, prises, modes, ventilateurs, lecteurs média, scripts et scènes) et lit les capteurs cochés. Sans cette autorisation, il n’utilise pas Home Assistant.
 - **Réserver aux personnes reconnues** (désactivé par défaut) : voir la section suivante.
 - **Régler les thermostats** (désactivé par défaut) : Cornelius peut changer la consigne des thermostats cochés (« mets le bureau à 20 degrés »). La valeur est ramenée à la plage (`min_temp`, `max_temp`) et au pas (`target_temp_step`, 0,5 °C sinon) du thermostat, puis confirmée par relecture. Un thermostat arrêté n’est pas rallumé, et le mode (chauffage, arrêt) n’est jamais changé. Désactivé, les thermostats cochés sont seulement lus. Les bornes de 5 à 35 de l’outil sont des degrés Celsius : une installation Home Assistant réglée en °F n’est pas prise en charge. Un thermostat réglé par une plage (minimum et maximum, `target_temp_low` et `target_temp_high`) est refusé avec un message clair. Sans pas annoncé par le thermostat, la consigne est arrondie au demi-degré et la valeur relue, éventuellement arrondie par le thermostat, est celle annoncée.
 
@@ -70,6 +71,18 @@ Ce choix dépend de la façon dont la conversation s’ouvre (voir [Ouverture et
 - avec « Cornelius » pour tout le monde, la caméra est éteinte en veille : il faut cocher **Reconnaître la personne pendant la conversation**. Sinon, personne n’est reconnu et Home Assistant reste indisponible.
 
 Quand une personne est reconnue en cours de conversation, Home Assistant devient disponible sans rouvrir la conversation.
+
+## Commander un lecteur média
+
+Dans **Modules → Home Assistant → Médias**, cochez le lecteur voulu et enregistrez. Si vous aviez déjà coché une enceinte pour diffuser la radio, vérifiez la sélection après la mise à jour. Les lecteurs cochés peuvent maintenant aussi recevoir des commandes vocales.
+
+Essayez « Mets le lecteur du salon en pause », « Passe au morceau suivant » ou « Mets le volume du salon à 25 % ». Pour changer de sortie, demandez d’abord quelles sources le lecteur propose. Si plusieurs noms correspondent, précisez le nom complet. Sans liste fournie par le lecteur, Cornelius ne choisit pas de source.
+
+Certaines intégrations ne prennent en charge qu’une partie de ces commandes. Cornelius relit l’état du lecteur avant de confirmer un changement. La recherche d’une chanson par artiste ou par titre reste hors de ce périmètre.
+
+## Lire un appareil depuis un module
+
+Les modules compatibles peuvent [lire les appareils choisis dans une source](../modules/README.md#lire-un-capteur-home-assistant). Ils utilisent la connexion de Cornelius sans recevoir le jeton. L’accès réservé aux personnes reconnues vaut aussi pour ces relevés, y compris si la source appartient au foyer.
 
 ## Pendant la conversation
 

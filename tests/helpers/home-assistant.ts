@@ -38,6 +38,8 @@ export async function fakeHomeAssistant() {
     apply: true,
     /** Délai avant que l’appareil factice remonte son nouvel état (comme un vrai Zigbee). */
     applyDelayMs: 0,
+    /** L'horodatage change, mais le lecteur n'a pas encore appliqué la commande. */
+    mediaTimestampOnly: false,
     serviceStatus: 200,
     readStatus: 200,
     assistDenied: false,
@@ -82,11 +84,16 @@ export async function fakeHomeAssistant() {
               : body.temperature;
           else if (path.startsWith('/api/services/media_player/')) {
             const attrs = entity.attributes as Record<string, unknown>;
-            if (path.endsWith('/media_play')) entity.state = 'playing';
+            if (options.mediaTimestampOnly) attrs.media_position = 12;
+            else if (path.endsWith('/media_play')) entity.state = 'playing';
             else if (path.endsWith('/media_pause')) entity.state = 'paused';
             else if (path.endsWith('/media_stop')) entity.state = 'idle';
             else if (path.endsWith('/media_play_pause'))
               entity.state = entity.state === 'playing' ? 'paused' : 'playing';
+            else if (path.endsWith('/media_next_track')) attrs.media_track = 2;
+            else if (path.endsWith('/media_previous_track')) attrs.media_track = 1;
+            else if (path.endsWith('/volume_up')) attrs.volume_level = 0.6;
+            else if (path.endsWith('/volume_down')) attrs.volume_level = 0.4;
             else if (path.endsWith('/volume_set') && typeof body.volume_level === 'number')
               attrs.volume_level = body.volume_level;
             else if (path.endsWith('/volume_mute') && typeof body.is_volume_muted === 'boolean')
@@ -235,6 +242,7 @@ export async function fakeHomeAssistant() {
     calls,
     wsCalls,
     options,
+    reading: () => releaseRead !== undefined,
     emit,
     emitRegistry,
     releaseRead: () => releaseRead?.(),

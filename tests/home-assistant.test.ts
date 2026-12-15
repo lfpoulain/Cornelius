@@ -17,12 +17,12 @@ import { validators } from '../shared/validation.js';
 import { DiagnosticLog } from '../server/logs.js';
 import { fakeHomeAssistant, haState } from './helpers/home-assistant.js';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, confirmWindowMs?: number) {
   const fake = await fakeHomeAssistant();
   const db = openDatabase(':memory:');
   const repository = new HomeAssistantRepository(db);
   const logs = new DiagnosticLog();
-  const home = new HomeAssistant(repository, createHttpClient(), logs);
+  const home = new HomeAssistant(repository, createHttpClient(), logs, confirmWindowMs);
   t.after(async () => {
     home.dispose();
     db.close();
@@ -1050,6 +1050,7 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
 
   const catalogPlayer = f.home.view().entities.find((e) => e.id === 'media_player.spotify');
   assert.deepEqual(catalogPlayer?.sourceList, ['Salon', 'Cuisine', 'Chambre']);
+  assert.ok(!f.home.tools().some((entry) => entry.name === 'home_assistant__media'));
 
   const denied = await f.home.run(
     { entityId: 'media_player.spotify', action: 'play', volumePct: null, source: null },
@@ -1057,11 +1058,14 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
     'home_assistant__media',
   );
   assert.equal(denied.status, 'failed');
+  assert.equal(denied.error?.code, 'forbidden');
+  assert.equal(f.fake.calls.length, 0);
 
   f.select(['media_player.spotify']);
   const toolNames = f.home.tools().map((entry) => entry.name);
   assert.ok(toolNames.includes('home_assistant__read'));
   assert.ok(toolNames.includes('home_assistant__media'));
+  assert.ok(!JSON.stringify(f.home.tools()).includes('Cuisine'));
 
   const read = await f.home.run(
     { entityId: 'media_player.spotify' },
@@ -1069,11 +1073,14 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
     'home_assistant__read',
   );
   assert.equal(read.status, 'succeeded');
-  const readEntity = read.result?.entity as { attributes?: Record<string, unknown> };
+  const readEntity = read.result?.entity as {
+    attributes?: Record<string, unknown>;
+    sourceList?: string[];
+  };
   assert.equal(readEntity.attributes?.media_title, 'Harder, Better, Faster, Stronger');
   assert.equal(readEntity.attributes?.media_artist, 'Daft Punk');
+  assert.deepEqual(readEntity.sourceList, ['Salon', 'Cuisine', 'Chambre']);
 
-  f.fake.states.set('media_player.spotify', { ...player, state: 'playing' });
   const playRes = await f.home.run(
     { entityId: 'media_player.spotify', action: 'play', volumePct: null, source: null },
     signal(),
@@ -1083,11 +1090,6 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
   assert.equal(playRes.result?.confirmed, true);
   assert.equal(f.fake.calls.at(-1)?.path, '/api/services/media_player/media_play');
 
-  f.fake.states.set('media_player.spotify', {
-    ...player,
-    state: 'playing',
-    attributes: { ...player.attributes, volume_level: 0.6 } as unknown as typeof base.attributes,
-  });
   const volRes = await f.home.run(
     { entityId: 'media_player.spotify', action: 'volume_set', volumePct: 60, source: null },
     signal(),
@@ -1098,11 +1100,6 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
   assert.equal(f.fake.calls.at(-1)?.path, '/api/services/media_player/volume_set');
   assert.equal(f.fake.calls.at(-1)?.body.volume_level, 0.6);
 
-  f.fake.states.set('media_player.spotify', {
-    ...player,
-    state: 'playing',
-    attributes: { ...player.attributes, source: 'Cuisine' } as unknown as typeof base.attributes,
-  });
   const srcRes = await f.home.run(
     {
       entityId: 'media_player.spotify',
@@ -1118,6 +1115,7 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
   assert.equal(f.fake.calls.at(-1)?.body.source, 'Cuisine');
 
   f.home.setAccess({ knownPeopleOnly: true, revision: f.home.view().revision });
+  assert.deepEqual(f.home.tools(false), []);
   const unauth = await f.home.run(
     { entityId: 'media_player.spotify', action: 'pause', volumePct: null, source: null },
     signal(),
@@ -1125,6 +1123,8 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
     false,
   );
   assert.equal(unauth.status, 'failed');
+  assert.equal(unauth.error?.code, 'forbidden');
+  assert.equal(f.fake.calls.length, 3);
 
   f.home.setAccess({ knownPeopleOnly: false, revision: f.home.view().revision });
   f.fake.states.set('media_player.spotify', {
@@ -1196,4 +1196,105 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
   assert.equal(accentRes.error?.code, 'invalid_params');
   assert.deepEqual(accentRes.result?.availableSources, ['Entrée', 'Entree']);
   assert.equal(f.fake.calls.length, callsBeforeAccent);
+});
+
+async function mediaFixture(t: TestContext) {
+  const f = await fixture(t, 0);
+  const player = haState('media_player.salon', 'playing');
+  const attrs: Record<string, unknown> = player.attributes;
+  Object.assign(attrs, { volume_level: 0.4, media_track: 1, media_title: 'Titre A' });
+  f.fake.states.set(player.entity_id, player);
+  f.fake.emit(player);
+  await until(() => f.home.view().entities.some((e) => e.id === player.entity_id));
+  f.select([player.entity_id]);
+  const run = (action: string, extra: Record<string, unknown> = {}) =>
+    f.home.run(
+      { entityId: player.entity_id, action, volumePct: null, source: null, ...extra },
+      signal(),
+      'home_assistant__media',
+    );
+  return { ...f, player, attrs, run };
+}
+
+test('media_player : services, paramètres et confirmation sur le changement attendu', async (t) => {
+  const { fake, run, player } = await mediaFixture(t);
+  const cases: [string, string, Record<string, unknown>?][] = [
+    ['pause', 'media_pause'],
+    ['toggle', 'media_play_pause'],
+    ['next', 'media_next_track'],
+    ['previous', 'media_previous_track'],
+    ['volume_up', 'volume_up'],
+    ['volume_down', 'volume_down'],
+    ['mute', 'volume_mute', { is_volume_muted: true }],
+    ['unmute', 'volume_mute', { is_volume_muted: false }],
+    ['shuffle_on', 'shuffle_set', { shuffle: true }],
+    ['shuffle_off', 'shuffle_set', { shuffle: false }],
+    ['stop', 'media_stop'],
+  ];
+  for (const [action, service, parameters] of cases) {
+    const response = await run(action);
+    assert.equal(response.result?.confirmed, true, action);
+    assert.deepEqual(fake.calls.at(-1), {
+      path: '/api/services/media_player/' + service,
+      body: { entity_id: player.entity_id, ...parameters },
+    });
+  }
+  assert.equal(fake.calls.length, cases.length);
+});
+
+test('media_player : un horodatage différent ne confirme ni la piste ni le volume', async (t) => {
+  const { fake, player, run } = await mediaFixture(t);
+  fake.options.mediaTimestampOnly = true;
+  for (const action of ['next', 'previous', 'volume_up', 'volume_down']) {
+    player.last_updated = '2020-01-01T00:00:00.000Z';
+    const response = await run(action);
+    assert.equal(response.result?.accepted, true, action);
+    assert.equal(response.result?.confirmed, false, action);
+  }
+  assert.equal(fake.calls.length, 4);
+});
+
+test('media_player : seules les sources réelles et non ambiguës de la liste à jour passent', async (t) => {
+  const { fake, attrs, run } = await mediaFixture(t);
+  const select = (source: string) => run('select_source', { source });
+  attrs.source_list = ['🎧', 'Salon', 'Chambre', 'A'.repeat(81)];
+  for (const name of ['Inconnue', 'Salon 2', 'Cham', 'A'.repeat(79) + '…']) {
+    const failure = await select(name);
+    assert.equal(failure.error?.code, 'invalid_params', name);
+  }
+  attrs.source_list = ['Entrée', ...Array(29).fill('Cuisine'), 'Entree'];
+  const ambiguous = await select('entrée');
+  assert.equal(ambiguous.error?.code, 'invalid_params');
+  assert.deepEqual(ambiguous.result?.availableSources, ['Entrée', 'Entree']);
+  assert.equal(fake.calls.length, 0);
+  attrs.source_list = ['Salon', 'Enceinte salon', 'Enceinte Bureau'];
+  assert.equal((await select('salon')).result?.confirmed, true);
+  assert.equal(fake.calls.at(-1)?.body.source, 'Salon');
+  assert.equal((await select('bureau')).result?.confirmed, true);
+  assert.equal(fake.calls.at(-1)?.body.source, 'Enceinte Bureau');
+});
+
+test('media_player : pas de commande libre, de paramètre superflu ni d’envoi après révocation', async (t) => {
+  const { fake, player, run, select } = await mediaFixture(t);
+  for (const [command, args] of [
+    ['play_media', { source: 'https://example.org/' }],
+    ['play', { volumePct: 10 }],
+    ['volume_set', { volumePct: 101 }],
+    ['volume_set', { volumePct: 20, source: 'Salon' }],
+    ['volume_set', {}],
+    ['select_source', { source: '  ' }],
+    ['stop', { entityId: 'switch.bureau' }],
+  ] as const) {
+    assert.equal((await run(command, args)).error?.code, 'invalid_params', command);
+  }
+  player.state = 'unavailable';
+  assert.equal((await run('play')).error?.code, 'unavailable');
+  player.state = 'paused';
+  fake.options.holdRead = true;
+  const running = run('play');
+  await until(fake.reading);
+  select([], false);
+  fake.releaseRead();
+  assert.equal((await running).status, 'cancelled');
+  assert.equal(fake.calls.length, 0);
 });

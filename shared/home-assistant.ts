@@ -12,8 +12,8 @@ export const HOME_ASSISTANT_CONTROL_DOMAINS = [
 ] as const;
 /**
  * Entités lues seulement : capteurs, minuteries, thermostats, volets, serrures… Les enceintes
- * (`media_player`) se lisent aussi, et servent de sortie au lecteur audio quand elles sont
- * cochées et nommées par une pièce (Home Assistant → Enceintes du lecteur).
+ * (`media_player`) cochées se pilotent via leur outil dédié. Elles servent aussi de sortie
+ * au lecteur audio quand elles sont nommées par une pièce.
  */
 export const HOME_ASSISTANT_SENSOR_DOMAINS = [
   'sensor',
@@ -44,6 +44,8 @@ export interface HomeAssistantEntity {
   brightness: boolean;
   brightnessPct: number | null;
   observedAt: string | null;
+  /** Dernier changement de l'état, distinct d'une simple mise à jour des attributs. */
+  lastChanged?: string;
   /** Capteurs : unité et classe Home Assistant (absentes des anciens catalogues). */
   unit?: string | null;
   deviceClass?: string | null;
@@ -56,7 +58,7 @@ export interface HomeAssistantEntity {
   colorTempKelvin?: number | null;
   minColorTempKelvin?: number | null;
   maxColorTempKelvin?: number | null;
-  /** Lecteurs média : sources/enceintes disponibles et support de fonctions. */
+  /** Lecteurs média, jusqu’à 30 sources ou enceintes proposées par Home Assistant. */
   sourceList?: string[];
 }
 

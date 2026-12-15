@@ -11,12 +11,15 @@ import toolResult from '../schemas/tool-result.schema.json' with { type: 'json' 
 import imageCard from '../schemas/image-card.schema.json' with { type: 'json' };
 import addonPlayback from '../schemas/addon-playback.schema.json' with { type: 'json' };
 import type { MemoryProposal } from './memory.js';
+import { HOME_ASSISTANT_ENTITY_PATTERN } from './home-assistant.js';
 import type { ImageCard, LunaCardRequest } from './types.js';
 import type { AddonAmbientPresentation, AddonPlayback, ModuleCard } from './addons.js';
 
 // Conditional schemas intentionally refine fields defined by their parent.
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictTypes: false });
 addFormats(ajv);
+// Champ de réglages d'un module qui désigne une entité de Home Assistant (#90).
+ajv.addFormat('home-assistant-entity', new RegExp(HOME_ASSISTANT_ENTITY_PATTERN));
 export const validators = {
   ambientPresentation: ajv.compile<AddonAmbientPresentation>(ambientPresentation),
   lunaCard: ajv.compile<LunaCardRequest>(lunaCard),

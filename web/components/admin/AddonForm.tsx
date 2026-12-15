@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import { Check, Plus, Search, Trash2 } from 'lucide-react';
 import type { Profile } from '../../../shared/types';
 import { secretValueError } from '../../../shared/secrets';
-import { refFromLabel } from '../../../shared/addons';
+import { HOME_ASSISTANT_ENTITY_FORMAT, refFromLabel } from '../../../shared/addons';
+import { useModuleEntities } from './useModuleEntities';
 import { api, errorMessage } from '../../api';
 import type {
   AddonConfigError,
@@ -51,6 +52,7 @@ type Choice = { value: string; label: string; raw: unknown };
 
 /** Choix d’une liste déroulante : `oneOf` avec libellés, sinon `enum`, sinon aucun. */
 function choicesOf(field: AddonConfigField): Choice[] | null {
+  if (field.format === HOME_ASSISTANT_ENTITY_FORMAT && !field.oneOf?.length) return [];
   if (field.oneOf?.length && field.oneOf.every((choice) => 'const' in choice))
     return field.oneOf
       .filter((choice) => choice.const !== null)
@@ -126,7 +128,7 @@ function listRows(text: string): ListRow[] {
 
 function newRow(field: AddonConfigField): ListRow {
   const blank = (cell: AddonConfigField) =>
-    isNullable(cell)
+    cell.format === HOME_ASSISTANT_ENTITY_FORMAT || isNullable(cell)
       ? ''
       : baseType(cell) === 'boolean' && !choicesOf(cell)
         ? 'false'
@@ -155,11 +157,14 @@ function isTimeZone(name: string): boolean {
 
 function toForm(
   definition: AddonDefinitionView,
-  config: Record<string, unknown>,
+  config: Record<string, unknown> | undefined,
 ): Record<string, string> {
+  // Un exemple livré avec le module ne donne jamais accès à un appareil du foyer.
+  const initialText = (field: AddonConfigField, value: unknown) =>
+    !config && field.format === HOME_ASSISTANT_ENTITY_FORMAT ? '' : toText(field, value);
   const form: Record<string, string> = {};
   for (const [name, field] of Object.entries(definition.configSchema.properties ?? {})) {
-    const value = config[name];
+    const value = (config ?? definition.configDefaults)[name];
     if (baseType(field) === 'array') {
       const properties = itemProperties(field);
       const items = Array.isArray(value) ? value : [];
@@ -169,13 +174,13 @@ function toForm(
             ? Object.fromEntries(
                 properties.map(([key, cell]) => [
                   key,
-                  toText(cell, (item as Record<string, unknown> | null)?.[key]),
+                  initialText(cell, (item as Record<string, unknown> | null)?.[key]),
                 ]),
               )
-            : toText(field.items ?? {}, item),
+            : initialText(field.items ?? {}, item),
         ),
       );
-    } else form[name] = toText(field, value);
+    } else form[name] = initialText(field, value);
   }
   return form;
 }
@@ -205,7 +210,7 @@ function toConfig(
 
 export function InstanceForm({
   defaultProfileId = null,
-  definition,
+  definition: declared,
   profiles,
   instance,
   siblings = [],
@@ -223,6 +228,7 @@ export function InstanceForm({
   onDone: () => Promise<void>;
   onCancel: () => void;
 }) {
+  const { definition, note: entityNote } = useModuleEntities(declared);
   const [label, setLabel] = useState(instance?.label ?? '');
   const [ref, setRef] = useState(instance?.ref ?? '');
   // Tant que l’identifiant n’a pas été modifié à la main, il suit le nom affiché.
@@ -233,7 +239,7 @@ export function InstanceForm({
   const [enabled, setEnabled] = useState(instance?.enabled ?? true);
   const [displayEnabled, setDisplayEnabled] = useState(instance?.displayEnabled ?? false);
   const [form, setForm] = useState<Record<string, string>>(() =>
-    toForm(definition, instance?.config ?? definition.configDefaults),
+    toForm(definition, instance?.config),
   );
   // Météo Concept donne la priorité au code INSEE. Conserver les deux brouillons tant
   // que le formulaire est ouvert, mais n'envoyer que le mode de localisation choisi.
@@ -567,6 +573,11 @@ export function InstanceForm({
           </NativeSelect>
         </Field>
       )}
+      {entityNote && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {entityNote}
+        </p>
+      )}
       {/* Champs saisis d’abord, interrupteurs oui ou non ensuite, chacun dans sa grille. */}
       {[inputs, switches].map((fields) => {
         if (fields.length === 0) return null;
@@ -802,8 +813,8 @@ export function InstanceForm({
               {!enabled
                 ? 'La source est désactivée. Réactivez-la dans les options pour permettre son affichage.'
                 : owner
-                  ? 'La source s’affiche sans demande vocale quand le miroir reconnaît son propriétaire. Les personnes à proximité peuvent aussi la voir.'
-                  : 'La source du foyer s’affiche sans demande vocale dès que la caméra détecte une présence.'}
+                  ? 'La source s’affiche quand la caméra reconnaît le visage de son propriétaire. Les personnes à proximité peuvent aussi la voir.'
+                  : 'La source s’affiche pour le foyer. Pour la garder visible en veille, ouvrez Modules → Sur le miroir.'}
             </p>
           </div>
         </div>
@@ -1231,6 +1242,7 @@ function ChoiceSelect({
 }) {
   const choices = choicesOf(field) ?? [];
   // Une valeur enregistrée qui n’est plus proposée reste visible, pour être corrigée.
+  const entity = field.format === HOME_ASSISTANT_ENTITY_FORMAT;
   const unknown = value && !choices.some((choice) => choice.value === value);
   return (
     <NativeSelect
@@ -1248,7 +1260,11 @@ function ChoiceSelect({
           {isNullable(field) ? noneLabel(field) : 'Choisir…'}
         </NativeSelectOption>
       )}
-      {unknown && <NativeSelectOption value={value}>{value} (non proposé)</NativeSelectOption>}
+      {unknown && (
+        <NativeSelectOption value={value}>
+          {value} {entity ? '(hors sélection)' : '(non proposé)'}
+        </NativeSelectOption>
+      )}
       {choices.map((choice) => (
         <NativeSelectOption key={choice.value} value={choice.value}>
           {choice.label}
