@@ -82,7 +82,7 @@ Une fois les appareils autorisés, on peut demander par exemple :
 
 Pour une commande, Cornelius relit l’état de l’appareil, vérifie qu’il est autorisé, envoie l’ordre puis guette le nouvel état pendant 3 secondes au plus (beaucoup d’appareils Zigbee, Z-Wave ou Wi-Fi le remontent avec un léger retard). Il ne dit que l’appareil a changé d’état que si Home Assistant le confirme. Sinon, il dit que la commande est acceptée mais pas encore confirmée. Cette confirmation est celle que donne Home Assistant, pas une vérification physique. Une commande interrompue n’est jamais renvoyée automatiquement.
 
-Pour un capteur, Cornelius relit toujours l’état actuel, jamais une valeur gardée en mémoire. Pour une minuterie, la fin d’un programme (lave-linge, lave-vaisselle…) ou une date, le serveur calcule lui-même l’heure de fin et le temps restant. Un capteur « indisponible » ou « inconnu » est signalé comme tel.
+Pour un capteur, Cornelius relit toujours l’état actuel, jamais une valeur gardée en mémoire. Pour une minuterie, la fin d’un programme (lave-linge, lave-vaisselle…) ou une date, le serveur calcule lui-même l’heure de fin et le temps restant. Un capteur « indisponible » ou « inconnu » est signalé comme tel. L’état est lu jusqu’à 255 caractères, la limite de Home Assistant, et un attribut texte jusqu’à 80 ; au-delà, le texte coupé finit par « … », pour que Cornelius sache que l’information est partielle.
 
 Cornelius ne peut utiliser que les actions marche et arrêt (activer et désactiver un mode, lancer et arrêter un script, activer une scène), la luminosité, la couleur et le blanc, et, si **Régler les thermostats** est activé, la consigne de température. Aucune autre commande, adresse ou donnée ne peut lui être dictée par la conversation.
 

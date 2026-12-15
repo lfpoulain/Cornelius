@@ -76,7 +76,20 @@ Relancez Cornelius pour que la perception charge le modèle : `scripts/restart.s
 
 Un score est calculé pour chaque instant d’écoute. Le mot est reconnu quand ce score atteint le seuil, 0,5 par défaut. La variable `CORNELIUS_WAKE_THRESHOLD` du fichier `.env` le change ; elle doit être strictement comprise entre 0 et 1, sinon 0,5 est utilisé. Un seuil plus bas déclenche plus facilement, un seuil plus haut évite les faux déclenchements.
 
-Avant de changer cette valeur, essayez le modèle avec plusieurs voix, à plusieurs distances, avec du bruit et la télévision allumée. Comptez les déclenchements involontaires et les appels manqués. Le testeur de [wakeword-generator](https://github.com/lfpoulain/wakeword-generator) affiche le score en direct.
+Avant de changer cette valeur, essayez le modèle avec plusieurs voix, à plusieurs distances, avec du bruit et la télévision allumée. Comptez les déclenchements involontaires et les appels manqués. Le [diagnostic du mot d’appel](#le-diagnostic-du-mot-dappel) montre le score en direct, appareil par appareil ; le testeur de [wakeword-generator](https://github.com/lfpoulain/wakeword-generator) aussi, sur l’ordinateur où il tourne.
+
+## Le diagnostic du mot d’appel
+
+Dans l’administration, **Micro et haut-parleurs → Diagnostic du mot d’appel → Lancer le diagnostic** montre, pour chaque appareil qui écoute en ce moment (le miroir, puis chaque satellite par sa pièce), ce que la perception reçoit, sur les 5 dernières secondes :
+
+- **Trames reçues** et **Analysées** : le son arrive par morceaux de 80 ms, soit 12,5 par seconde. « Reçues » compte ce qui arrive au serveur, « Analysées » ce que le modèle a vraiment écouté. En dessous de 11, des syllabes manquent et « Cornelius » passe inaperçu. Un écart entre les deux veut dire que la perception prend du retard (ordinateur trop chargé).
+- **Niveau du son** : moyenne et pic, en dBFS (0 au maximum, -96 pour le silence). Quand vous parlez, le pic doit monter vers -30 à -10 dBFS sans rester collé à 0.
+- **Meilleur score** : le plus haut des dernières secondes, face au seuil (trait orange) et à la moitié du seuil (pointillé). Un score qui reste vers 0,001 quand vous dites « Cornelius » veut dire que le modèle n’entend pas le mot : son trop faible, trames manquantes, ou prononciation trop éloignée.
+- **Quasi-réveils** : les appels presque reconnus, au-dessus de la moitié du seuil sans l’atteindre, du plus récent au plus ancien. S’il y en a souvent quand vous appelez, baissez un peu `CORNELIUS_WAKE_THRESHOLD` ; si Cornelius se réveille tout seul, montez-le. Un redémarrage applique la nouvelle valeur.
+
+Sous chaque appareil, un conseil dit ce qui cloche en premier : son en pointillés (tablette en économie d’énergie, Wi-Fi faible du satellite), modèle en retard, son très faible ou saturé.
+
+Rien n’est enregistré : ni son, ni historique. Les chiffres ne sont calculés que pendant le diagnostic, et la perception s’arrête de mesurer quelques secondes après la fermeture de la carte. Les quasi-réveils affichés vivent dans la page ouverte et disparaissent avec elle. Pendant une conversation, l’appareil qui parle n’écoute plus le mot d’appel : il quitte la liste, puis revient.
 
 ## Où va le son
 
@@ -95,6 +108,7 @@ Pour couper toute écoute, choisissez une autre ouverture que « Cornelius », o
 - Le service caméra doit tourner : c’est lui qui entend « Cornelius ». S’il s’arrête, le miroir affiche « Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur. » (ou « Service caméra arrêté : relancez Cornelius sur cet ordinateur. » quand l’ouverture est réservée aux membres du foyer). Si le modèle manque, il affiche « Mot d’appel indisponible : son modèle n’est pas prêt sur cet ordinateur. ».
 - Si le navigateur perd l’autorisation du micro, le bouton **Activer la voix** réapparaît sur le miroir.
 - La rubrique **Mise en route** indique ce qui manque : modèle absent, prétraitement absent ou modèle illisible.
+- Le modèle est prêt mais « Cornelius » ne réveille pas, ou réveille trop : lancez le [diagnostic du mot d’appel](#le-diagnostic-du-mot-dappel).
 
 Voir [Dépannage](../utilisation/depannage.md).
 

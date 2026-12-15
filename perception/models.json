@@ -18,6 +18,12 @@
     "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
   },
   {
+    "name": "headpose.onnx",
+    "url": "https://github.com/yakhyo/head-pose-estimation/releases/download/weights/mobilenetv2.onnx",
+    "sha256": "1e902872868e483bd0e4f8f4a8ff2a4d61c2ccbca9dadf748e5479b5cc86a9e9",
+    "license": "https://raw.githubusercontent.com/yakhyo/head-pose-estimation/42556cb18b0c7dd72bb8c0416e6854f88325094a/LICENSE"
+  },
+  {
     "name": "campplus.onnx",
     "voice": true,
     "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",

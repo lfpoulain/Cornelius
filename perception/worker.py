@@ -12,7 +12,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 from vision import DEFAULT_ENGAGEMENT, Vision
 from vad import Vad
-from wake import WakeDetector
+from wake import WakeDetector, WakeDiagnostic
 from camera import Camera
 from browser_camera import BrowserCamera
 from enrollment import Enrollment
@@ -76,6 +76,9 @@ class Worker:
         self.profile_templates = []
         # Scores en direct pour l’administration, seulement tant qu’elle les demande.
         self.debug_until = 0
+        # Diagnostic du mot d’appel, de même : armé par l’administration pour quelques secondes.
+        self.wake_debug_until = 0
+        self.wake_debug_sent = 0
         self.recognition_threshold = 0.42
         self.engagement = dict(DEFAULT_ENGAGEMENT)
         self.tracking_grace_ms = 8000
@@ -199,7 +202,9 @@ class Worker:
             self.repeated_frame = True
             _, people, engaged, embeddings = analyzed
         else:
-            people, engaged, embeddings = self.vision.analyze(frame)
+            people, engaged, embeddings = self.vision.analyze(
+                frame, getattr(self, "enrollment", None) is not None
+            )
             self.analyzed = (key, people, engaged, embeddings) if key is not None else None
         return captured, people, engaged, embeddings, "ok", boot
 
@@ -348,6 +353,7 @@ class Worker:
                     if entry is None or entry[1] is None or self.wake.model is None:
                         continue
                     stream_id, stream = entry
+                    self.arm_wake_diagnostic(stream)
                     self.wake_history.add(message[1], message[2:])
                     enrolling = self.voice_enrollment
                     if enrolling is not None:
@@ -379,6 +385,9 @@ class Worker:
                             if speaker is not None:
                                 detected["speaker"] = speaker
                         await socket.send(json.dumps(detected))
+                    summary = self.wake_diagnostic_summary()
+                    if summary:
+                        await socket.send(json.dumps(summary))
                     continue
                 if len(message) != 1024 or self.interaction is None:
                     continue
@@ -413,6 +422,28 @@ class Worker:
                 raise
             except Exception as error:
                 self.report("Commande " + kind, error)
+
+    def arm_wake_diagnostic(self, stream):
+        """Mesures du flux tant que l’administration les lit ; jetées dès qu’elle s’arrête."""
+        now = time.monotonic()
+        if now < getattr(self, "wake_debug_until", 0):
+            if stream.diagnostic is None:
+                stream.diagnostic = WakeDiagnostic(stream.threshold, now)
+        elif stream.diagnostic is not None:
+            stream.diagnostic = None
+
+    def wake_diagnostic_summary(self):
+        """Résumé de chaque flux mesuré, au plus deux fois par seconde."""
+        now = time.monotonic()
+        if now >= getattr(self, "wake_debug_until", 0) or now - getattr(self, "wake_debug_sent", 0) < 0.5:
+            return None
+        self.wake_debug_sent = now
+        streams = [
+            {"streamId": stream_id, **stream.diagnostic.summary(now)}
+            for stream_id, stream in self.wake_streams.values()
+            if stream is not None and stream.diagnostic is not None
+        ]
+        return {"type": "wake_debug", "threshold": self.wake.threshold, "streams": streams}
 
     def wake_failed(self, detail):
         """Mot d’appel en panne : les flux restent inscrits, sans modèle, pour reprendre ensuite."""
@@ -502,6 +533,8 @@ class Worker:
                 self.enrollment, self.last_progress = self.start_enrollment(event["enrollment"]), None
         elif event["type"] == "recognition_debug":
             self.debug_until = time.monotonic() + 5
+        elif event["type"] == "wake_debug":
+            self.wake_debug_until = time.monotonic() + 5
         elif event["type"] == "vision_cancel":
             if self.scene:
                 self.scene.cancel("Analyse annulée par le serveur.")

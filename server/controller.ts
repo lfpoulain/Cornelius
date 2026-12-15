@@ -197,6 +197,11 @@ export class SessionController {
   setPlayerProjection(project: () => MirrorState['player']): void {
     this.playerProjection = project;
   }
+  private faceEnrollmentProjection: (() => boolean) | null = null;
+  /** Un visage est en cours d’enregistrement : le miroir ne se recharge pas pendant ce temps. */
+  setFaceEnrollmentProjection(project: () => boolean): void {
+    this.faceEnrollmentProjection = project;
+  }
   private voice: VoiceActivity = { phase: 'idle', startedAt: 0, endsAt: null };
   private setup: MirrorSetup = { openaiKey: false, perception: false };
 
@@ -626,6 +631,7 @@ export class SessionController {
     const alarms = this.alarmsProjection?.(state);
     if (alarms) state.alarms = alarms;
     if (this.playerProjection) state.player = this.playerProjection() ?? null;
+    if (this.faceEnrollmentProjection) state.faceEnrollment = this.faceEnrollmentProjection();
     return structuredClone({
       schemaVersion: 1,
       type: 'state',

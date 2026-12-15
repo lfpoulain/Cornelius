@@ -199,6 +199,14 @@ export const climateSchema = {
   },
 };
 const validClimate = compile<{ entityId: string; temperature: number }>(climateSchema);
+/** Longueur maximale d'un état dans Home Assistant : un capteur texte est lu en entier. */
+const STATE_MAX = 255;
+/** Un attribut texte reste court : il ne fait que préciser l'état. */
+const ATTRIBUTE_MAX = 80;
+/** Texte borné ; une coupe finit par « … », pour que Cornelius sache l'information partielle. */
+export function clipped(text: string, max: number): string {
+  return text.length <= max ? text : text.slice(0, max - 1) + '…';
+}
 export function normalizeEntity(raw: unknown): HomeAssistantEntity | null {
   const value = record(raw);
   if (
@@ -231,7 +239,7 @@ export function normalizeEntity(raw: unknown): HomeAssistantEntity | null {
         ? attributes.friendly_name.slice(0, 120)
         : value.entity_id,
     aliases: [],
-    state: value.state.slice(0, 80),
+    state: clipped(value.state, STATE_MAX),
     brightness,
     brightnessPct:
       brightness &&
@@ -268,7 +276,7 @@ export function normalizeEntity(raw: unknown): HomeAssistantEntity | null {
           attributes: Object.fromEntries(
             usefulAttributes.flatMap((key): [string, string | number | boolean][] => {
               const entry = attributes[key];
-              if (typeof entry === 'string') return [[key, entry.slice(0, 80)]];
+              if (typeof entry === 'string') return [[key, clipped(entry, ATTRIBUTE_MAX)]];
               if (
                 (typeof entry === 'number' && Number.isFinite(entry)) ||
                 typeof entry === 'boolean'

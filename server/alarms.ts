@@ -134,15 +134,15 @@ export function formatLocal(at: number, timeZone: string): string {
 }
 
 const todayFormatters = new Map<string, Intl.DateTimeFormat>();
-/** « lundi 2 novembre 2026 à 09:00 » : la date que la voix doit connaître pour « vendredi ». */
-export function formatNow(at: number, timeZone: string): string {
+/**
+ * « lundi 2 novembre 2026 » : la date que la voix doit connaître pour « demain » ou « vendredi ».
+ * Sans l'heure : elle entre dans la description d'un outil, et un texte qui change chaque minute
+ * empêcherait le serveur du modèle de reprendre son cache d'une conversation à l'autre.
+ */
+export function formatToday(at: number, timeZone: string): string {
   let formatter = todayFormatters.get(timeZone);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat('fr-FR', {
-      timeZone,
-      dateStyle: 'full',
-      timeStyle: 'short',
-    });
+    formatter = new Intl.DateTimeFormat('fr-FR', { timeZone, dateStyle: 'full' });
     todayFormatters.set(timeZone, formatter);
   }
   return formatter.format(at);

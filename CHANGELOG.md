@@ -6,12 +6,75 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
-### 2026-11-27 : reconnaissance de la voix, caméra seulement au mot d’appel
+### 2026-12-15 : reconnaissance de la voix, caméra seulement au mot d’appel
 
 **Ajouté**
 
 - **Reconnaissance de la voix.** Cornelius reconnaît la personne qui dit « Cornelius », sans caméra, et ouvre la conversation à son profil (mémoire, sources, agents). Chaque personne lit un court texte près du miroir (**Le foyer et les visages → Reconnaissance de la voix**) ; les « Cornelius » lus servent d’empreintes courtes, comparables au mot d’appel. Empreintes CAM++ (3D-Speaker, Apache 2.0) calculées en local par sherpa-onnx, 17 ms sur un i5-9400 ; aucun son conservé, empreintes effacées avec le profil et des sauvegardes. Une conversation encore anonyme est confirmée sur les premières secondes de la demande. Le prénom s’affiche tout de suite sur le miroir. Deux modes, au choix dans la carte : **voix seule** (la voix suffit, données personnelles comprises ; la carte prévient qu’un enregistrement peut la tromper) ou **la voix ouvre, la caméra confirme** (une conversation ouverte à la voix reste au niveau du foyer pour la mémoire, les agents, les courriels et les commandes réservées tant que la caméra n’a pas reconnu le visage ; prénom et style restent). La voix personnalise ; elle ne sert jamais à autoriser une action. Installation à part, jamais avec les modèles de base : `perception/requirements-voice.txt` puis `download_models.py --voice` (le modèle `campplus.onnx`) ; une installation déjà en place les ajoute à la main (voir la doc). Nouvelles tables `profile_voices` et `voice_recognition_preferences`. Voir [La reconnaissance de la voix](docs/fonctionnalites/reconnaissance-de-la-voix.md) ([#69](https://github.com/lfpoulain/Cornelius/issues/69), par [LucQuebec](https://github.com/LucQuebec)).
 - **Caméra seulement au mot d’appel.** Option de **Caméra du miroir** quand « Cornelius » ouvre la conversation : la caméra est éteinte en veille (son voyant aussi) et s’allume pendant la conversation. Réservé aux membres du foyer, la voix reconnue ouvre tout de suite ; sinon la caméra s’allume et un visage reconnu dans les 6 s ouvre encore la conversation. Cornelius salue comme d’habitude. La mise en route indique « Éteinte en veille » au lieu de « Aucune caméra détectée ». Nouvelle table `camera_wake_preferences`. Voir [La reconnaissance de la voix](docs/fonctionnalites/reconnaissance-de-la-voix.md#caméra-seulement-au-mot-dappel) ([#69](https://github.com/lfpoulain/Cornelius/issues/69), par [LucQuebec](https://github.com/LucQuebec)).
+
+### 2026-12-15 : visage, étapes « Vers le haut » et « Vers le bas »
+
+**Corrigé**
+
+- **Enregistrement du visage : le haut et le bas avec une caméra plongeante.** L’étape « Vers le haut » ne démarrait pas sans regarder le plafond, sans consigne, et la consigne alternait parfois entre « Levez » et « Baissez ». Les cinq repères de YuNet ne mesurent pas l’inclinaison (de −18° à +10° pour un même geste) : l’angle de la tête vient maintenant d’un petit modèle dédié, MobileNetV2 de yakhyo/head-pose-estimation (ONNX, 8,4 Mo, 2 ms ; code MIT, poids entraînés sur 300W-LP, usage non commercial), avec un calcul `solvePnP` sur les repères en secours. Le haut puis le bas, toujours dans cet ordre, à 5° de la position de face (la caméra plongeante est compensée) ; angle lissé sur cinq images ; « Levez le menton un peu plus » en jaune quand le geste est trop petit ; ressemblance exigée de 0,25 au lieu de 0,35 pour ces deux étapes. Les visages déjà mémorisés restent valides. L’angle n’est mesuré que pendant un enregistrement, pas sur chaque image (petite machine). Nouveau modèle `headpose.onnx` dans `perception/models.json`, installé aussi par la mise à jour (`scripts/update.sh`, `scripts/update.ps1`) pour les installations déjà en place, pas seulement à la construction de l’image ([#71](https://github.com/lfpoulain/Cornelius/issues/71), par [LucQuebec](https://github.com/LucQuebec)).
+
+### 2026-12-15 : rechargement du miroir après une mise à jour
+
+**Corrigé**
+
+- **Miroir : la page se recharge seule après une mise à jour.** Un écran en mode kiosque gardait l’ancienne interface après une mise à jour ou un `npm run build`, jusqu’à un rechargement à la main : les nouveautés de l’interface n’apparaissaient pas alors que le serveur était déjà à jour. `/api/health` donne maintenant l’empreinte de l’interface servie (`webBuild`) ; le miroir la vérifie chaque minute et à chaque redémarrage du serveur, et se recharge quand elle change, au repos seulement : jamais pendant une conversation, une lecture (radio, podcast) ou l’enregistrement d’un visage, il attend qu’elle se termine ; la phase « bloqué » (services IA bloqués, Cornelius pas encore configuré) compte comme du repos. Sur une tablette dont le navigateur exige un toucher pour activer le son, le miroir rechargé redemande ce toucher, comme après un redémarrage de la tablette. Signalé et proposé par [CasaMora](https://github.com/CasaMora) ([#82](https://github.com/lfpoulain/Cornelius/pull/82)).
+
+### 2026-12-15 : le cache du modèle tient d’une conversation à l’autre
+
+**Corrigé**
+
+- La description de l’outil des réveils ne donne plus que la date du jour, sans l’heure. Elle changeait chaque minute, et avec un modèle local (Localive, llama.cpp) tout le texte qui la suit devait être relu à chaque nouvelle conversation au lieu d’être repris du cache : plusieurs milliers de jetons, soit plus de 20 secondes sur une carte graphique intégrée. La date suffit pour « demain » ou « vendredi » ; une heure seule vise toujours sa prochaine occurrence (signalé dans [#70](https://github.com/lfpoulain/Cornelius/issues/70) par [andrebegue54-droidD](https://github.com/andrebegue54-droidD)).
+
+### 2026-12-14 : installation Windows en une commande
+
+**Ajouté**
+
+- **`scripts\install-windows.ps1`**, l’équivalent Windows de `scripts/install-linux.sh`. Il vérifie Node.js (version de `package.json`), Python 3.12 et Git, et dit comment installer ce qui manque (`winget` ou site officiel) ; puis il installe les dépendances Node, crée `.env` s’il manque, compile l’interface, prépare la perception (`.venv`, paquets, modèles de visages et de voix) et propose de changer le mot de passe de départ. Options `-Vision`, `-Gpu auto|cpu|nvidia|directml`, `-Wake`, `-NoModels`, `-NoBuild`. Rejouable : il garde `.env`, `.venv` et les modèles, et ne refait `npm ci` que si les dépendances ont changé. Il ne touche ni au pare-feu ni au démarrage avec Windows, et le rappelle à la fin. [Installer sous Windows](docs/installation/windows.md) le présente en premier, les étapes à la main restent en alternative (suite à [#70](https://github.com/lfpoulain/Cornelius/issues/70)).
+
+**Modifié**
+
+- La version de Node.js demandée par les scripts Windows se lit désormais dans `package.json` (`engines`) au lieu d’être écrite en dur.
+
+### 2026-12-14 : diagnostic du mot d’appel
+
+**Ajouté**
+
+- **Diagnostic du mot d’appel** dans **Micro et haut-parleurs** : pour le miroir et chaque satellite qui écoute, les trames reçues par le serveur et analysées par la perception (12,5 par seconde attendues), le niveau du son (moyenne et pic en dBFS), le meilleur score des 5 dernières secondes face au seuil `CORNELIUS_WAKE_THRESHOLD`, et les quasi-réveils (au-dessus de la moitié du seuil sans l’atteindre), avec un conseil par appareil. Plus besoin d’instrumenter `wake.py` pour voir pourquoi « Cornelius » ne réveille pas. Aucun son n’est enregistré : la perception ne mesure que tant que la carte le demande (commande `wake_debug`, 5 s), et les quasi-réveils ne vivent que dans la page ouverte. La page des satellites y renvoie. Voir [Le mot d’appel](docs/fonctionnalites/mot-d-appel.md#le-diagnostic-du-mot-dappel) ([#70](https://github.com/lfpoulain/Cornelius/issues/70), [#77](https://github.com/lfpoulain/Cornelius/issues/77), demandé par [andrebegue54-droidD](https://github.com/andrebegue54-droidD)).
+
+### 2026-12-14 : dépendances de sécurité
+
+**Corrigé**
+
+- **Dépendances mises à jour pour la sécurité.** `ws` 8.23.1 corrige un épuisement de la mémoire par des réponses « pong » sans limite (GHSA-37g9-w4hg-h9qr, gravité haute) ; `fastify` 5.12.8, `@fastify/websocket` 11.3.8 et `vite` 8.4.1 suivent, avec les correctifs de `npm audit fix`. `@fastify/websocket` doit suivre `ws` : avec `ws` 8.23, l’ancienne version envoyait l’en-tête `Sec-WebSocket-Version` comme un nombre dans les tests et les connexions de test étaient refusées ([#79](https://github.com/lfpoulain/Cornelius/pull/79), par [CasaMora](https://github.com/CasaMora)).
+
+## 0.5.0 · 2026-12-07
+
+Grok Voice (xAI) devient le troisième fournisseur de la conversation, et les voix françaises Brise et Sillage arrivent. Cornelius se met sur les téléphones du foyer avec Cornelius portable, sans s’ouvrir à Internet. Le lecteur audio lit les radios en HLS, les modules gagnent les jetons par source, et la conversation peut se fermer sur un « merci ». Un capteur texte de Home Assistant n’est plus coupé sans le dire.
+
+### 2026-12-07 : capteurs texte de Home Assistant
+
+**Corrigé**
+
+- **Home Assistant : un capteur texte n’est plus coupé à 80 caractères sans le dire.** L’état d’une entité est lu jusqu’à 255 caractères, la limite de Home Assistant ; un attribut texte garde 80 caractères. Au-delà, le texte coupé finit par « … », pour que Cornelius sache que l’information est partielle ([#74](https://github.com/lfpoulain/Cornelius/issues/74), signalé par [CasaMora](https://github.com/CasaMora)).
+- **Voix Sillage avec Localive :** Sillage compte parmi les voix masculines, comme dans Localive.
+
+### 2026-12-07 : Grok Voice (xAI), troisième fournisseur vocal
+
+**Ajouté**
+
+- **xAI · Grok Voice** dans **Voix et modèles → Voix de Cornelius → Fournisseur de la conversation**, avec la **Clé xAI** (`XAI_API_KEY`) dans **Clés et accès**. Même chemin que Mistral : le serveur ouvre la session chez xAI (WebSocket, PCM 16 kHz sans rééchantillonnage, modèle `grok-voice-3.0` épinglé), la clé ne quitte jamais le serveur. Outils de Cornelius en fonctions, recherche web de xAI si permise. Liste **Voix de Grok** (Eve, Ara, Sal, Rex, Leo). La voix est transmise au navigateur au rythme de la lecture (xAI l’envoie plus vite que le temps réel), abandonnée si la personne reprend la parole. Fermeture après 20 s sans activité et 15 min au plus, comme Mistral. **Temps de conversation** : prix par minute propre à Grok, estimation seulement (outils et recherche web facturés en plus). La mémoire garde son propre fournisseur : rien ne part chez xAI hors de la conversation. Connexion par le client Realtime du SDK OpenAI pointé sur xAI. Migration rejouable : les contraintes des tables du fournisseur et du temps de conversation acceptent `xai`, nouvelle table `xai_voice_preferences`. Voir [Le fournisseur vocal](docs/fonctionnalites/fournisseur-vocal.md) ([#66](https://github.com/lfpoulain/Cornelius/issues/66), par [LucQuebec](https://github.com/LucQuebec)).
+
+### 2026-12-07 : voix françaises
+
+**Ajouté**
+
+- **Voix françaises GPT-Live :** Brise et Sillage sont sélectionnables et mises en avant dans l’administration ([#72](https://github.com/lfpoulain/Cornelius/issues/72), [#73](https://github.com/lfpoulain/Cornelius/pull/73), par [Thomas-870](https://github.com/Thomas-870)).
 
 ### 2026-11-25 : lecteur audio, flux HLS
 
