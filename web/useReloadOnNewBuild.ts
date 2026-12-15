@@ -30,17 +30,19 @@ export function webBuildAction(
  * Le miroir est au repos et peut se recharger sans rien couper :
  * - phase `idle`, ou `blocked` (services IA bloqués, Cornelius pas encore configuré) : personne
  *   ne parle, comme pour le mot d’appel côté serveur ;
- * - rien ne joue sur le miroir (une radio serait coupée net) ;
+ * - rien ne joue sur le miroir (une radio serait coupée net), et aucune annonce n’est lue ;
  * - aucun visage en cours d’enregistrement (la caméra du navigateur envoie les images).
  * Sans état encore reçu, rien n’est en cours.
  */
 export function mirrorAtRest(
-  state: Pick<MirrorState, 'session' | 'player' | 'faceEnrollment'> | null | undefined,
+  state:
+    Pick<MirrorState, 'session' | 'player' | 'faceEnrollment' | 'announcement'> | null | undefined,
 ): boolean {
   if (!state) return true;
   return (
     (state.session.phase === 'idle' || state.session.phase === 'blocked') &&
     !state.player &&
+    !state.announcement &&
     !state.faceEnrollment
   );
 }

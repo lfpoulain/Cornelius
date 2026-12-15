@@ -35,12 +35,13 @@ test('rechargement du miroir : seulement si l’interface a changé, jamais en c
 
 const atRest = (
   phase: 'idle' | 'blocked' | 'connecting' | 'ready',
-  extra: { player?: unknown; faceEnrollment?: boolean } = {},
+  extra: { player?: unknown; faceEnrollment?: boolean; announcement?: unknown } = {},
 ) =>
   mirrorAtRest({
     session: { phase } as never,
     player: (extra.player ?? null) as never,
     faceEnrollment: extra.faceEnrollment,
+    announcement: (extra.announcement ?? null) as never,
   });
 
 test('rechargement du miroir : la phase blocked compte comme du repos', () => {
@@ -65,4 +66,10 @@ test('rechargement du miroir : attendre la fin d’un enregistrement de visage',
   assert.equal(webBuildAction('a', 'b', atRest('idle', { faceEnrollment: false })), 'reload');
   // Ancien serveur, sans le champ : rien ne bloque.
   assert.equal(webBuildAction('a', 'b', atRest('idle')), 'reload');
+});
+
+test('rechargement du miroir : attendre la fin d’une annonce', () => {
+  const announcement = { id: 'a', text: 'Le linge est prêt.' };
+  assert.equal(webBuildAction('a', 'b', atRest('idle', { announcement })), 'wait');
+  assert.equal(webBuildAction('a', 'b', atRest('idle', { announcement: null })), 'reload');
 });
