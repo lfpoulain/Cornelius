@@ -63,7 +63,7 @@ Le fichier `index.ts` DOIT exporter par défaut un objet `AddonDefinition<TConfi
 | `minCoreVersion` | Facultatif : version minimale de Cornelius, `x.y.z` ; un cœur plus ancien refuse le module |
 | `sourceLabel` | Nom public du fournisseur, sans secret ; nom du module dans l’administration à défaut de `display` |
 | `display` | Facultatif : nom, description, icône, groupe, mots-clés, exemple et phrase vocale dans l’administration (voir [La présentation dans l’administration](#la-présentation-dans-ladministration)) |
-| `secrets` | Facultatif : jetons attendus dans `.env` (voir [Les secrets](#les-secrets)) |
+| `secrets` | Jetons facultatifs ou requis, communs au module ou propres à chaque source (voir [Les secrets](#les-secrets)) |
 | `configVersion` | Entier ≥ 1, à incrémenter quand les réglages changent de forme |
 | `configSchema` | JSON Schema des réglages d’une source |
 | `configDefaults` | Préremplissage du formulaire de création ; jamais fusionné avec une source existante |
@@ -81,7 +81,15 @@ Les schémas suivent JSON Schema 2020-12, compilés par Ajv en mode strict avec 
 
 Le module DOIT importer le contrat par les alias `#cornelius/addons` et `#cornelius/validation` (champ `imports` du `package.json`), toujours résolus vers le cœur qui le charge. Ses tests importent de même `#cornelius/testing` (voir [Tester un module](#tester-un-module)).
 
-Le chargeur lit `addons/`, puis le dossier des modules externes (`cornelius-modules` cloné à côté de Cornelius, ou `CORNELIUS_MODULES_DIR`), **au démarrage seulement** : redémarrer après tout ajout ou toute modification. Dans le dossier externe, un sous-dossier sans `index.ts` est ignoré sans message, et un identifiant déjà pris par un module de `addons/` est refusé. Un dossier dont le nom ne suit pas le motif (`_template`, `mon-module`) est ignoré sans message. Un dossier sans `index.ts`, une définition incomplète, un schéma qui ne compile pas ou un `id` différent du dossier sont refusés : la raison s’affiche dans **Modules** sous « Module non chargé » et dans le journal, et les autres modules se chargent normalement. Le chargeur ne vérifie ni les valeurs par défaut, ni la collecte, ni les longueurs de carte : les tests du module DOIVENT le faire.
+Le chargeur lit les modules **au démarrage**, dans cet ordre.
+
+1. Les modules livrés dans `addons/` gardent leur identifiant.
+2. Les modules [installés depuis le catalogue](README.md#installer-des-modules) sont chargés depuis la copie du dépôt sélectionnée par Cornelius.
+3. Le dossier local (`cornelius-modules` voisin ou `CORNELIUS_MODULES_DIR`) est parcouru en dernier. Si la version du catalogue a été chargée, Cornelius ignore la copie locale du même module. Pour tester vos modifications locales, désinstallez la version du catalogue puis redémarrez.
+
+Le chargeur ignore les dossiers dont le nom ne suit pas le motif (`_template`, `mon-module`) et les dossiers locaux sans `index.ts`. Le [gestionnaire du catalogue](../../server/module-store/store.ts) écarte les copies installées sans `index.ts` avant le chargement. Pour un module livré, le chargeur signale l’absence du point d’entrée sous **Modules → Module non chargé**. Cette rubrique indique aussi les autres motifs de refus, comme un identifiant réservé ou pris par un module livré, une définition incomplète, un schéma invalide ou un `id` différent du dossier. Les autres modules se chargent normalement.
+
+Le catalogue lit les métadonnées [sans exécuter le code](../../server/module-store/catalog.ts). Écrivez `version` et, s’il est nécessaire, `minCoreVersion` sous forme de chaînes littérales sur des lignes distinctes dans `index.ts`. Le chargeur ne vérifie ni les valeurs par défaut, ni la collecte, ni les longueurs de carte. Les tests du module DOIVENT le faire.
 
 ## Le formulaire des réglages
 
@@ -324,7 +332,9 @@ Pendant l’affichage, le cœur ([server/addons/ambient.ts](../../server/addons/
 
 ## Cache, erreurs et propriétaires
 
-La validité d’un succès vaut `freshMs`, ramenée entre 5 secondes et 24 heures, comptée depuis **la fin de la collecte**. Une donnée déjà ancienne chez le fournisseur DOIT être traitée par le module.
+Pour une lecture ordinaire, la durée de validité du relevé est `freshMs`, ramenée entre 5 secondes et 24 heures à partir de **la fin de la collecte**. Une donnée déjà ancienne chez le fournisseur DOIT être traitée par le module.
+
+Une question (`query`), un argument typé fourni ou une demande de lecture audio (`play`) déclenche une collecte propre à cet appel. Le cœur ne réutilise ni ne remplace le relevé de la source. Le [cache HTTP](#le-client-http) des requêtes GET reste indépendant et plafonné à 10 minutes. Le tableau décrit les lectures ordinaires.
 
 | Situation | Comportement |
 | --- | --- |
@@ -338,7 +348,7 @@ La validité d’un succès vaut `freshMs`, ramenée entre 5 secondes et 24 heur
 | Échec après un succès vide | Le relevé reste `empty` |
 | Source modifiée ou supprimée pendant la lecture | Résultat tardif ignoré |
 
-Modifier les réglages, le propriétaire ou l’identifiant d’une source efface son relevé. **Tester** force une collecte, alors qu’une question vocale peut utiliser le cache.
+Modifier les réglages, le propriétaire, l’identifiant ou le jeton propre à une source efface son relevé. Changer seulement le nom affiché ou l’affichage permanent le conserve. **Tester** force une collecte, qui peut utiliser le cache HTTP.
 
 Le propriétaire est choisi dans l’administration : le foyer ou une personne. La voix ne voit que les sources actives du foyer et de la personne reconnue. Sans identifiant de source, le cœur prend la seule source possible, sinon la seule de la personne ; sinon il répond « Plusieurs sources existent : précisez laquelle. ». Un identifiant inconnu donne « Source « … » inconnue pour ce module. ».
 
@@ -461,7 +471,7 @@ async collect(context) {
 | `title` | Ce qui joue, 1 à 80 caractères (« France Inter ») |
 | `subtitle` | `null` ou 1 à 120 caractères (« Le 7/9 », titre d’un épisode) |
 | `imageUrl` | `null` ou logo `https://` : PNG, JPEG, WebP ou GIF de 512 Kio au plus (SVG refusé) |
-| `directUrl` | Facultatif, `null` ou adresse directe `https://` (MP3, AAC…) du même programme qu’un flux HLS : une enceinte de Home Assistant la lit à la place de la liste HLS. Sans elle, un flux HLS reste sur le miroir |
+| `directUrl` | Facultatif sur la branche `beta` après 0.5.0. Adresse directe `https://` (MP3, AAC…) du même programme qu’un flux HLS pour une enceinte Home Assistant, ou `null`. Omettez ce champ sur la version publiée 0.5.0, qui le refuse même à `null` |
 | `kind` | `live` : flux sans fin (radio), baissé pendant une conversation ; `file` : fichier qui se termine (podcast, son), mis en pause pendant une conversation puis repris |
 
 Le cœur vérifie la demande ([schemas/addon-playback.schema.json](../../schemas/addon-playback.schema.json), puis https et absence d’identifiants). Ensuite :
@@ -470,7 +480,7 @@ Le cœur vérifie la demande ([schemas/addon-playback.schema.json](../../schemas
 | --- | --- |
 | Lecture à la demande | Toujours, même sans question ni argument : ni cache, ni regroupement, ni repli, rien d’enregistré ; le relevé de la source n’est pas touché |
 | Demande valide | Elle remplace ce qui jouait. Le **bandeau de lecture** du miroir remplace la carte du module (titre, précision, logo, bouton **Arrêter**) ; `present` sert encore, pour le cas sans `playback` |
-| Résultat de l’outil | Il attend que le miroir entende le flux (ou, pour un `file` demandé pendant la conversation, qu’il soit prêt à jouer), 8 secondes au plus : `succeeded` (« France Inter joue sur le miroir. »), `failed` avec la raison (« Flux introuvable. », « Liste de lecture (m3u, pls) non prise en charge. », « Flux chiffré (EXT-X-KEY) non pris en charge. »), ou `unknown` si le miroir ne répond pas |
+| Résultat sur le miroir | Il attend que le miroir entende le flux (ou, pour un `file` demandé pendant la conversation, qu’il soit prêt à jouer), 8 secondes au plus : `succeeded` (« France Inter joue sur le miroir. »), `failed` avec la raison (« Flux introuvable. », « Liste de lecture (m3u, pls) non prise en charge. », « Flux chiffré (EXT-X-KEY) non pris en charge. »), ou `unknown` si le miroir ne répond pas |
 | Pas de `playback` | Rien ne joue : la carte et la phrase du module, comme une lecture ordinaire (par exemple `empty: true` et « aucune station ne correspond ») |
 | Demande non conforme | Échec `malformed`, « Données reçues mais illisibles. » ; « Demande de lecture non conforme » au journal, avec le champ en cause |
 | `playback` d’un outil sans `play` | Ignoré |
@@ -508,9 +518,9 @@ Une adresse est lue en HLS quand son chemin finit par `.m3u8` (paramètres non c
 
 **Le journal** (origine « Lecteur audio ») note la demande, le début, l’échec et l’arrêt (voix, miroir, déconnexion du miroir, administration, nouvelle lecture, fin, erreur), avec l’hôte du flux seulement : jamais l’adresse complète, qui peut porter un jeton.
 
-**Limites actuelles.** Le miroir seulement : les satellites ne lisent que la voix de Cornelius, en PCM 16 kHz ; leur lecture demandera un transcodage par le serveur. Une seule lecture à la fois. Ni liste m3u ou pls, ni HLS chiffré ou à variables (`EXT-X-DEFINE`). Le module de démonstration [tests/e2e/modules/lecteur_demo](../../tests/e2e/modules/lecteur_demo/index.ts) est un exemple complet.
+**Sorties audio.** Une seule lecture à la fois. Sur la branche `beta`, une [enceinte configurée dans Home Assistant](../fonctionnalites/lecteur-audio.md#sur-une-enceinte-de-home-assistant) peut lire un flux direct. Pour un flux HLS sans `directUrl`, la lecture reste sur le miroir. Les satellites ne jouent pas ces flux. Les listes m3u et pls et le HLS chiffré ou à variables (`EXT-X-DEFINE`) ne sont pas pris en charge. Voir le [module de démonstration](../../tests/e2e/modules/lecteur_demo/index.ts).
 
-**Compatibilité.** Un module qui déclare `play` DOIT déclarer `minCoreVersion: '0.4.1'` : un cœur plus ancien ne lit pas `playback` et répondrait par la carte du module, sans rien jouer. Pour l’essayer sur la branche `beta` avant la publication de 0.4.1 (le cœur y annonce encore 0.4.0), omettez provisoirement `minCoreVersion`, ou laissez-le à la dernière version publiée, puis passez-le à `'0.4.1'` à la publication.
+**Compatibilité.** Un module qui déclare `play` DOIT indiquer au minimum `minCoreVersion: '0.4.1'`. Si le HLS est indispensable, choisissez `'0.5.0'`. Un module qui fournit aussi des flux directs peut garder `'0.4.1'` et préciser dans sa fiche quels postes demandent 0.5.0.
 
 **Tester.** `f.invoke('ecouter', { query: 'France Inter' })` rend `{ outcome, tool }` ; `outcome.playback` est la demande contrôlée, ou `null`. Une demande non conforme fait échouer l’appel en `malformed`, ce que `f.contract(outcome)` signale.
 
@@ -528,13 +538,19 @@ Déclarez chaque jeton dans `secrets` :
 | `optional` | Facultatif, faux par défaut : vrai quand le module fonctionne sans ce jeton, avec moins de fonctions (temps réel, avis…) |
 | `perSource` | Facultatif, faux par défaut : vrai quand le jeton peut être saisi séparément pour chaque source (par exemple une clé API par profil) |
 
-L’administration affiche alors « Ce module a besoin d’… » tant que le jeton manque, marque le module « Jeton manquant » et grise « Ajouter une source ». Elle ne voit jamais la valeur.
+Lorsqu’un jeton commun obligatoire manque, **Ajouter une source** reste grisé. Le badge tient compte des filtres de la rubrique **Modules**. Il indique « Jeton requis » si la sélection ne contient aucune source, « Jeton manquant » si au moins une source est active et « Désactivé » si toutes les sources de la sélection sont désactivées.
 
-Un jeton `optional` absent est seulement proposé : « Ce module peut utiliser … Il fonctionne sans, avec moins de fonctions. », sans badge « Jeton manquant » ni blocage de l’ajout d’une source. **Clés et accès → Clés et jetons** le marque « Facultatif ». Un cœur antérieur à 0.4.1 ignore le champ et traite le jeton comme requis : déclarez `minCoreVersion: '0.4.1'` si une source doit pouvoir être créée sans lui, sinon dites dans la fiche qu’il faut saisir le jeton sur un cœur plus ancien.
+Un jeton `optional` absent reste sous **Accès facultatifs**. Son absence ne bloque pas l’ajout d’une source. **Clés et accès → Ajouter une clé** indique « Facultatif » quand on sélectionne ce jeton. Un cœur antérieur à 0.4.1 ignore le champ et traite le jeton comme requis : déclarez `minCoreVersion: '0.4.1'` si une source doit pouvoir être créée sans lui, sinon dites dans la fiche qu’il faut saisir le jeton sur un cœur plus ancien.
 
-Un jeton `perSource` peut être saisi dans le formulaire de chaque source, en plus de la carte du module. `context.secret(name)` lit d’abord le jeton de la source, sinon celui du module (administration, puis variable `env` du fichier `.env`) : un foyer avec une seule clé partagée continue ainsi de fonctionner sans rien saisir par source. Le jeton de la source est stocké dans le `SecretStore` sous un nom interne lié à la source — jamais dans `addon_instances.config` —, masqué dans le journal dès qu’il est saisi, supprimé avec la source (et avec son profil), et n’apparaît dans l’administration que sous la forme « Configuré · …abcd » avec **Remplacer** et **Effacer**. Sans `optional`, une source ne s’enregistre pas sans son jeton, sauf si le module dispose déjà d’un jeton de repli. Ce champ est compatible avec `apiVersion: 1` : un cœur plus ancien ignore `perSource` et traite le jeton comme celui du module ; déclarez `minCoreVersion: '0.5.0'` si votre module en dépend. La recherche assistée (`search.find`) ne connaît pas encore la source : elle lit seulement le jeton du module. Un module qui propose une recherche doit donc pouvoir chercher avec le jeton du module, ou dire dans sa fiche qu’il faut en saisir un pour chercher.
+Avec `perSource: true`, la clé peut être saisie dans le formulaire de la source. Depuis Cornelius 0.5.0, `context.secret(name)` cherche d’abord la valeur propre à la source, puis celle du module saisie dans l’administration, puis la variable du fichier `.env`. Si le jeton est obligatoire, la source doit disposer d’une clé propre ou d’une clé commune. **Effacer** n’est proposé que pour un jeton facultatif ou si une clé commune existe.
 
-La déclaration suffit à brancher le jeton : il se saisit dans la carte du module ou dans **Clés et accès → Clés et jetons**, et sinon se lit dans la variable `env` du fichier `.env`. Il est masqué dans le journal dès qu’il est saisi. Les variables réservées au cœur (`OPENAI_API_KEY`, `CORNELIUS_ADMIN_PASSWORD`, `CORNELIUS_PERCEPTION_TOKEN`, `CORNELIUS_IMAGE_GENERATION_TOKEN`) sont ignorées. Documentez la variable, sans valeur, dans [.env.example](../../.env.example) et dans la fiche du module, et testez avec un jeton fictif : absent, refusé, accepté.
+Le `SecretStore` enregistre les clés saisies dans l’administration dans la base locale. La clé propre à la source reste séparée de `addon_instances.config` et disparaît avec la source ou son profil. Le journal masque les valeurs. L’administration montre au plus les quatre derniers caractères, pour les clés d’au moins douze caractères.
+
+Les versions antérieures à 0.5.0 ignorent `perSource`. Déclarez `minCoreVersion: '0.5.0'` si votre module en dépend. La recherche assistée (`search.find`) ne connaît pas la source. Si elle exige la clé commune, précisez-le dans la fiche.
+
+Une clé commune peut être ajoutée depuis la carte du module ou dans **Clés et accès → Ajouter une clé**. Pour un module externe, indiquez la variable dans sa fiche et utilisez des valeurs fictives dans les tests. Pour un module livré, documentez aussi la variable sans valeur dans [.env.example](../../.env.example).
+
+Le [serveur](../../server/app.ts) ignore les déclarations qui utilisent une variable réservée au cœur (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `LOCALIVE_API_KEY`, `CUSTOM_OPENAI_API_KEY`, `CORNELIUS_ADMIN_PASSWORD`, `CORNELIUS_PERCEPTION_TOKEN`, `CORNELIUS_IMAGE_GENERATION_TOKEN`, `CORNELIUS_TRIGGER_TOKEN`, `CORNELIUS_SMTP_PASSWORD`).
 
 Dans le module, un jeton requis absent DOIT lever `config_invalid`. Sans un jeton `optional`, le module DOIT répondre quand même avec ce qu’il sait faire, et DEVRAIT dire ce qui manque (« Horaire seulement : sans clé, ni avis ni temps réel. ») ; ses tests couvrent le jeton absent, refusé et accepté. La syntaxe `${secret:NOM}` et les variables `CORNELIUS_SECRET_<NOM>` sont réservées aux commandes HTTP : `context.secret()` ne les lit pas.
 
@@ -625,7 +641,7 @@ Une nouvelle `dataVersion` force une collecte, et l’ancien relevé n’est plu
 | La source redirige vers une autre adresse | Suivie (GET, trois fois au plus) ; refusée vers http ou pour un POST |
 | La réponse dépasse `maxBytes` | Coupée ; `response.truncated` vaut `true` |
 | Rien à signaler (`empty: true`) | Carte et phrase du module, statut `empty` ; sans phrase du module, « aucune donnée utile » |
-| Le jeton manque | « Jeton manquant », ajout de source grisé ; une source existante échoue en `config_invalid` |
+| Un jeton commun obligatoire manque | **Ajouter une source** reste grisé. Voir [les badges selon l’état des sources](#les-secrets) |
 | Le fournisseur ne répond pas | `timeout` après `timeoutMs` ; repli sur le dernier succès s’il existe |
 | Les données ne respectent pas `dataSchema` | Échec `malformed`, traité comme une panne : repli sur le dernier succès s’il existe |
 | La carte dépasse une limite | « Données reçues mais illisibles. », détail au journal |
