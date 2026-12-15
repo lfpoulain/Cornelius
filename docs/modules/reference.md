@@ -538,7 +538,7 @@ Déclarez chaque jeton dans `secrets` :
 | `optional` | Facultatif, faux par défaut : vrai quand le module fonctionne sans ce jeton, avec moins de fonctions (temps réel, avis…) |
 | `perSource` | Facultatif, faux par défaut : vrai quand le jeton peut être saisi séparément pour chaque source (par exemple une clé API par profil) |
 
-Lorsqu’un jeton commun obligatoire manque, **Ajouter une source** reste grisé. Le badge indique « Jeton requis » avant la première source ou « Jeton manquant » si une source active en dépend. Si toutes les sources sont désactivées, le badge reste « Désactivé ».
+Lorsqu’un jeton commun obligatoire manque, **Ajouter une source** reste grisé. Le badge tient compte des filtres de la rubrique **Modules**. Il indique « Jeton requis » si la sélection ne contient aucune source, « Jeton manquant » si au moins une source est active et « Désactivé » si toutes les sources de la sélection sont désactivées.
 
 Un jeton `optional` absent reste sous **Accès facultatifs**. Son absence ne bloque pas l’ajout d’une source. **Clés et accès → Ajouter une clé** indique « Facultatif » quand on sélectionne ce jeton. Un cœur antérieur à 0.4.1 ignore le champ et traite le jeton comme requis : déclarez `minCoreVersion: '0.4.1'` si une source doit pouvoir être créée sans lui, sinon dites dans la fiche qu’il faut saisir le jeton sur un cœur plus ancien.
 
