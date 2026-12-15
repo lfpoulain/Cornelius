@@ -4,7 +4,7 @@ Cette page décrit l’écoute d’une radio, d’un podcast ou d’un son sur l
 
 ## Ce qu’il faut
 
-Cornelius ne connaît aucune radio de lui-même : c’est un **module** qui sait où trouver les flux (une radio, un service de podcasts) et qui les propose à la voix. Installez-le depuis **Installer des modules** (voir [Le catalogue](../modules/README.md#le-catalogue)), puis ajoutez-lui une source comme pour tout module. Sans module de ce genre, Cornelius répond qu’il ne sait pas faire.
+Pour écouter une station, ouvrez [Installer des modules](../modules/README.md#installer-des-modules), installez [Radio](https://github.com/lfpoulain/cornelius-modules/blob/main/radio/README.md) et redémarrez Cornelius. Renseignez la clé de l’annuaire et ajoutez une source. Les flux directs nécessitent Cornelius 0.4.1 ou plus récent. La lecture HLS nécessite 0.5.0 ou plus récent. Un podcast demande un module qui fournit ses épisodes.
 
 Le son sort du haut-parleur choisi pour la voix (**Le miroir → Micro et haut-parleurs** dans l’administration). Le navigateur du miroir doit avoir été autorisé une fois avec **Activer la voix** : sans ce geste, il refuse de jouer un son, et Cornelius le dit.
 
@@ -52,8 +52,8 @@ Un flux HLS (`.m3u8`) reste sur le miroir, car la plupart des enceintes ne le li
 
 ## Ce qui n’est pas encore possible
 
-- Écouter sur un **satellite** : la lecture se fait seulement sur le miroir. Demandée à un satellite, Cornelius le dit.
-- Les listes de lecture m3u et pls : le module doit fournir le flux qu’elles contiennent. Les flux HLS (`.m3u8`, par exemple ICI Musique ou FIP) sont lus, sauf s’ils sont chiffrés.
+- Les **satellites** ne diffusent pas la musique. Demandez la lecture depuis le miroir.
+- Les listes de lecture m3u et pls, ainsi que les flux HLS chiffrés ou utilisant des variables. Le miroir lit les autres flux HLS dont le chemin se termine par `.m3u8`.
 - Plusieurs lectures en même temps.
 
 ## Si rien ne joue
