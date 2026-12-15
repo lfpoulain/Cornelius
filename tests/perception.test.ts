@@ -367,6 +367,108 @@ test('veille : un emplacement par flux, trames bornées et détections périmée
   ]);
 });
 
+test('diagnostic du mot d’appel : mesuré seulement pendant la lecture, nommé et validé', (t) => {
+  const f = fixture(t);
+  f.worker.message({ type: 'wake_status', ready: true, detail: null, threshold: 0.6 });
+  f.bridge.startWakeStream('salon-1', () => {}, { kind: 'satellite', label: () => 'Salon' });
+  f.bridge.startWakeStream('miroir-1', () => {});
+  const debugRequests = () =>
+    f.worker.sent.filter((value) => typeof value === 'string' && value.includes('"wake_debug"'))
+      .length;
+  // Personne ne lit : les trames passent sans être comptées, rien n’est demandé à la perception.
+  f.bridge.wakeAudio('miroir-1', Buffer.alloc(2560));
+  assert.equal(debugRequests(), 0);
+  let live = f.bridge.wakeDiagnostic();
+  assert.equal(debugRequests(), 1);
+  assert.deepEqual(
+    live.streams.map((stream) => [stream.label, stream.kind, stream.received, stream.analyzed]),
+    [
+      ['Miroir', 'mirror', 0, null],
+      ['Salon', 'satellite', 0, null],
+    ],
+  );
+  assert.deepEqual(
+    [live.connected, live.ready, live.threshold, live.windowSeconds],
+    [true, true, 0.6, 5],
+  );
+  // Deux secondes de trames du miroir, dont une partie perdue faute de place vers la perception.
+  for (let index = 0; index < 25; index++) {
+    f.worker.bufferedAmount = index % 5 === 0 ? 1_000_000 : 0;
+    f.bridge.wakeAudio('miroir-1', Buffer.alloc(2560));
+    f.advance(80);
+  }
+  f.worker.message({
+    type: 'wake_debug',
+    threshold: 0.6,
+    streams: [
+      {
+        streamId: 'miroir-1',
+        framesPerSecond: 10,
+        rmsDbfs: -42.5,
+        peakDbfs: -20,
+        bestScore: 0.41,
+        nearMisses: [0.33, 2, 'x'],
+      },
+      {
+        streamId: 'inconnu',
+        framesPerSecond: 12.5,
+        rmsDbfs: -30,
+        peakDbfs: -10,
+        bestScore: 0.1,
+        nearMisses: [],
+      },
+      {
+        streamId: 'salon-1',
+        framesPerSecond: 12.5,
+        rmsDbfs: 4,
+        peakDbfs: -10,
+        bestScore: 0.1,
+        nearMisses: [],
+      },
+    ],
+  });
+  live = f.bridge.wakeDiagnostic();
+  // Une seule demande par seconde à la perception.
+  assert.equal(debugRequests(), 2);
+  const [mirror, salon] = live.streams;
+  assert.deepEqual(
+    [mirror!.received, mirror!.forwarded, mirror!.analyzed, mirror!.rmsDbfs, mirror!.bestScore],
+    [12.5, 10, 10, -42.5, 0.41],
+  );
+  assert.deepEqual(
+    mirror!.nearMisses.map((miss) => miss.score),
+    [0.33],
+  );
+  // Un résumé hors bornes est ignoré : le satellite n’a rien d’analysé.
+  assert.deepEqual([salon!.analyzed, salon!.rmsDbfs], [0, null]);
+  // Plus lu depuis cinq secondes : les mesures sont oubliées et les trames ne sont plus comptées.
+  f.advance(6000);
+  f.bridge.wakeAudio('miroir-1', Buffer.alloc(2560));
+  f.worker.message({
+    type: 'wake_debug',
+    threshold: 0.6,
+    streams: [
+      {
+        streamId: 'miroir-1',
+        framesPerSecond: 1,
+        rmsDbfs: -1,
+        peakDbfs: -1,
+        bestScore: 0.9,
+        nearMisses: [0.5],
+      },
+    ],
+  });
+  live = f.bridge.wakeDiagnostic();
+  assert.deepEqual(
+    [live.streams[0]!.received, live.streams[0]!.bestScore, live.streams[0]!.nearMisses],
+    [0, null, []],
+  );
+  // Perception arrêtée : le diagnostic le dit.
+  f.worker.close();
+  live = f.bridge.wakeDiagnostic();
+  assert.deepEqual([live.connected, live.ready], [false, false]);
+});
+
 const unit = (index: number) => Array.from({ length: 128 }, (_, i) => (i === index ? 1 : 0));
 
 test('compléter un visage ajoute des vues, l’annulation libère la caméra', (t) => {

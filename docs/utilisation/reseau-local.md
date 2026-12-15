@@ -48,6 +48,7 @@ Un seul miroir est actif : en ouvrir un sur la tablette ferme celui de l’écra
 
 - **Windows** : au premier démarrage, Windows demande d’autoriser Node.js. Cochez « Réseaux privés » et confirmez. Vérifiez aussi que le réseau Wi‑Fi est classé « Privé » dans les paramètres Windows.
 - **Linux** : avec `ufw`, ouvrez le port au réseau local seulement, par exemple `sudo ufw allow from 192.168.1.0/24 to any port 3443 proto tcp`.
+- **Avec Localive** : le miroir échange sa voix directement avec Localive, en WebRTC. Sur la machine de Localive, le pare-feu doit laisser passer le port `8787` (TCP) et les ports UDP du WebRTC. Sous Windows, autorisez le Python de Localive (`.venv\Scripts\python.exe` de son dossier) sur les « Réseaux privés », comme Node.js. Sinon, le miroir affiche « Connexion trop longue. Réessayez. », alors que les satellites, qui passent par Cornelius, fonctionnent. Voir [Localive et Cornelius](https://github.com/lfpoulain/localive/blob/main/docs/cornelius.md).
 
 ## Désactiver l’accès réseau
 

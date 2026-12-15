@@ -239,6 +239,10 @@ export function registerHardware(
   app.get('/api/admin/recognition/live', { preHandler: requireAdmin }, async () => ({
     live: perception.recognitionLive(),
   }));
+  // Diagnostic du mot d’appel : des chiffres seulement, calculés tant que la carte les lit.
+  app.get('/api/admin/wake/live', { preHandler: requireAdmin }, async () => ({
+    live: perception.wakeDiagnostic(),
+  }));
   app.delete('/api/admin/enrollment', { preHandler: requireAdmin }, async () => {
     perception.cancelEnrollment();
     return { ok: true };

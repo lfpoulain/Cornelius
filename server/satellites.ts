@@ -445,8 +445,11 @@ export class SatelliteHub {
 
   /** Flux de veille du satellite dans la perception, avec son propre état openWakeWord. */
   private startWake(connection: Connection): boolean {
-    return this.deps.perception.startWakeStream(connection.streamId, (score) =>
-      this.deps.arbiter.detected({ score, accept: () => this.wakeAccepted(connection, score) }),
+    return this.deps.perception.startWakeStream(
+      connection.streamId,
+      (score) =>
+        this.deps.arbiter.detected({ score, accept: () => this.wakeAccepted(connection, score) }),
+      { kind: 'satellite', label: () => connection.satellite.name },
     );
   }
 
