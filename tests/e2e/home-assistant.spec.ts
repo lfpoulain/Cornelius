@@ -1,11 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { fakeHomeAssistant } from '../helpers/home-assistant';
+import { fakeHomeAssistant, haState } from '../helpers/home-assistant';
 import { login } from './env';
 
 test('connexion HA, sélection Assist, contrôle réel simulé et suppression du jeton', async ({
   page,
 }, testInfo) => {
   const fake = await fakeHomeAssistant();
+  const player = haState('media_player.salon', 'playing');
+  Object.assign(player.attributes, {
+    friendly_name: 'Enceinte du salon',
+    media_title: 'Les nuages',
+    media_artist: 'Essai',
+  });
+  fake.states.set(player.entity_id, player);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   try {
@@ -48,6 +55,14 @@ test('connexion HA, sélection Assist, contrôle réel simulé et suppression du
     await expect(module.getByText('lock.porte · Lecture seule')).toBeVisible();
     await expect(module.getByRole('button', { name: /^(Allumer|Éteindre) / })).toHaveCount(0);
     await expect(module.getByLabel('Autoriser Lampe du salon', { exact: true })).toHaveCount(0);
+    const speaker = module.getByLabel('Autoriser Enceinte du salon', { exact: true });
+    await expect(speaker).toHaveCount(0);
+    await types.getByRole('button', { name: 'Médias', exact: true }).click();
+    await expect(speaker).toBeVisible();
+    await expect(speaker).not.toBeChecked();
+    await expect(module.getByText('En lecture · Les nuages · Essai')).toBeVisible();
+    await expect(module.getByLabel('Autoriser lock.porte', { exact: true })).toHaveCount(0);
+    await expect(module.getByRole('button', { name: /^(Allumer|Éteindre) / })).toHaveCount(0);
     await types.getByRole('button', { name: 'Tout', exact: true }).click();
     // Commande manuelle avant toute autorisation donnée à Cornelius.
     await module.getByRole('button', { name: 'Allumer Prise du bureau', exact: true }).click();

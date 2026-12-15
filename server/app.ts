@@ -377,6 +377,13 @@ export async function createApp(
     logs.write('warn', 'addon', 'Fuseau horaire inconnu, Europe/Paris utilisé', { timeZone });
     timeZone = defaultTimeZone;
   }
+  const homeAssistant = new HomeAssistant(
+    new HomeAssistantRepository(db),
+    http,
+    logs,
+    undefined,
+    timeZone,
+  );
   const addonRuntime = new AddonRuntime({
     addons,
     instances: addonInstances,
@@ -385,19 +392,13 @@ export async function createApp(
     now,
     secretSource: addonSecret,
     timeZone,
+    homeAssistant,
   });
   const actionExecutor = new ActionExecutor(actionRepository, http, logs, Date.now, () =>
     actionSecrets(
       Object.fromEntries([...addonSecrets.keys()].map((name) => [name, addonSecret(name)])),
       process.env,
     ),
-  );
-  const homeAssistant = new HomeAssistant(
-    new HomeAssistantRepository(db),
-    http,
-    logs,
-    undefined,
-    timeZone,
   );
   homeAssistant.start();
   const imageGeneration = new ImageGeneration(
@@ -1134,7 +1135,10 @@ export async function createApp(
   perception.onVoiceIdentified = (interactionId, profileId) =>
     controller.voiceIdentified(interactionId, profileId);
 
-  registerHomeAssistant(app, homeAssistant, requireAdmin, () => controller.homeAssistantChanged());
+  registerHomeAssistant(app, homeAssistant, requireAdmin, () => {
+    ambient.invalidate(addonRuntime.homeAssistantChanged());
+    controller.homeAssistantChanged();
+  });
   satelliteGestures.register(app, requireAdmin);
   registerAgents(app, agents, requireAdmin);
   registerScreensaver(app, screensaver, controller, requireAdmin, googlePhotos);
@@ -1969,6 +1973,16 @@ export async function createApp(
     controller.setPrivacyMode(request.body.enabled);
     return controller.snapshot();
   });
+  app.patch(
+    '/api/admin/ambient-without-presence',
+    { preHandler: requireAdmin },
+    async (request, reply) => {
+      if (!privacySchema(request.body))
+        return reply.code(400).send({ error: 'Réglage de l’affichage permanent invalide.' });
+      controller.setAmbientWithoutPresence(request.body.enabled);
+      return controller.snapshot();
+    },
+  );
   app.patch('/api/admin/presence-timings', { preHandler: requireAdmin }, async (request, reply) => {
     if (!isPresenceTimings(request.body))
       return reply.code(400).send({

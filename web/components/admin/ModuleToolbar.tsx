@@ -104,12 +104,10 @@ export function ModuleToolbar({
           {plural(count, 'module')}
         </span>
       </div>
-      {(owner !== 'all' || view === 'permanent' || view === 'favorites') && (
+      {(owner !== 'all' || (view === 'favorites' && count > 0)) && (
         <p className="text-sm text-muted-foreground">
           {owner !== 'all' &&
             'Le choix de la personne filtre les sources. Les réglages communs restent partagés. '}
-          {view === 'permanent' &&
-            'Les sources du foyer s’affichent dès qu’une présence est détectée. Celles d’une personne apparaissent quand elle est reconnue.'}
           {view === 'favorites' &&
             count > 0 &&
             'À la prochaine ouverture, vos favoris apparaîtront en tête de leur groupe sur cet appareil.'}

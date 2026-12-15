@@ -170,6 +170,8 @@ Les souvenirs ne sont retenus qu’après une conversation avec une seule person
 
 Dépliez une ligne pour régler le module. **Favoris** retrouve les modules marqués d’une étoile dans ce navigateur. **Avec sources** montre ceux qui ont déjà des sources. **Sur le miroir** retrouve les sources actives configurées pour un affichage permanent. **Tous** rétablit les trois groupes.
 
+Dans **Sur le miroir**, activez **Afficher le foyer même sans présence détectée** pour conserver les informations du foyer quand la caméra est en veille. Par défaut, il faut une présence. Les sources personnelles exigent un visage reconnu. Voir [L’affichage permanent](../modules/README.md#laffichage-permanent).
+
 Quand il existe des profils, **Sources de** filtre les sources et propose le propriétaire d’un nouvel ajout. La recherche combine le module et le nom ou l’identifiant d’une source. Un formulaire ouvert garde ses valeurs et son propriétaire quand le filtre change.
 
 - **Au quotidien** regroupe notamment Heure, Météo, Transports, Ragator et Alarmes et rappels. Cliquez sur **Ajouter une source** pour créer par exemple une horloge ou un arrêt de bus. **Configurer** permet de la modifier. **Options de la source** donne accès à l’identifiant, au propriétaire et à l’état. Pour les sources compatibles, un interrupteur règle l’affichage permanent directement sur la ligne. Les jetons nécessaires se saisissent dans le module. Les autres figurent sous **Accès facultatifs**.

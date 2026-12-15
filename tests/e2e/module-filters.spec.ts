@@ -108,3 +108,31 @@ test('les réglages communs restent accessibles si la lecture des sources échou
   await page.getByRole('button', { name: 'Actualiser les sources' }).click();
   await expect(page.locator('#module-clock')).toBeVisible();
 });
+
+test('l’affichage du foyer sans présence est facultatif et persiste après rechargement', async ({
+  page,
+}) => {
+  await login(page, '/admin#modules');
+  const permanent = page.getByRole('button', { name: 'Sur le miroir', exact: true });
+  const toggle = page.getByRole('switch', {
+    name: 'Afficher le foyer même sans présence détectée',
+  });
+  await expect(permanent).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+  await permanent.click();
+  await expect(toggle).not.toBeChecked();
+  try {
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await page.reload();
+    await permanent.click();
+    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+  } finally {
+    await page.request.patch('/api/admin/ambient-without-presence', {
+      headers: { origin },
+      data: { enabled: false },
+    });
+  }
+});

@@ -64,7 +64,7 @@ Dans **Modules → Au quotidien**, vous trouverez notamment **Heure**, **Météo
 Champs communs :
 
 - « Nom affiché » : son aide indique la phrase à dire pour obtenir l’information à la voix ;
-- **Afficher en permanence sur le miroir** : l’information reste affichée, sans demande vocale, dès que son propriétaire est reconnu (ou pendant la présence pour une source du foyer) ;
+- **Afficher en permanence sur le miroir** garde l’information visible quand le miroir reconnaît le visage du propriétaire. Pour le foyer, une présence suffit. Dans **Modules → Sur le miroir**, vous pouvez aussi garder les informations du foyer visibles sans présence détectée.
 - **Options de la source** regroupe « Identifiant », « Propriétaire » (le foyer ou une personne) et « État ».
 
 Champs propres à chaque module :

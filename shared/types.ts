@@ -53,11 +53,12 @@ export interface PerceptionObservation {
   people: { trackId: string; profileId: string | null }[];
 }
 export interface PresenceView {
+  /** Profils reconnus par la caméra, sans les prénoms ajoutés à l’affichage par la voix. */
   recognizedProfileIds?: string[];
   state: 'absent' | 'present' | 'engaged';
   health: 'ok' | 'unavailable';
   peopleCount: number;
-  /** Personnes détectées, avec le profil reconnu et l'engagement retenu par le serveur. */
+  /** Personnes affichées. Le prénom peut venir de la voix seule. */
   people: { trackId: string; profileId: string | null; engaged: boolean }[];
   engagementId: string | null;
   observedAt: number | null;
@@ -121,6 +122,8 @@ export interface MirrorState {
   privacyMode: boolean;
   /** En veille, le mode voix peut masquer les personnes affichées tout en refusant le démarrage. */
   privacyBlocked?: boolean;
+  /** Affichage permanent des sources du foyer même sans présence détectée (désactivé par défaut). */
+  ambientWithoutPresence?: boolean;
   advancedAudioBuffer: boolean;
   /** Taille de l’orbe sur le miroir, en pourcentage (100 : taille d’origine). Absent : 100. */
   orbScale?: number;

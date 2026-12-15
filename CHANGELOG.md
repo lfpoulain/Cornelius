@@ -8,6 +8,9 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ### V1 en bêta
 
+- **Lecteurs Home Assistant.** Les lecteurs cochés acceptent les commandes vocales de lecture, de volume, de changement de piste et de source. En cas de nom ambigu, Cornelius demande une précision ([#89](https://github.com/lfpoulain/Cornelius/pull/89), par [cynik37](https://github.com/cynik37)).
+- **Capteurs Home Assistant.** Chaque source peut lire les appareils qui lui sont confiés, sans jeton supplémentaire. La restriction aux personnes reconnues protège aussi les relevés mémorisés ([#93](https://github.com/lfpoulain/Cornelius/pull/93), par [CasaMora](https://github.com/CasaMora)).
+- **Affichage sans présence.** Dans **Modules → Sur le miroir**, une option désactivée par défaut permet de laisser les informations du foyer sur le miroir quand la caméra est en veille. Les sources personnelles restent masquées tant qu’aucun visage autorisé n’est reconnu ([#91](https://github.com/lfpoulain/Cornelius/issues/91), par [CasaMora](https://github.com/CasaMora)).
 - **Première conversation.** Le guide distingue le regard, le mot « Cornelius » et l’identification facultative de la personne. Le diagnostic et les prérequis suivent le mode d’ouverture. Un parcours sans inscription est documenté pour Windows et Linux.
 - **Voix et modèles.** Choix du fournisseur et clé manquante réunis. Serveur Live, délégation et extraction des souvenirs sont repliés. La détection des modèles de mémoire ne modifie plus les choix enregistrés. Le blocage des services IA interrompt aussi la détection.
 - **Localive.** Choix direct dans *Voix et modèles*, adresse et jeton facultatif séparés d’OpenAI, découverte du moteur et des noms des voix. Les anciennes connexions Live conservent leurs réglages. La migration garde les choix précédents et compte le temps Localive séparément. [Configuration](docs/fonctionnalites/fournisseur-vocal.md#utiliser-localive).

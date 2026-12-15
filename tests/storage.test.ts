@@ -89,6 +89,43 @@ test('migration backs up an existing database consistently and does not back it 
   }
 });
 
+for (const variant of ['localive', 'affichage'] as const) {
+  test(`migration de la version 83 (${variant}) sans perdre le choix initial`, () => {
+    const directory = mkdtempSync(join(tmpdir(), 'cornelius-v83-'));
+    const path = join(directory, 'cornelius.sqlite');
+    let db = new DatabaseSync(path);
+    try {
+      const localive = before('localive_preferences');
+      const ambient = before('ambient_presence_preferences');
+      for (const sql of migrations.slice(0, localive)) db.exec(sql);
+      db.exec(migrations[variant === 'localive' ? localive : ambient]!);
+      db.exec('PRAGMA user_version = 83');
+      const settings = { baseUrl: 'http://127.0.0.1:9060/v1', voice: 'male' } as const;
+      const original = new SessionPreferences(db);
+      if (variant === 'localive') original.setVoiceProvider('localive', settings);
+      else original.setAmbientWithoutPresence(true);
+      db.close();
+
+      db = openDatabase(path);
+      const preferences = new SessionPreferences(db);
+      assert.equal(preferences.getAmbientWithoutPresence(), variant === 'affichage');
+      assert.equal(preferences.getVoiceProvider(), variant === 'localive' ? 'localive' : 'openai');
+      if (variant === 'localive') assert.deepEqual(preferences.getLocalive(), settings);
+      preferences.setAmbientWithoutPresence(true);
+      preferences.setVoiceProvider('localive', settings);
+      db.close();
+
+      db = openDatabase(path);
+      assert.equal(new SessionPreferences(db).getAmbientWithoutPresence(), true);
+      assert.deepEqual(new SessionPreferences(db).getLocalive(), settings);
+      assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, migrations.length);
+    } finally {
+      if (db.isOpen) db.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+}
+
 test('delegation mode migrates existing settings and persists all choices across restarts', () => {
   const directory = mkdtempSync(join(tmpdir(), 'cornelius-delegation-'));
   const path = join(directory, 'cornelius.sqlite');

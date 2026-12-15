@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import {
+  AddonCollectError,
   HEADER_NAME_PATTERN,
   REF_PATTERN,
   refFromLabel,
@@ -452,6 +453,8 @@ export function registerAddons(
         const snapshot = await runtime.test(instance);
         return { snapshot, error: instances.getError(instance.id) };
       } catch (error) {
+        if (error instanceof AddonCollectError)
+          return reply.code(400).send({ error: error.message });
         services.logs.write('error', 'addon', 'Test de module impossible', { error });
         return reply.code(400).send({ error: 'Test impossible.' });
       }

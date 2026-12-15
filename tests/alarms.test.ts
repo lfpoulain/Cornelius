@@ -511,6 +511,27 @@ test('miroir : minuteurs, prochain réveil et pense-bêtes du jour, selon qui es
   const empty = f.alarms.mirrorView(mirror(profiles, []))!;
   assert.deepEqual([empty.timers, empty.nextAlarm, empty.today], [[], null, []]);
 
+  // En veille, le profil précédent ne donne aucun droit sur le bandeau.
+  const idle = f.alarms.mirrorView({
+    ...mirror(profiles, [], sacha.id),
+    ambientWithoutPresence: true,
+  })!;
+  assert.deepEqual(
+    idle.timers.map((timer) => timer.id),
+    [pasta.id],
+  );
+  assert.equal(idle.nextAlarm, null);
+  assert.deepEqual(
+    idle.today.map((reminder) => reminder.text),
+    ['Poubelles'],
+  );
+
+  const group = f.alarms.mirrorView(mirror(profiles, [sacha.id, null]))!;
+  assert.deepEqual(
+    group.today.map((reminder) => reminder.text),
+    ['Poubelles'],
+  );
+
   const view = f.alarms.mirrorView(mirror(profiles, [sacha.id]))!;
   assert.deepEqual(view.timers, [{ id: pasta.id, label: 'pâtes', endsAt: start + 10 * minute }]);
   assert.deepEqual(view.nextAlarm && { time: view.nextAlarm.time, day: view.nextAlarm.day }, {

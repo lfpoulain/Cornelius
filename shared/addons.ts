@@ -148,6 +148,76 @@ export interface AddonCollectContext<
   play?: true;
   /** Fuseau horaire du foyer (IANA, par exemple « Europe/Paris »). */
   timeZone: string;
+  /**
+   * Lecture d'entités de Home Assistant par la connexion de Cornelius, sans jeton.
+   * Présente seulement quand le schéma de réglages déclare un champ au format
+   * `home-assistant-entity` ; seules les entités choisies dans les réglages de la source sont
+   * lisibles, et elles doivent être cochées dans la sélection Home Assistant de Cornelius.
+   */
+  homeAssistant?: AddonHomeAssistantReader;
+}
+
+/** Format d'un champ de réglages qui désigne une entité de Home Assistant (`sensor.salon`). */
+export const HOME_ASSISTANT_ENTITY_FORMAT = 'home-assistant-entity';
+
+/** État d'une entité de Home Assistant, lu par Cornelius : aucune commande possible. */
+export interface AddonHomeAssistantState {
+  entityId: string;
+  name: string;
+  /** État brut de Home Assistant (« 21.5 », « on », « unavailable »…). */
+  state: string;
+  unit: string | null;
+  deviceClass: string | null;
+  /** Attributs utiles seulement (températures, position, fin de minuterie…). */
+  attributes: Record<string, string | number | boolean | null>;
+  /** Dernier changement d'état connu (ISO 8601), ou `null`. */
+  lastChanged: string | null;
+}
+
+export interface AddonHomeAssistantReader {
+  /**
+   * État actuel d'une entité choisie dans les réglages de la source, ou `null` si elle n'existe
+   * plus dans Home Assistant. Rejette une `AddonCollectError` : `config_invalid` pour une entité
+   * non choisie dans la source ou absente de la sélection de Cornelius, `unavailable` quand
+   * l'intégration est coupée ou injoignable, `forbidden` en l'absence de profil autorisé.
+   */
+  state(entityId: string): Promise<AddonHomeAssistantState | null>;
+}
+
+/**
+ * Identifiants d'entités désignés par des réglages : chaque valeur d'un champ au format
+ * `home-assistant-entity`, y compris dans une liste ou une ligne d'objet.
+ */
+export function homeAssistantEntitiesOf(schema: unknown, value: unknown): string[] {
+  const found = new Set<string>();
+  const walk = (node: unknown, current: unknown, depth: number) => {
+    if (depth > 8 || !node || typeof node !== 'object') return;
+    const field = node as Record<string, unknown>;
+    if (field.format === HOME_ASSISTANT_ENTITY_FORMAT && typeof current === 'string' && current)
+      found.add(current);
+    if (Array.isArray(current) && field.items)
+      for (const item of current) walk(field.items, item, depth + 1);
+    if (field.properties && current && typeof current === 'object' && !Array.isArray(current))
+      for (const [key, child] of Object.entries(field.properties as Record<string, unknown>))
+        if (Object.hasOwn(current, key))
+          walk(child, (current as Record<string, unknown>)[key], depth + 1);
+  };
+  walk(schema, value, 0);
+  return [...found];
+}
+
+/** Le schéma déclare-t-il au moins un champ d'entité de Home Assistant ? */
+export function declaresHomeAssistant(schema: unknown): boolean {
+  const walk = (node: unknown, depth: number): boolean => {
+    if (depth > 8 || !node || typeof node !== 'object') return false;
+    const field = node as Record<string, unknown>;
+    if (field.format === HOME_ASSISTANT_ENTITY_FORMAT) return true;
+    if (field.items && walk(field.items, depth + 1)) return true;
+    return Object.values((field.properties ?? {}) as Record<string, unknown>).some((child) =>
+      walk(child, depth + 1),
+    );
+  };
+  return walk(schema, 0);
 }
 
 /**

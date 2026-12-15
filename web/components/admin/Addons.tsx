@@ -20,6 +20,7 @@ import type {
   HttpActionView,
   RunAction,
 } from './types';
+import { AmbientWithoutPresence } from './AmbientWithoutPresence';
 import { Actions } from './Actions';
 import { HomeAssistantSettings } from './HomeAssistant';
 import { VisionSettings } from './VisionSettings';
@@ -96,7 +97,7 @@ const builtIns = [
     group: 'home',
     name: 'Home Assistant',
     keywords:
-      'home assistant maison lumière lumières prises domotique capteur capteurs minuterie température',
+      'home assistant maison lumière lumières prises domotique capteur capteurs minuterie température média musique enceinte lecteur',
     householdOnly: true,
   },
   {
@@ -351,6 +352,7 @@ export function Addons({
         loading={loading}
         reload={reload}
       />
+      {view === 'permanent' && <AmbientWithoutPresence state={state} run={run} />}
       {state.player && (
         // Ce qu’un module fait jouer sur le miroir, arrêtable d’ici (téléphone, autre pièce).
         <div
@@ -839,7 +841,7 @@ function InstanceRow({
           />
           {instance.profileId
             ? 'Sur le miroir quand cette personne est reconnue'
-            : 'Sur le miroir dès qu’une présence est détectée'}
+            : 'Sur le miroir avec les informations du foyer'}
         </label>
       )}
       {testNote && (

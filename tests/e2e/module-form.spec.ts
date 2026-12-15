@@ -52,6 +52,78 @@ test('météo sur mobile, seul le mode de localisation choisi est enregistré', 
   }
 });
 
+test('un module ne propose que les entités cochées et attend un choix explicite pour chaque ligne', async ({
+  page,
+}) => {
+  let selected = ['sensor.salon'];
+  await page.route('**/api/admin/home-assistant', async (route) => {
+    const response = await route.fetch();
+    const view = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...view,
+        enabled: true,
+        selected,
+        entities: [
+          { id: 'sensor.salon', name: 'Salon', unit: '°C' },
+          { id: 'sensor.prive', name: 'Privé', unit: 'W' },
+        ],
+      },
+    });
+  });
+  await page.route('**/api/admin/addons', async (route) => {
+    const response = await route.fetch();
+    const catalog = await response.json();
+    const module = catalog.definitions.find((item: { id: string }) => item.id === 'formulaire');
+    const entity = { type: 'string', format: 'home-assistant-entity', title: 'Capteur' };
+    module.configSchema = {
+      properties: {
+        principal: entity,
+        autres: {
+          type: 'array',
+          title: 'Autres capteurs',
+          items: { type: 'object', properties: { entite: entity } },
+        },
+        note: { type: 'string', title: 'Note' },
+      },
+    };
+    module.configDefaults = {
+      principal: 'sensor.salon',
+      autres: [{ entite: 'sensor.prive' }],
+      note: 'sensor.prive',
+    };
+    await route.fulfill({ response, json: catalog });
+  });
+  await login(page, '/admin#modules');
+  const panel = page.locator('#module-formulaire');
+  await panel.locator('summary').first().click();
+  const add = panel.getByRole('button', { name: 'Ajouter une source' });
+  await add.click();
+  const form = panel.locator('form');
+  const inputs = form.getByRole('combobox', { name: 'Capteur', exact: true });
+  await expect(inputs).toHaveCount(2);
+  await expect(inputs.first().locator('option')).toHaveText([
+    'Choisir…',
+    'Salon (°C) · sensor.salon',
+  ]);
+  await expect(inputs.first()).toHaveValue('');
+  await expect(inputs.last()).toHaveValue('');
+  await inputs.first().selectOption('sensor.salon');
+  await form
+    .getByRole('group', { name: 'Autres capteurs' })
+    .getByRole('button', { name: 'Ajouter' })
+    .click();
+  await expect(inputs).toHaveCount(3);
+  await expect(inputs.last()).toHaveValue('');
+  await expect(form.locator('option[value="sensor.prive"]')).toHaveCount(0);
+  await form.getByRole('button', { name: 'Annuler', exact: true }).click();
+  selected = [];
+  await add.click();
+  await expect(form.getByText(/Cochez les appareils à partager/)).toBeVisible();
+  await expect(inputs.first().locator('option')).toHaveText(['Choisir…']);
+});
+
 test('un jeton commun suffit et la saisie propre à une source reste facultative', async ({
   page,
 }) => {

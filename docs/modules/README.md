@@ -136,6 +136,16 @@ powershell -ExecutionPolicy Bypass -File scripts\restart.ps1
 
 Les clés saisies dans l’administration sont enregistrées dans la base locale. Cornelius utilise en priorité la clé propre à la source, puis celle du module saisie dans l’administration, puis celle du fichier `.env`. Une valeur fournie uniquement par ce fichier y reste. L’administration montre les quatre derniers caractères des clés d’au moins douze caractères. [En savoir plus sur le stockage local](../reference/confidentialite.md).
 
+## Lire un capteur Home Assistant
+
+Si le module propose un champ **Home Assistant**, vous pouvez partager un capteur sans confier de jeton au module.
+
+1. Dans **Modules → Home Assistant**, cochez les appareils autorisés et enregistrez la sélection. Activez **Autoriser Cornelius à utiliser la sélection**.
+2. Ouvrez la source du module, choisissez chaque appareil dans la liste et enregistrez. Un module peut lire les valeurs choisies. Il ne peut envoyer aucune commande par ce moyen.
+3. Pour retirer l’accès à un appareil, décochez-le dans **Home Assistant** et enregistrez. Si le formulaire était déjà ouvert, rouvrez-le pour actualiser la liste.
+
+[Réserver aux personnes reconnues](../fonctionnalites/home-assistant.md#réserver-aux-personnes-reconnues) s’applique aussi aux sources du foyer. Dans ce cas, l’affichage sans présence ne donne pas accès à ces valeurs.
+
 ## Le foyer ou une personne
 
 - Une source **du foyer** sert à tout le monde.
@@ -156,16 +166,15 @@ Heure, Météo, Transports et la plupart des modules externes peuvent rester aff
 Ce qui s’affiche, et quand :
 
 - les sources du foyer s’affichent dès qu’une présence est confirmée devant le miroir ;
-- une source personnelle s’affiche quand sa propriétaire est reconnue ;
+- une source personnelle s’affiche quand la caméra reconnaît le visage de son propriétaire, même si sa voix suffit pour ouvrir la conversation.
 - quatre sources au plus sont visibles, sur le fond noir, à part des cartes de conversation ;
 - ni le micro, ni une conversation, ni OpenAI ne sont nécessaires. Finir une conversation en restant devant le miroir garde l’affichage.
 
-Ce qui le retire :
+Dans **Modules → Sur le miroir**, activez **Afficher le foyer même sans présence détectée** pour garder les sources permanentes et les échéances du foyer visibles quand la caméra est éteinte ou indisponible. Cette option est désactivée par défaut. Elle est utile si la [caméra ne s’allume qu’au mot d’appel](../fonctionnalites/reconnaissance-de-la-voix.md#caméra-seulement-au-mot-dappel).
 
-- le départ confirmé de la personne, la perte de sa reconnaissance, une panne de la caméra ou la fermeture de la page du miroir ;
-- le mode vie privée, dès que plusieurs personnes sont présentes : toute la zone est masquée.
+La perte de la reconnaissance retire les sources personnelles. Le mode vie privée masque toute la zone dès que plusieurs personnes sont détectées. La fermeture de la page du miroir interrompt la collecte. L’économiseur d’écran masque la zone sans arrêter la collecte.
 
-Les données se renouvellent seules, à la fin de leur durée de validité, tant que la source est visible. Ce qui dépend de l’heure suit l’heure sans attendre : l’horloge change à chaque minute, le compte à rebours des bus aussi, la météo passe au jour suivant à minuit, « Ce soir » apparaît à 17 h pour les poubelles. Les heures sont celles du foyer (`CORNELIUS_TIMEZONE`, Europe/Paris par défaut). Personne devant le miroir : aucune collecte. En cas de souci, le miroir indique « Actualisation… », « Aucune donnée disponible », « Source indisponible » ou « Dernière donnée connue » avec son ancienneté. Après une panne, les nouvelles tentatives s’espacent : 30 secondes, puis 1, 2 et 4 minutes, enfin 5 minutes au plus.
+Les données se renouvellent seules, à la fin de leur durée de validité, tant que la source est visible. Ce qui dépend de l’heure suit l’heure sans attendre : l’horloge change à chaque minute, le compte à rebours des bus aussi, la météo passe au jour suivant à minuit, « Ce soir » apparaît à 17 h pour les poubelles. Les heures sont celles du foyer (`CORNELIUS_TIMEZONE`, Europe/Paris par défaut). Personne devant le miroir : aucune collecte, sauf pour les sources du foyer quand l’option « sans présence » est active. En cas de souci, le miroir indique « Actualisation… », « Aucune donnée disponible », « Source indisponible » ou « Dernière donnée connue » avec son ancienneté. Après une panne, les nouvelles tentatives s’espacent : 30 secondes, puis 1, 2 et 4 minutes, enfin 5 minutes au plus.
 
 ## Écouter une radio ou un podcast
 

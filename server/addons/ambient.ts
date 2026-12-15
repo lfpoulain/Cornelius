@@ -26,15 +26,25 @@ export class AmbientModules {
     private readonly now: () => number = Date.now,
   ) {}
 
-  private instances(state: MirrorState): AddonInstance[] {
-    const profile = ambientProfile(state);
+  private instances(profile: string | null | undefined): AddonInstance[] {
     return profile === undefined ? [] : this.runtime.ambientInstances(profile);
+  }
+
+  /** Un relevé effacé ne doit pas attendre la date de validité de l'ancien cache. */
+  invalidate(ids: string[]): void {
+    for (const id of ids) {
+      this.jobs.get(id)?.abort.abort();
+      this.jobs.delete(id);
+    }
   }
 
   /** Filtrage à chaque projection, avant toute émission HTTP ou WebSocket. */
   view(state: MirrorState): AmbientDisplay[] {
     if (this.disposed) return [];
-    const displays = this.instances(state).map((instance) => this.runtime.ambientDisplay(instance));
+    const profile = ambientProfile(state);
+    const displays = this.instances(profile).map((instance) =>
+      this.runtime.ambientDisplay(instance, !!profile),
+    );
     // L'instant le plus proche où une présentation cesse d'être juste (« ce soir » à 17 h).
     const now = this.now();
     const times = displays
@@ -57,14 +67,9 @@ export class AmbientModules {
       this.jobs.clear();
       this.profile = profile;
     }
-    const instances = this.instances(state);
+    const instances = this.instances(profile);
     const desired = new Map(instances.map((instance) => [instance.id, JSON.stringify(instance)]));
-    for (const [id, job] of this.jobs) {
-      if (desired.get(id) !== job.key) {
-        job.abort.abort();
-        this.jobs.delete(id);
-      }
-    }
+    for (const [id, job] of this.jobs) if (desired.get(id) !== job.key) this.invalidate([id]);
     for (const instance of instances) {
       let job = this.jobs.get(instance.id);
       if (!job) {
@@ -78,7 +83,7 @@ export class AmbientModules {
         this.jobs.set(instance.id, job);
       }
       if (job.pending || job.nextAttempt > this.now()) continue;
-      const snapshot = this.runtime.ambientSnapshot(instance);
+      const snapshot = this.runtime.ambientSnapshot(instance, !!profile);
       if (
         snapshot?.data &&
         snapshot.validUntil &&
@@ -89,7 +94,7 @@ export class AmbientModules {
       const current = job;
       current.pending = true;
       void this.runtime
-        .refreshAmbient(instance, current.abort.signal)
+        .refreshAmbient(instance, current.abort.signal, !!profile)
         .then((result) => {
           const success =
             (result.status === 'ready' || result.status === 'empty') &&

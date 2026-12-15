@@ -275,6 +275,11 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ enabled }),
     }),
+  ambientWithoutPresence: (enabled: boolean) =>
+    request<StateEvent>('/api/admin/ambient-without-presence', {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    }),
   auth: (role: Role) => request<{ role: Role | null }>(`/api/auth?role=${role}`),
   login: (password: string) => post<{ role: Role }>('/api/login', { password }),
   logout: () => post<void>('/api/logout', {}),
