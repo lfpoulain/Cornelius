@@ -270,19 +270,28 @@ function normalizeLabel(value: string): string {
     .trim();
 }
 
-function resolveSource(requested: string, available?: string[]): string | null {
+type SourceResolution =
+  | { kind: 'ok'; source: string }
+  | { kind: 'empty' }
+  | { kind: 'ambiguous'; candidates: string[] }
+  | { kind: 'not_found' };
+
+function resolveSource(requested: string, available?: string[]): SourceResolution {
   const wanted = requested.trim();
-  if (!wanted) return null;
-  if (!available?.length) return wanted;
+  if (!wanted) return { kind: 'not_found' };
+  if (!available?.length) return { kind: 'empty' };
   const target = normalizeLabel(wanted);
-  if (!target) return null;
-  const exact = available.find((item) => normalizeLabel(item) === target);
-  if (exact) return exact;
-  const partial = available.find((item) => {
+  if (!target) return { kind: 'not_found' };
+  const exactMatches = available.filter((item) => normalizeLabel(item) === target);
+  if (exactMatches.length === 1) return { kind: 'ok', source: exactMatches[0]! };
+  if (exactMatches.length > 1) return { kind: 'ambiguous', candidates: exactMatches };
+  const matches = available.filter((item) => {
     const norm = normalizeLabel(item);
     return norm.includes(target) || target.includes(norm);
   });
-  return partial ?? null;
+  if (matches.length === 1) return { kind: 'ok', source: matches[0]! };
+  if (matches.length > 1) return { kind: 'ambiguous', candidates: matches };
+  return { kind: 'not_found' };
 }
 /** Longueur maximale d'un état dans Home Assistant : un capteur texte est lu en entier. */
 const STATE_MAX = 255;
@@ -1406,14 +1415,29 @@ export class HomeAssistant {
           break;
         case 'select_source': {
           service = 'select_source';
-          resolvedSource = resolveSource(args.source!, entity.sourceList);
-          if (!resolvedSource)
+          const resolution = resolveSource(args.source!, entity.sourceList);
+          if (resolution.kind === 'empty')
+            return tool(
+              'failed',
+              'Ce lecteur n’indique aucune source ou enceinte disponible.',
+              { availableSources: [] },
+              'invalid_params',
+            );
+          if (resolution.kind === 'ambiguous')
+            return tool(
+              'failed',
+              `Plusieurs sources correspondent à « ${args.source} » : ${resolution.candidates.join(', ')}.`,
+              { availableSources: resolution.candidates },
+              'invalid_params',
+            );
+          if (resolution.kind === 'not_found')
             return tool(
               'failed',
               `Appareil ou source « ${args.source} » introuvable sur ce lecteur.`,
               { availableSources: entity.sourceList ?? [] },
               'invalid_params',
             );
+          resolvedSource = resolution.source;
           payload.source = resolvedSource;
           break;
         }

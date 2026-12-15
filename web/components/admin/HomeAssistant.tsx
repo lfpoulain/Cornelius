@@ -20,19 +20,21 @@ import { PlayerOutputsSettings } from './PlayerOutputsSettings';
 import type { RunAction } from './types';
 
 const kindLabel = (entity: HomeAssistantEntity) =>
-  !isControllable(entity)
-    ? 'Lecture seule'
-    : entity.domain === 'scene'
-      ? 'Scène'
-      : entity.domain === 'script'
-        ? 'Script'
-        : entity.domain === 'input_boolean'
-          ? 'Mode'
-          : entity.domain === 'fan'
-            ? 'Ventilateur'
-            : entity.brightness
-              ? 'Luminosité réglable'
-              : 'Marche / arrêt';
+  entity.domain === 'media_player'
+    ? 'Lecteur média'
+    : !isControllable(entity)
+      ? 'Lecture seule'
+      : entity.domain === 'scene'
+        ? 'Scène'
+        : entity.domain === 'script'
+          ? 'Script'
+          : entity.domain === 'input_boolean'
+            ? 'Mode'
+            : entity.domain === 'fan'
+              ? 'Ventilateur'
+              : entity.brightness
+                ? 'Luminosité réglable'
+                : 'Marche / arrêt';
 const actionLabel = (entity: HomeAssistantEntity, action: 'turn_on' | 'turn_off') =>
   entity.domain === 'scene'
     ? 'Activer'
@@ -77,7 +79,7 @@ function sensorLabel(entity: HomeAssistantEntity): string {
       typeof entity.attributes?.media_title === 'string' ? entity.attributes.media_title : null;
     const artist =
       typeof entity.attributes?.media_artist === 'string' ? entity.attributes.media_artist : null;
-    const track = title ? (artist ? `${title} — ${artist}` : title) : null;
+    const track = title ? (artist ? `${title} · ${artist}` : title) : null;
     const labels: Record<string, string> = {
       playing: 'En lecture',
       paused: 'En pause',
@@ -106,6 +108,7 @@ function sensorLabel(entity: HomeAssistantEntity): string {
 const kinds = [
   { value: 'all', label: 'Tout' },
   { value: 'devices', label: 'Lumières et prises' },
+  { value: 'media', label: 'Médias' },
   { value: 'sensors', label: 'Capteurs' },
 ] as const;
 
@@ -216,7 +219,10 @@ export function HomeAssistantSettings({
         (!selectedOnly ||
           selected.includes(entity.id) ||
           !!view.newEntities?.includes(entity.id)) &&
-        (kind === 'all' || (kind === 'devices') === isControllable(entity)) &&
+        (kind === 'all' ||
+          (kind === 'devices' && isControllable(entity)) ||
+          (kind === 'media' && entity.domain === 'media_player') ||
+          (kind === 'sensors' && !isControllable(entity) && entity.domain !== 'media_player')) &&
         (entity.name + ' ' + entity.id + ' ' + (entity.aliases ?? []).join(' '))
           .toLocaleLowerCase('fr')
           .includes(search.toLocaleLowerCase('fr')),

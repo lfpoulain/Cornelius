@@ -1125,4 +1125,75 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
     false,
   );
   assert.equal(unauth.status, 'failed');
+
+  f.home.setAccess({ knownPeopleOnly: false, revision: f.home.view().revision });
+  f.fake.states.set('media_player.spotify', {
+    ...player,
+    attributes: {
+      ...player.attributes,
+      source_list: ['Salon principal', 'Enceinte salon TV', 'Cuisine'],
+    } as unknown as typeof base.attributes,
+  });
+  await f.home.refresh();
+  const callsBeforeAmbig = f.fake.calls.length;
+  const ambigRes = await f.home.run(
+    {
+      entityId: 'media_player.spotify',
+      action: 'select_source',
+      volumePct: null,
+      source: 'salon',
+    },
+    signal(),
+    'home_assistant__media',
+  );
+  assert.equal(ambigRes.status, 'failed');
+  assert.equal(ambigRes.error?.code, 'invalid_params');
+  assert.deepEqual(ambigRes.result?.availableSources, ['Salon principal', 'Enceinte salon TV']);
+  assert.equal(f.fake.calls.length, callsBeforeAmbig);
+
+  f.fake.states.set('media_player.spotify', {
+    ...player,
+    attributes: {
+      media_title: 'Test',
+    } as unknown as typeof base.attributes,
+  });
+  await f.home.refresh();
+  const callsBeforeEmpty = f.fake.calls.length;
+  const emptySrcRes = await f.home.run(
+    {
+      entityId: 'media_player.spotify',
+      action: 'select_source',
+      volumePct: null,
+      source: 'Salon',
+    },
+    signal(),
+    'home_assistant__media',
+  );
+  assert.equal(emptySrcRes.status, 'failed');
+  assert.equal(emptySrcRes.error?.code, 'invalid_params');
+  assert.equal(f.fake.calls.length, callsBeforeEmpty);
+
+  f.fake.states.set('media_player.spotify', {
+    ...player,
+    attributes: {
+      ...player.attributes,
+      source_list: ['Entrée', 'Entree', 'Salon'],
+    } as unknown as typeof base.attributes,
+  });
+  await f.home.refresh();
+  const callsBeforeAccent = f.fake.calls.length;
+  const accentRes = await f.home.run(
+    {
+      entityId: 'media_player.spotify',
+      action: 'select_source',
+      volumePct: null,
+      source: 'entrée',
+    },
+    signal(),
+    'home_assistant__media',
+  );
+  assert.equal(accentRes.status, 'failed');
+  assert.equal(accentRes.error?.code, 'invalid_params');
+  assert.deepEqual(accentRes.result?.availableSources, ['Entrée', 'Entree']);
+  assert.equal(f.fake.calls.length, callsBeforeAccent);
 });

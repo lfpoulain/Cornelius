@@ -6,6 +6,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-15 : lecteurs média de Home Assistant
+
+**Ajouté**
+
+- **Lecteurs média Home Assistant** (`media_player`) : pilotage vocal des lecteurs cochés dans l’administration (lecture, pause, bascule, piste suivante ou précédente, volume, mode aléatoire, choix d’enceinte ou de source), lecture de l’état en cours (titre, artiste, album, source) et confirmation par relecture après chaque commande ([Home Assistant : piloter les enceintes et lecteurs (`media_player`) #83](https://github.com/lfpoulain/Cornelius/issues/83), par [cynik37](https://github.com/cynik37)).
+
 ### V1 en bêta
 
 - **Première conversation.** Le guide distingue le regard, le mot « Cornelius » et l’identification facultative de la personne. Le diagnostic et les prérequis suivent le mode d’ouverture. Un parcours sans inscription est documenté pour Windows et Linux.
