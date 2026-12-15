@@ -9,7 +9,6 @@ import { Camera } from './Camera';
 import { EngagementSettings } from './EngagementSettings';
 import { RecognitionSettings } from './RecognitionSettings';
 import { PrivacyMode } from './PrivacyMode';
-import { AmbientWithoutPresence } from './AmbientWithoutPresence';
 import { SessionMode } from './SessionMode';
 import { AdmissionSoundSettings } from './AdmissionSoundSettings';
 import { GreetingSettings } from './GreetingSettings';
@@ -63,7 +62,6 @@ export function Devices({
       <SessionMode state={state} status={status} run={run} />
       <SilenceCloseSettings state={state} run={run} />
       <PrivacyMode state={state} run={run} />
-      <AmbientWithoutPresence state={state} run={run} />
       <div className="admin-voice-columns">
         <GreetingSettings state={state} run={run} />
         <AdmissionSoundSettings state={state} run={run} />

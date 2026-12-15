@@ -97,8 +97,8 @@ En haut de l’écran, des informations restent visibles sans rien demander, com
 
 - Chaque information porte le nom donné à sa source (par exemple « Météo maison »), puis sa valeur et l’heure du relevé (« Relevé 06/10 08:15 »).
 - Une valeur qui n’a pas pu être rafraîchie reste affichée avec son ancienneté : « Dernière donnée connue, il y a 12 min ». Les autres états possibles sont « Actualisation… », « Aucune donnée disponible » et « Source indisponible ».
-- Les sources du foyer s’affichent dès qu’une personne est devant le miroir. Les sources personnelles s’affichent quand leur propriétaire est reconnu.
-- Rien ne s’affiche quand personne n’est détecté, quand la caméra est éteinte en veille (avec « Cornelius » ouvert à tout le monde, sans reconnaissance), ni en mode vie privée quand plusieurs personnes sont présentes.
+- Par défaut, les sources du foyer apparaissent quand une personne est devant le miroir. Dans **Modules → Sur le miroir**, activez **Afficher le foyer même sans présence détectée** pour les garder visibles quand la caméra est en veille. Cette option vaut aussi pour le bandeau des alarmes et rappels du foyer.
+- Les sources personnelles exigent que la caméra reconnaisse le visage de leur propriétaire. En mode vie privée, la présence de plusieurs personnes masque toute la zone. L’économiseur d’écran la masque également.
 
 L’affichage se règle source par source, dans l’administration : Modules → (le module) → Configurer → « Afficher en permanence sur le miroir ». Il est désactivé par défaut. Voir [Les modules](../modules/README.md).
 

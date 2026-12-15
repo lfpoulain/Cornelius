@@ -184,13 +184,7 @@ export function durationWords(ms: number): string {
 
 /** Le propriétaire est seul devant le miroir et reconnu : le texte de son rappel peut s'afficher. */
 export function ownerAlone(state: MirrorState, profileId: string): boolean {
-  const presence = state.presence;
-  return (
-    state.dataProfileId === profileId &&
-    presence.health === 'ok' &&
-    presence.peopleCount === 1 &&
-    presence.people[0]?.profileId === profileId
-  );
+  return state.presence.peopleCount === 1 && ambientProfile(state) === profileId;
 }
 
 /** Demande refusée, avec le message à afficher et le champ en cause. */
@@ -445,7 +439,7 @@ export class Alarms {
           soft: alarm.kind === 'reminder',
         };
       });
-    // Informations permanentes : seulement devant le miroir, celles du foyer et de la personne.
+    // Les échéances du foyer suivent la même règle de présence que les modules.
     const profile = ambientProfile(state);
     const waiting =
       profile === undefined
@@ -483,7 +477,12 @@ export class Alarms {
         }
       : null;
     const todayReminders = waiting
-      .filter((alarm) => alarm.kind === 'reminder' && sameDay(alarm.nextAt!, date))
+      .filter(
+        (alarm) =>
+          alarm.kind === 'reminder' &&
+          sameDay(alarm.nextAt!, date) &&
+          (alarm.profileId === null || ownerAlone(state, alarm.profileId)),
+      )
       .map((alarm) => ({
         id: alarm.id,
         at: alarm.nextAt!,

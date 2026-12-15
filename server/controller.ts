@@ -660,6 +660,19 @@ export class SessionController {
       imageGeneration: this.imageActivity ? { ...this.imageActivity } : null,
       diagnostic: this.diagnostic,
     };
+    // La voix complète le prénom à l’écran, jamais la liste des visages reconnus ni
+    // l’observation qui donne accès aux informations personnelles.
+    const only = voice && state.presence.peopleCount === 1 ? state.presence.people[0] : null;
+    if (
+      only?.profileId === null &&
+      ['connecting', 'ready', 'closing'].includes(this.session.phase) &&
+      this.voiceProfileId !== null &&
+      this.profile?.id === this.voiceProfileId &&
+      this.selection === 'automatic'
+    ) {
+      only.profileId = this.voiceProfileId;
+      only.engaged = engaged;
+    }
     state.ambientDisplays = this.ambientProjection?.(state) ?? [];
     const alarms = this.alarmsProjection?.(state);
     if (alarms) state.alarms = alarms;
@@ -946,18 +959,6 @@ export class SessionController {
     if (this.cameraOnWake && this.session.phase === 'idle' && this.observation)
       this.observation = { ...this.observation, presence: false, people: [] };
     this.confirmVoiceProfile(people);
-    // Le prénom peut apparaître sur le miroir sans que la caméra ait confirmé le visage.
-    // La mémoire se fie à l’observation brute, jamais à cette projection pour l’affichage.
-    const only = this.observation?.people.length === 1 ? this.observation.people[0]! : null;
-    if (
-      ['connecting', 'ready', 'closing'].includes(this.session.phase) &&
-      only &&
-      only.profileId === null &&
-      this.voiceProfileId !== null &&
-      this.profile?.id === this.voiceProfileId &&
-      this.selection === 'automatic'
-    )
-      only.profileId = this.voiceProfileId;
     this.publish();
   }
 
@@ -1159,8 +1160,8 @@ export class SessionController {
     this.tick();
   }
   setAmbientWithoutPresence(enabled: boolean): void {
-    this.ambientWithoutPresence = enabled;
     this.preferences?.setAmbientWithoutPresence?.(enabled);
+    this.ambientWithoutPresence = enabled;
     this.publish();
   }
   setPrivacyMode(enabled: boolean): void {

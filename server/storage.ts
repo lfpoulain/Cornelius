@@ -606,7 +606,13 @@ export function openDatabase(path: string): DatabaseSync {
       }
       db.exec('BEGIN IMMEDIATE');
       try {
-        for (let index = version; index < migrations.length; index++) {
+        // La PR #92 et Localive ont toutes deux utilisé la version 83. Une base de
+        // cette PR a déjà le réglage d'affichage mais n'a pas reçu la migration Localive.
+        const missingLocalive =
+          version === 83 &&
+          !db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'localive_preferences'").get();
+        const first = missingLocalive ? version - 1 : version;
+        for (let index = first; index < migrations.length; index++) {
           db.exec(migrations[index]!);
           db.exec(`PRAGMA user_version = ${index + 1}`);
         }

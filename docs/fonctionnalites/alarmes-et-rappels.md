@@ -65,7 +65,7 @@ Au-dessus des [informations permanentes](../utilisation/miroir.md#les-informatio
 - **Réveil** : l’heure du prochain réveil et son jour (« 07:00 », « demain »).
 - **Aujourd’hui** : les pense-bêtes du jour, avec leur heure (trois au plus).
 
-Comme les informations permanentes, ce bandeau ne s’affiche que devant une personne : les échéances du foyer pour tout le monde, celles d’une personne quand elle est reconnue. Rien quand personne n’est détecté, ni en mode vie privée quand plusieurs personnes sont présentes.
+Par défaut, ce bandeau apparaît en présence de quelqu’un. Dans **Modules → Sur le miroir**, activez **Afficher le foyer même sans présence détectée** pour garder les échéances du foyer visibles quand la caméra est en veille. Le texte d’un rappel personnel reste masqué si son propriétaire n’est pas seul et reconnu par la caméra. Le mode vie privée masque tout le bandeau quand plusieurs personnes sont présentes. Cette option ne change pas les sonneries.
 
 ## Manquées et arrêts du serveur
 

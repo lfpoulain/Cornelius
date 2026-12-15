@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import type { ImageCard, LunaCardRequest, PerceptionObservation, Scope } from '../shared/types.js';
+import { ambientProfile } from '../shared/ambient.js';
+import { ownerAlone } from '../server/alarms.js';
 import { SessionController, type SessionTransport } from '../server/controller.js';
 import { openDatabase, ProfileRepository, SessionPreferences } from '../server/storage.js';
 
@@ -1966,6 +1968,7 @@ test('vie privée : une image de groupe ne confirme pas une voix, même avant la
 
 test('vie privée : le visage de secours attend une personne seule après le mot d’appel', (t) => {
   const f = voiceFixture(t, false);
+  f.controller.setAmbientWithoutPresence(true);
   f.controller.setPrivacyMode(true);
   f.controller.setOpening({
     trigger: 'voice',
@@ -1979,6 +1982,9 @@ test('vie privée : le visage de secours attend une personne seule après le mot
   assert.equal(f.state().dataProfileId, null);
   assert.equal(f.controller.isWakeCheckPending(), true);
   assert.equal(f.state().privacyBlocked, true);
+  // La caméra de veille masque les visages à l’écran, le groupe reste détecté.
+  assert.equal(f.state().presence.peopleCount, 0);
+  assert.equal(ambientProfile(f.state()), undefined);
   f.see([f.bob.id]);
   assert.equal(f.state().privacyBlocked, false);
   assert.equal(f.transport.opened.length, 1);
@@ -2189,6 +2195,23 @@ test('mode voix seule : la voix donne tout de suite accès aux données personne
   assert.equal(f.controller.isCameraConfirms(), false);
   assert.equal(f.controller.wakeDetected(undefined, { profileId: f.alice.id }), true);
   assert.equal(f.controller.dataProfile()?.id, f.alice.id);
+});
+
+test('le prénom donné par la voix ne suffit pas pour l’affichage permanent et les rappels', (t) => {
+  const f = voiceFixture(t, false);
+  f.controller.setAmbientWithoutPresence(true);
+  const id = f.alice.id;
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: id }), true);
+  f.ready();
+  for (const face of [null, id, null]) {
+    f.see([face]);
+    const state = f.state();
+    assert.equal(state.dataProfileId, id);
+    assert.equal(state.presence.people[0]?.profileId, id);
+    assert.deepEqual(state.presence.recognizedProfileIds, face ? [id] : []);
+    assert.equal(ambientProfile(state), face);
+    assert.equal(ownerAlone(state, id), face === id);
+  }
 });
 
 test('la confirmation par le visage ne change pas entre l’ouverture et la fin de la conversation', (t) => {

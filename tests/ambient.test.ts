@@ -33,6 +33,7 @@ function fixture(t: TestContext, definition = addon) {
       close: () => {},
     },
     clock,
+    new SessionPreferences(db),
   );
   controller.setBrowserAudioReady(false);
   const calls: AddonHttpRequest[] = [];
@@ -441,6 +442,9 @@ test('sans présence détectée : rien par défaut, les seules sources du foyer 
   );
   assert.equal(f.calls.length, 1);
   assert.ok(f.calls.every((call) => call.url.endsWith('/foyer')));
+  f.controller.setAmbientWithoutPresence(false);
+  assert.deepEqual(f.view(), []);
+  f.controller.setAmbientWithoutPresence(true);
 
   // Une personne non reconnue n'y change rien.
   await f.recognize([null]);
@@ -485,6 +489,10 @@ test('l’option « sans présence » est gardée et désactivée par défaut', 
   assert.equal(f.controller.snapshot().state.ambientWithoutPresence, false);
   const preferences = new SessionPreferences(f.db);
   assert.equal(preferences.getAmbientWithoutPresence(), false);
-  preferences.setAmbientWithoutPresence(true);
+  f.controller.setAmbientWithoutPresence(true);
   assert.equal(preferences.getAmbientWithoutPresence(), true);
+  f.db.exec(`CREATE TEMP TRIGGER refused BEFORE UPDATE ON ambient_presence_preferences
+    BEGIN SELECT RAISE(ABORT, 'refused'); END;`);
+  assert.throws(() => f.controller.setAmbientWithoutPresence(false), /refused/);
+  assert.equal(f.controller.snapshot().state.ambientWithoutPresence, true);
 });

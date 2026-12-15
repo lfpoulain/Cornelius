@@ -53,11 +53,12 @@ export interface PerceptionObservation {
   people: { trackId: string; profileId: string | null }[];
 }
 export interface PresenceView {
+  /** Profils reconnus par la caméra, sans les prénoms ajoutés à l’affichage par la voix. */
   recognizedProfileIds?: string[];
   state: 'absent' | 'present' | 'engaged';
   health: 'ok' | 'unavailable';
   peopleCount: number;
-  /** Personnes détectées, avec le profil reconnu et l'engagement retenu par le serveur. */
+  /** Personnes affichées. Le prénom peut venir de la voix seule. */
   people: { trackId: string; profileId: string | null; engaged: boolean }[];
   engagementId: string | null;
   observedAt: number | null;
