@@ -1500,6 +1500,46 @@
   font-size: 13px;
   color: #e8bc88;
 }
+/* Diagnostic du mot d’appel */
+.admin-wake-streams {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.admin-wake-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-wake-stream + .admin-wake-stream {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.admin-wake-stream .admin-tester-bars li {
+  grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) 52px;
+}
+.admin-wake-advice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.admin-wake-half {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 0;
+  border-left: 2px dotted #e8bc8899;
+}
+.admin-wake-peak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--foreground);
+  opacity: 0.6;
+}
 .admin-tester-help > summary {
   cursor: pointer;
   font-size: 13px;

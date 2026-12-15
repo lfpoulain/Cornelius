@@ -80,6 +80,7 @@ import { AmbientModules } from './addons/ambient.js';
 import { AddonRuntime, defaultTimeZone } from './addons/runtime.js';
 import { fileURLToPath } from 'node:url';
 import { coreVersion, loadAddons, reservedAddonIds } from './addons/registry.js';
+import { webBuildReader } from './web-build.js';
 import { ModuleStore } from './module-store/store.js';
 import { CoreUpdater } from './core-update.js';
 import { registerModuleStore } from './module-store-api.js';
@@ -722,6 +723,7 @@ export async function createApp(
     broadcastDevices();
   });
   let lastDeviceLog = '';
+  let faceEnrolling = false;
   let imageGenerationRuntime!: ImageGenerationRuntime;
   const perception = new PerceptionBridge(
     db,
@@ -746,12 +748,20 @@ export async function createApp(
       broadcast({ schemaVersion: 1, type: 'devices', status }, true);
       if (kiosk?.socket.readyState === 1)
         kiosk.socket.send(JSON.stringify(perception.browserCameraConfig()));
+      // Début ou fin d’un enregistrement de visage : le miroir le sait, et ne se recharge pas
+      // pendant ce temps (la caméra du navigateur envoie les images de l’enregistrement).
+      const enrolling = perception.enrollingFace();
+      if (enrolling !== faceEnrolling) {
+        faceEnrolling = enrolling;
+        controller.publish();
+      }
     },
     now,
     // Raspberry Pi : les visages sont cherchés sur une image réduite, reconnus sur l’image entière.
     config.machine?.small ? SMALL_MACHINE_DETECTION_WIDTH : null,
   );
   // Miroir et satellites entendent parfois le même « Cornelius » : le meilleur score l’emporte.
+  controller.setFaceEnrollmentProjection(() => perception.enrollingFace());
   const wakeArbiter = new WakeArbiter(() => perception.wakeStreamCount());
   const satelliteStore = new SatelliteStore(db, now);
   const satellites = new SatelliteHub({
@@ -847,10 +857,21 @@ export async function createApp(
   // sinon éteinte. Modes caméra : toujours allumée.
   perception.setCameraPolicy(() => {
     const session = controller.sessionState();
-    if (session.mode !== 4 || controller.isVoiceRecognitionEnabled()) return true;
-    if (!vision.isEnabled()) return false;
+    if (session.mode !== 4) return true;
+    // Reconnaissance par la caméra en veille, sauf option « caméra seulement au mot d’appel ».
+    if (controller.isVoiceRecognitionEnabled() && !controller.isCameraOnWake()) return true;
+    // Option « caméra seulement au mot d’appel » : elle s’allume pendant chaque conversation.
+    if (
+      !vision.isEnabled() &&
+      !controller.isVoiceRecognitionEnabled() &&
+      !controller.isCameraOnWake()
+    )
+      return false;
+    // « Cornelius » entendu sans voix reconnue (membres) : la caméra cherche un visage connu.
+    if (controller.isWakeCheckPending()) return true;
     // Une conversation de satellite se tient dans une autre pièce : la caméra n’a rien à voir.
-    return ['connecting', 'ready'].includes(session.phase) && !session.satellite;
+    if (!['connecting', 'ready'].includes(session.phase) || session.satellite) return false;
+    return true;
   });
   const app = Fastify({ logger: false, bodyLimit: 16_384, requestTimeout: 10_000 });
   // Sessions administrateur en mémoire (un redémarrage les ferme), avec une expiration
@@ -1141,7 +1162,10 @@ export async function createApp(
       !!config.perceptionToken &&
       equalSecret(String(req.headers.authorization ?? ''), 'Bearer ' + config.perceptionToken),
     faceForgotten: (profileId) => eraser.faceForgotten(profileId),
+    voiceForgotten: (profileId) => eraser.voiceForgotten(profileId),
   });
+  perception.onVoiceIdentified = (interactionId, profileId) =>
+    controller.voiceIdentified(interactionId, profileId);
 
   registerHomeAssistant(app, homeAssistant, requireAdmin, () => controller.homeAssistantChanged());
   satelliteGestures.register(app, requireAdmin);
@@ -1367,7 +1391,13 @@ export async function createApp(
       return { ok: true };
     },
   );
-  app.get('/api/health', async () => ({ status: 'ok', version: coreVersion }));
+  // webBuild : empreinte de l’interface servie, pour que le miroir se recharge après une mise à jour.
+  const webBuild = webBuildReader(config.staticRoot);
+  app.get('/api/health', async () => ({
+    status: 'ok',
+    version: coreVersion,
+    webBuild: webBuild(),
+  }));
   app.get<{ Querystring: { role?: string } }>('/api/auth', async (request, reply) => {
     if (request.query.role === 'admin') {
       const id = adminIdentity(request);
@@ -2393,7 +2423,7 @@ export async function createApp(
           agents.tick();
           alarms.tick();
           const state = controller.snapshot().state;
-          const profileId = state.activeProfile?.id;
+          const profileId = state.dataProfileId ?? undefined;
           // Ce qui sonne, puis ce qui a été manqué : une annonce à la fois.
           if (state.session.phase === 'ready')
             for (const notice of alarmTools.notices(state)) {

@@ -82,7 +82,12 @@ export function Satellites({
             Un satellite écoute « Cornelius » dans une autre pièce et y tient la conversation, à
             voix seule : ni carte, ni caméra. Une seule conversation à la fois dans la maison. Un
             satellite neuf, relié au Wi-Fi, apparaît tout seul ci-dessous pour être associé ; le
-            formulaire suivant ne sert qu’à un satellite configuré à la main.
+            formulaire suivant ne sert qu’à un satellite configuré à la main. Un satellite qui
+            entend mal « Cornelius » se vérifie dans le{' '}
+            <a className="font-medium text-primary underline underline-offset-4" href="#audio">
+              diagnostic du mot d’appel
+            </a>
+            .
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">

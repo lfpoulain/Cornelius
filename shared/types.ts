@@ -165,6 +165,9 @@ export interface MirrorState {
   session: SessionState;
   presence: PresenceView;
   activeProfile: Profile | null;
+  /** Profil pour les données personnelles : null tant que l'identité n'est que provisoire.
+   *  Absent des anciens serveurs ; les lecteurs retombent alors sur « du foyer ». */
+  dataProfileId?: string | null;
   selection: 'household' | 'automatic' | 'explicit';
   profiles: Profile[];
   cards: DisplayCard[];
@@ -175,6 +178,11 @@ export interface MirrorState {
   player?: PlayerMirrorState | null;
   /** Annonce vocale à lire (Home Assistant) ; absent des anciens serveurs : rien. */
   announcement?: AnnounceMirrorState | null;
+  /**
+   * Un visage est en cours d’enregistrement (la caméra du navigateur envoie ses images) ;
+   * absent des anciens serveurs : non.
+   */
+  faceEnrollment?: boolean;
   voice: VoiceActivity;
   /** Recherche web hébergée en cours pour la conversation Live active. */
   webSearchActive?: boolean;
@@ -238,6 +246,35 @@ export interface RecognitionLive {
     required: number | null;
     scores: { profileId: string; score: number }[];
   }[];
+}
+
+/** Un flux de veille vu par le diagnostic du mot d’appel : des chiffres, jamais de son. */
+export interface WakeStreamDiagnostic {
+  /** Identifiant du flux, renouvelé à chaque retour en veille. */
+  id: string;
+  kind: 'mirror' | 'satellite';
+  label: string;
+  /** Trames par seconde (12,5 attendues) reçues par le serveur, transmises, puis analysées. */
+  received: number;
+  forwarded: number;
+  analyzed: number | null;
+  /** Niveau du son sur la fenêtre, en dBFS (0 au maximum, -96 pour le silence). */
+  rmsDbfs: number | null;
+  peakDbfs: number | null;
+  bestScore: number | null;
+  /** Quasi-réveils récents : un score au-dessus de la moitié du seuil, sans l’atteindre. */
+  nearMisses: { at: number; score: number }[];
+}
+
+/** Diagnostic du mot d’appel en direct, calculé seulement tant que l’administration le lit. */
+export interface WakeDiagnostic {
+  /** Service de perception joint. */
+  connected: boolean;
+  ready: boolean;
+  detail: string | null;
+  threshold: number | null;
+  windowSeconds: number;
+  streams: WakeStreamDiagnostic[];
 }
 
 export interface EngagementSettings {
@@ -375,7 +412,43 @@ export interface DevicesStatus {
     lookalikes?: { profileIds: [string, string]; similarity: number }[];
     diagnostic: string | null;
     vision: VisionStatus;
+    /** Reconnaissance du locuteur ; absent des serveurs qui ne l’ont pas. */
+    voice?: VoiceRecognitionStatus;
   };
+}
+
+/** Une identification par la voix : au mot d’appel, puis sur la demande. Jamais de son. */
+export interface VoiceIdentification {
+  at: number;
+  source: 'wake' | 'request';
+  profileId: string | null;
+  /** Meilleure ressemblance (cosinus) et celle du second profil. */
+  score: number;
+  second: number;
+  seconds: number;
+  /** Profil qui ressemblait le plus, même sous le seuil (pour régler le seuil). */
+  closestProfileId: string | null;
+}
+
+export interface VoiceRecognitionStatus {
+  ready: boolean;
+  detail: string | null;
+  threshold: number;
+  margin: number;
+  /** « La voix ouvre, la caméra confirme » : les données personnelles attendent le visage. */
+  cameraConfirms: boolean;
+  voices: { profileId: string; templates: number; enrolledAt: number }[];
+  enrollment: {
+    profileId: string;
+    speechSeconds: number;
+    requiredSeconds: number;
+    /** « Cornelius » entendus pendant la lecture (empreintes courtes). */
+    wakes?: number;
+    requiredWakes?: number;
+    expiresAt: number;
+  } | null;
+  result: { profileId: string; ok: boolean; message: string; at: number } | null;
+  history: VoiceIdentification[];
 }
 
 export const IMAGE_GENERATION_MODELS = [

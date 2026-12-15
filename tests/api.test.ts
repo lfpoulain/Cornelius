@@ -711,6 +711,7 @@ test('les accès caméra, audio et enrôlement restent séparés des droits kios
   for (const [method, url] of [
     ['GET', '/api/admin/devices'],
     ['GET', '/api/admin/camera/frame'],
+    ['GET', '/api/admin/wake/live'],
     ['POST', '/api/admin/camera/select'],
     ['POST', '/api/admin/camera/refresh'],
     ['PATCH', '/api/admin/recognition'],
@@ -739,6 +740,8 @@ test('les accès caméra, audio et enrôlement restent séparés des droits kios
     (await f.app.inject({ url: '/api/admin/devices', headers })).json().perception.connected,
     true,
   );
+  const wake = (await f.app.inject({ url: '/api/admin/wake/live', headers })).json().live;
+  assert.deepEqual([wake.connected, wake.windowSeconds, wake.streams], [true, 5, []]);
 
   worker.send(
     JSON.stringify({

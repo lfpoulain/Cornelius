@@ -15,6 +15,7 @@ import { GreetingSettings } from './GreetingSettings';
 import { SilenceCloseSettings } from './SilenceCloseSettings';
 import { AdvancedAudioBuffer } from './AdvancedAudioBuffer';
 import { RecognitionTester } from './RecognitionTester';
+import { WakeDiagnosticCard } from './WakeDiagnostic';
 import { CollapsibleSection } from './shared';
 import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
@@ -30,7 +31,13 @@ export function Devices({
   status: DevicesStatus | null;
   run: RunAction;
 }) {
-  if (section === 'audio') return <AudioDevices active={isSessionActive(state)} run={run} />;
+  if (section === 'audio')
+    return (
+      <div className="space-y-5">
+        <AudioDevices active={isSessionActive(state)} run={run} />
+        <WakeDiagnosticCard wakeEnabled={state.wakeWord.enabled} />
+      </div>
+    );
   if (section === 'camera')
     return (
       <div className="space-y-5">

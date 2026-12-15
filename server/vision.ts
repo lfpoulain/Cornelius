@@ -406,7 +406,7 @@ export class VisionBridge {
     if (input.signal.aborted) return toolFailure('Demande annulée.');
     if (
       input.interactionId !== scope.interactionId ||
-      input.profileId !== (state.activeProfile?.id ?? null)
+      input.profileId !== (state.dataProfileId ?? null)
     )
       return toolFailure('Demande de vision périmée.');
     this.syncInteraction(scope);

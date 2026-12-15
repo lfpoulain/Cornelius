@@ -106,3 +106,35 @@ class LicenseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VoiceModelTests(unittest.TestCase):
+    """Le modèle de la voix se télécharge seulement avec --voice, pas avec les modèles de base."""
+
+    def fetched_for(self, flags):
+        import download_models as dm
+
+        manifest = (Path(dm.__file__).resolve().parent / "models.json").read_text()
+        got = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "perception").mkdir()
+            (root / "perception" / "models.json").write_text(manifest)
+            with patch.object(dm, "ROOT", root), \
+                    patch("download_models.fetch", side_effect=lambda *a, **k: got.append(Path(a[1]).name)), \
+                    patch("download_models.save_license"), \
+                    patch("download_models.verify_license"), \
+                    patch("download_models.verify_file", return_value=False), \
+                    patch("sys.argv", ["download_models.py", *flags]):
+                dm.main()
+        return got
+
+    def test_voice_model_only_with_the_voice_flag(self):
+        base = self.fetched_for(["--no-vision"])
+        voice = self.fetched_for(["--voice"])
+        self.assertIn("campplus.onnx", voice)
+        self.assertNotIn("campplus.onnx", base)
+        # --voice ne prend que le modèle de la voix ; --no-vision prend les modèles de base.
+        self.assertEqual(voice, ["campplus.onnx"])
+        self.assertIn("sface.onnx", base)
+        self.assertNotIn("sface.onnx", voice)

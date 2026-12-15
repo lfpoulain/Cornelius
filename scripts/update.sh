@@ -117,6 +117,13 @@ apply() {
     "$python" -m pip install --disable-pip-version-check --quiet -r "$requirements"
     rm -f "$requirements"
   fi
+  # Modèles de base manquants (visages, voix, angle de la tête…) : une mise à jour les installe,
+  # sans quoi l’installation resterait sur un calcul de secours. download_models.py vérifie les
+  # empreintes et ne retélécharge rien d’inchangé ; un échec réseau ne bloque pas la mise à jour.
+  if [ -n "$python" ] && [ -d models ]; then
+    "$python" perception/download_models.py --no-vision ||
+      echo "Modèles de base : téléchargement à refaire plus tard (réseau indisponible ?)."
+  fi
   relaunch
 }
 

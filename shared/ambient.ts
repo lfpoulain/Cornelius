@@ -10,7 +10,7 @@ export function ambientProfile(state: MirrorState): string | null | undefined {
     (state.privacyMode && state.presence.peopleCount > 1)
   )
     return undefined;
-  const profileId = state.activeProfile?.id;
+  const profileId = state.dataProfileId ?? undefined;
   return profileId && state.presence.people.some((person) => person.profileId === profileId)
     ? profileId
     : null;

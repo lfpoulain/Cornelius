@@ -1,6 +1,6 @@
 # Installer Cornelius sous Windows
 
-Cette page explique comment installer Cornelius sur un ordinateur Windows 10 ou 11, le démarrer, l’arrêter et le mettre à jour. Il n’y a pas d’installateur : l’installation se fait en une dizaine de commandes à taper dans PowerShell, une seule fois.
+Cette page explique comment installer Cornelius sur un ordinateur Windows 10 ou 11, le démarrer, l’arrêter et le mettre à jour. Le script `scripts\install-windows.ps1` fait l’installation en une commande ; les mêmes étapes restent décrites une par une plus bas, pour qui préfère les taper à la main.
 
 ## Ce qu’il faut
 
@@ -12,7 +12,43 @@ Cette page explique comment installer Cornelius sur un ordinateur Windows 10 ou 
 - Une clé OpenAI d’un compte payant : sans elle, Cornelius ne peut pas parler.
 - En option : une carte graphique (voir [GPU](gpu.md)), un jeton Météo Concept et un jeton PRIM pour les modules Météo et Transports.
 
+Node.js, Python et Git s’installent aussi avec `winget`, fourni avec Windows :
+
+```powershell
+winget install -e --id OpenJS.NodeJS.24
+winget install -e --id Python.Python.3.12
+winget install -e --id Git.Git
+```
+
 Ouvrez PowerShell après avoir installé ces logiciels, pour qu’il les trouve.
+
+## Installer avec le script
+
+```powershell
+git clone https://github.com/lfpoulain/Cornelius.git
+cd Cornelius
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
+```
+
+Le script :
+
+1. vérifie Node.js (la version demandée par `package.json`), Python 3.12 et Git, et s’arrête en disant comment installer ce qui manque ;
+2. installe les dépendances Node (`npm ci`), crée le fichier `.env` s’il manque (`npm run setup`, détaillé plus bas) et compile l’interface ;
+3. crée l’environnement Python de la perception (`.venv`), y installe ses paquets et télécharge les modèles de visages et de détection de la voix ;
+4. propose de changer le mot de passe de départ de l’administration (Entrée pour le faire plus tard) ;
+5. termine en indiquant la commande de démarrage.
+
+Options :
+
+- `-Vision` télécharge aussi le modèle de vision locale (version 450M). Sans elle, la vision s’installe ensuite depuis l’administration.
+- `-Gpu nvidia` ou `-Gpu directml` installe le moteur ONNX d’une carte NVIDIA, ou d’une carte AMD ou Intel (DirectML) ; `-Gpu cpu` revient au processeur. Par défaut (`auto`), le script garde le moteur déjà installé et, avec `-Vision`, choisit NVIDIA si une carte NVIDIA répond. Voir [GPU](gpu.md).
+- `-Wake` installe le mot d’appel « Cornelius ».
+- `-NoModels` ne télécharge aucun modèle, `-NoBuild` ne compile pas l’interface (`start.ps1` le fera).
+- `-Help` affiche l’aide.
+
+Le script se relance sans risque : il garde `.env`, `.venv` et les modèles déjà vérifiés, et ne réinstalle les dépendances Node que si elles manquent ou ont changé. Il ne touche ni au pare-feu ni au démarrage avec Windows (voir [Démarrer](#démarrer)).
+
+Renseignez ensuite la clé OpenAI dans `.env` (`OPENAI_API_KEY=`) ou dans l’administration, puis passez à [Démarrer](#démarrer). Les deux sections suivantes décrivent les mêmes étapes à la main, en alternative au script.
 
 ## Récupérer le code et préparer le serveur
 
@@ -77,9 +113,10 @@ La dernière commande télécharge la version de la vision adaptée au GPU. Les 
 .venv\Scripts\python -m pip install -r perception\requirements-wake.txt
 .venv\Scripts\python -m pip install --no-deps openwakeword==0.6.0
 .venv\Scripts\python perception\install_wake_features.py
+.venv\Scripts\python -m pip install -r perception\requirements-voice.txt
 ```
 
-Le modèle du mot « Cornelius » est fourni dans le dépôt, dans `models\cornelius.onnx`. Voir [Mot d’appel](../fonctionnalites/mot-d-appel.md).
+Le modèle du mot « Cornelius » est fourni dans le dépôt, dans `models\cornelius.onnx`. Voir [Mot d’appel](../fonctionnalites/mot-d-appel.md). La dernière ligne ajoute la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md) (qui dit « Cornelius »).
 
 ## Démarrer
 
@@ -97,7 +134,7 @@ Le script :
 
 Options : `-Build` recompile l’interface même si elle est à jour, `-NoPerception` ne lance pas la perception, `-TimeoutSeconds 60` change l’attente du serveur.
 
-Ouvrez ensuite `http://127.0.0.1:3000/admin` dans un navigateur de cet ordinateur et suivez [Premier démarrage](premier-demarrage.md). Le serveur n’écoute que sur l’ordinateur lui-même : l’administration et le miroir ne sont pas accessibles depuis un autre appareil du réseau. Pour afficher le miroir, utilisez **Activer et ouvrir le miroir** dans l’administration, puis passez le navigateur en plein écran avec F11.
+Ouvrez ensuite `http://127.0.0.1:3000/admin` dans un navigateur de cet ordinateur et suivez [Premier démarrage](premier-demarrage.md). Le port `3000` ne répond qu’à cet ordinateur. Les autres appareils du réseau local (téléphone, tablette) ouvrent le miroir et l’administration à l’adresse chiffrée `https://<adresse de l’ordinateur>:3443/`, une fois le mot de passe de départ changé et Node.js autorisé dans le pare-feu de Windows : voir [Accès depuis le réseau local](../utilisation/reseau-local.md). `CORNELIUS_LAN=0` dans `.env` réserve Cornelius à cet ordinateur. Pour afficher le miroir, utilisez **Activer et ouvrir le miroir** dans l’administration, puis passez le navigateur en plein écran avec F11.
 
 Cornelius ne démarre pas tout seul avec Windows : relancez `start.ps1` après un redémarrage de l’ordinateur.
 
@@ -141,7 +178,7 @@ Les problèmes s’affichent en jaune, précédés de « AVERTISSEMENT : » (« 
 | npm est introuvable dans le PATH. | L’interface doit être compilée, mais npm manque. | Réinstallez Node.js (npm est fourni avec). |
 | La compilation a échoué (code …). | La compilation de l’interface a rencontré une erreur. | Relancez `npm ci`, puis `start.ps1 -Build`. Le détail est affiché juste au-dessus. |
 | « 'tsc' n’est pas reconnu… » ou « Cannot find package …\node_modules\tsx\index.js » | `node_modules` est incomplet (version antérieure des scripts). | Lancez `stop.ps1`, supprimez le dossier `node_modules`, puis `npm ci` et `start.ps1`. |
-| Python de perception introuvable | Le dossier `.venv` n’existe pas. Le serveur démarre quand même, sans caméra ni voix. | Suivez « Préparer la perception » ci-dessus. |
+| Python de perception introuvable | Le dossier `.venv` n’existe pas. Le serveur démarre quand même, sans caméra ni voix. | Relancez `install-windows.ps1`, ou suivez « Préparer la perception » ci-dessus. |
 | Perception déjà active | Une perception tourne déjà. | Rien à faire. |
 | Le backend s’est arrêté au démarrage (code …) | Le serveur s’est arrêté aussitôt. La fin de son journal est affichée en dessous. | Lisez le journal : un mot de passe trop court dans `.env` (« Définissez CORNELIUS_ADMIN_PASSWORD (4 caractères minimum) »), un `PORT` invalide ou un port déjà occupé (« EADDRINUSE »). |
 | Backend non confirmé après 60 s. | Le serveur n’a pas répondu à temps. | Attendez puis ouvrez l’administration, ou relancez avec `-TimeoutSeconds 120`. Consultez `data\run\logs\backend.err.log`. |

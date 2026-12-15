@@ -19,30 +19,7 @@ Sync-CorneliusDependencies
 $port = Get-CorneliusPort
 
 # --- Interface compilée (dist\web) -------------------------------------------------
-# Après une mise à jour (git pull), une source plus récente que la compilation la relance.
-function Test-CorneliusBuildStale {
-  $index = Join-Path $Root 'dist\web\index.html'
-  if (-not (Test-Path -LiteralPath $index)) { return $true }
-  $builtAt = (Get-Item -LiteralPath $index).LastWriteTime
-  $sources = @('web', 'shared', 'package.json', 'package-lock.json', 'vite.config.ts') |
-    ForEach-Object { Join-Path $Root $_ } |
-    Where-Object { Test-Path -LiteralPath $_ }
-  $newer = Get-ChildItem -LiteralPath $sources -Recurse -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.LastWriteTime -gt $builtAt } |
-    Select-Object -First 1
-  return [bool]$newer
-}
-if ($Build -or (Test-CorneliusBuildStale)) {
-  $npm = Resolve-CorneliusNpm
-  if (-not $npm) { throw 'npm est introuvable dans le PATH.' }
-  Push-Location $Root
-  try {
-    & $npm run build
-    if ($LASTEXITCODE -ne 0) { throw "La compilation a échoué (code $LASTEXITCODE)." }
-  } finally {
-    Pop-Location
-  }
-}
+if ($Build -or (Test-CorneliusBuildStale)) { Invoke-CorneliusBuild }
 
 # --- Instance précédente, développement compris -------------------------------------
 & (Join-Path $PSScriptRoot 'stop.ps1')
