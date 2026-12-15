@@ -21,6 +21,7 @@ import { compile } from '../shared/validation.js';
 import { safeUrl } from './addons/http.js';
 import { defaultTimeZone } from './addons/runtime.js';
 import type { DiagnosticLog } from './logs.js';
+import type { Player } from './player.js';
 import { HomeAssistantRepository, type HomeAssistantConfig } from './home-assistant-store.js';
 import {
   HOME_ASSISTANT_CUT,
@@ -502,6 +503,7 @@ export class HomeAssistant {
   /** Nouveaux appareils déjà notés au journal depuis le démarrage : une ligne chacun. */
   private announced = new Set<string>();
   onAliasesChanged?: () => void;
+  player?: Pick<Player, 'stepWhileDucked' | 'speakerVolumeChanged'>;
   constructor(
     private readonly repository: HomeAssistantRepository,
     private readonly http: AddonHttpClient,
@@ -1489,11 +1491,21 @@ export class HomeAssistant {
           'unavailable',
         );
 
-      const service = mediaServices[args.action];
+      // Sur la radio baissée pour parler, un pas natif partirait du volume atténué.
+      const step =
+        args.action === 'volume_up' || args.action === 'volume_down'
+          ? this.player?.stepWhileDucked(
+              entity.id,
+              args.action === 'volume_up' ? 'louder' : 'quieter',
+            )
+          : null;
+      const command: HomeAssistantMediaCommand =
+        step == null ? args : { ...args, action: 'volume_set', volumePct: Math.round(step * 100) };
+      const service = mediaServices[command.action];
       const payload: Record<string, unknown> = { entity_id: entity.id };
       let resolvedSource: string | null = null;
 
-      if (args.action === 'volume_set') payload.volume_level = args.volumePct! / 100;
+      if (command.action === 'volume_set') payload.volume_level = command.volumePct! / 100;
       if (args.action === 'mute' || args.action === 'unmute')
         payload.is_volume_muted = args.action === 'mute';
       if (args.action === 'shuffle_on' || args.action === 'shuffle_off')
@@ -1548,7 +1560,7 @@ export class HomeAssistant {
 
       accepted = true;
       const reached = (candidate: HomeAssistantEntity) =>
-        mediaConfirmed(args, entity, candidate, resolvedSource);
+        mediaConfirmed(command, entity, candidate, resolvedSource);
       const deadline = Date.now() + this.confirmWindowMs;
       let observed = await this.readState(config, entity.id, combined);
       while (!reached(observed) && Date.now() < deadline && permitted()) {
@@ -1570,6 +1582,9 @@ export class HomeAssistant {
 
       this.entities.set(observed.id, observed);
       const confirmed = reached(observed);
+      const volume = observed.attributes?.volume_level;
+      if (confirmed && typeof volume === 'number' && args.action.startsWith('volume_'))
+        this.player?.speakerVolumeChanged(entity.id, volume);
       this.logs?.write('info', 'home-assistant', 'Commande média traitée', {
         entityId: entity.id,
         action: args.action,

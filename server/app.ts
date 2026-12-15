@@ -448,6 +448,7 @@ export async function createApp(
             instance.ref === request.instanceRef,
         ),
   });
+  homeAssistant.player = player;
   const agents = new Agents(new AgentRepository(db, now), new HermesClient(http, now), now);
   const initialKey = openaiKey();
   const voice = new VoiceSelection(preferences, secretStore, config.liveBaseUrl ?? '', logs);

@@ -40,11 +40,13 @@ Une conversation tenue par un **satellite** dans une autre pièce ne change rien
 
 Le lecteur peut jouer sur une enceinte de Home Assistant (Sonos, Google Cast…) plutôt que sur le haut-parleur du miroir :
 
-1. Dans **Modules → Home Assistant**, cochez l’enceinte (`media_player`) dans la sélection des appareils.
+1. Dans **Modules → Home Assistant → Médias**, cochez l’enceinte et enregistrez.
 2. Dans **Enceintes du lecteur**, donnez-lui une pièce (« cuisine ») et, si vous voulez, faites-en la sortie par défaut. Sans réglage, le miroir joue, comme avant.
 3. Dites « mets France Inter dans la cuisine ». Sans pièce, la lecture va sur la sortie par défaut ; « sur le miroir » ramène la lecture au miroir.
 
-Les règles d’une commande Home Assistant s’appliquent : seule une enceinte cochée est proposée, l’option **Personnes reconnues** de Home Assistant vaut aussi pour elle, et la lecture n’est confirmée que lorsque Home Assistant relit l’enceinte en train de jouer. « Arrête la musique » arrête l’enceinte qui joue, « plus fort » règle son volume. Pendant une conversation ou une annonce, l’enceinte est baissée, puis retrouve son volume d’avant. Le bandeau du miroir montre ce qui joue et la pièce.
+Seules les enceintes cochées sont proposées. La restriction aux personnes reconnues s’applique aussi à la lecture. Cornelius attend que Home Assistant signale la lecture avant de la confirmer. Le bandeau du miroir indique le programme et la pièce.
+
+Pendant une conversation ou une annonce, Cornelius baisse temporairement le son de l’enceinte. Si vous demandez « Mets le volume de la cuisine à 25 % », l’enceinte conserve ce réglage une fois la conversation terminée. « Plus fort » et « moins fort » partent du volume d’avant la baisse. « Arrête la musique » arrête la lecture.
 
 Cornelius ne suit pas l’état réel de l’enceinte : si elle s’arrête seule, ou joue autre chose depuis son application, il la croit toujours sur sa lecture, et « arrête la musique » couperait alors ce qu’elle joue.
 

@@ -47,8 +47,8 @@ interface Current {
   waiters: ((outcome: 'playing' | { error: string }) => void)[];
   /** Enceinte qui joue ; null : le miroir. */
   speaker: PlayerSpeaker | null;
-  /** Volume de l’enceinte avant une conversation, rendu à sa fin. */
-  ducked: number | null;
+  /** Volume à rétablir, ou lecture de ce volume encore en cours. */
+  ducked: number | symbol | null;
 }
 
 /** Enceinte de Home Assistant choisie pour une lecture. */
@@ -335,15 +335,36 @@ export class Player {
     return this.applyDuck(this.duckReasons.size > 0);
   }
 
+  /** « Plus fort » part du volume normal, même si la voix a temporairement baissé le son. */
+  stepWhileDucked(entityId: string, direction: 'louder' | 'quieter'): number | null {
+    const current = this.current;
+    if (current?.speaker?.entityId !== entityId || typeof current.ducked !== 'number') return null;
+    const step = PLAYER_VOLUME_STEP / PLAYER_VOLUME_MAX;
+    return Math.max(0, Math.min(1, current.ducked + (direction === 'louder' ? step : -step)));
+  }
+
+  /** Une consigne explicite confirmée remplace le volume d’avant la conversation. */
+  speakerVolumeChanged(entityId: string, level: number): void {
+    const current = this.current;
+    if (current?.speaker?.entityId !== entityId) return;
+    current.ducked = null;
+    this.volume = Math.round(level * PLAYER_VOLUME_MAX);
+    this.changed();
+  }
+
   private async applyDuck(active: boolean): Promise<void> {
     const current = this.current;
     const remote = this.options.remote;
     if (!current?.speaker || !remote) return;
     const signal = AbortSignal.timeout(6_000);
     if (active && current.ducked === null) {
+      const pending = Symbol();
+      current.ducked = pending;
       const volume = await remote.mediaVolume(current.speaker.entityId, signal);
-      if (volume === null || this.current !== current) return;
+      // Une consigne ou la fin de la conversation a pu annuler la baisse entre-temps.
+      if (this.current !== current || current.ducked !== pending) return;
       current.ducked = volume;
+      if (volume === null) return;
       await remote.media(
         current.speaker.entityId,
         { type: 'volume', level: volume * PLAYER_DUCK_RATIO },
@@ -352,6 +373,7 @@ export class Player {
     } else if (!active && current.ducked !== null) {
       const volume = current.ducked;
       current.ducked = null;
+      if (typeof volume !== 'number') return;
       await remote.media(current.speaker.entityId, { type: 'volume', level: volume }, signal);
     }
   }
@@ -469,23 +491,24 @@ export class Player {
           'Volume : un niveau de 0 à 10, ou plus fort ou moins fort.',
           'invalid_params',
         );
-      this.volume = Math.min(PLAYER_VOLUME_MAX, Math.max(0, next));
+      const volume = Math.min(PLAYER_VOLUME_MAX, Math.max(0, next));
       const speaker = this.current?.speaker;
       if (speaker && this.options.remote) {
         const outcome = await this.options.remote.media(
           speaker.entityId,
-          { type: 'volume', level: this.volume / PLAYER_VOLUME_MAX },
+          { type: 'volume', level: volume / PLAYER_VOLUME_MAX },
           signal ?? AbortSignal.timeout(6_000),
         );
-        this.changed();
         if (!outcome.ok)
           return toolResult('unknown', `Volume demandé à l’enceinte : ${outcome.message}`, {
-            result: { volume: this.volume },
+            result: { volume },
           });
-        return toolResult('succeeded', `Volume ${speaker.room} : ${this.volume} sur 10.`, {
-          result: { volume: this.volume, room: speaker.room },
+        this.speakerVolumeChanged(speaker.entityId, outcome.volume ?? volume / PLAYER_VOLUME_MAX);
+        return toolResult('succeeded', `Volume ${speaker.room} : ${volume} sur 10.`, {
+          result: { volume, room: speaker.room },
         });
       }
+      this.volume = volume;
       this.changed();
       return toolResult('succeeded', `Volume de la lecture : ${this.volume} sur 10.`, {
         result: { volume: this.volume },

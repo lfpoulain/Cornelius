@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { playbackProblem } from '../server/addons/runtime.js';
 import { withRoomArgument } from '../server/live/transport.js';
 import { Player, type PlayRequest, type RemoteSpeakers } from '../server/player.js';
@@ -117,6 +117,16 @@ test('volume et conversation : volume_set, puis le volume d’avant', async () =
   assert.equal(volume(), 0.8);
 });
 
+test('conversation : une lecture tardive du volume ne baisse pas le son après la fin', async () => {
+  const { remote, calls } = speakers();
+  const player = new Player({ mirrorConnected: () => true, remote });
+  await player.play(station, undefined, kitchen);
+  const opening = player.conversation(true);
+  await player.conversation(false);
+  await opening;
+  assert.equal(calls.length, 1); // La demande de lecture seule.
+});
+
 test('enceinte : adresse du réseau local, de la machine, http ou avec identifiants refusée avant l’envoi', async () => {
   const { remote, calls } = speakers();
   const player = new Player({ mirrorConnected: () => true, remote });
@@ -224,17 +234,20 @@ test('miroir : une annonce coupe le son du lecteur comme la voix', () => {
   });
 });
 
-test('Home Assistant : seules les enceintes cochées jouent, état relu, personnes reconnues', async (t) => {
+async function homeSpeakers(t: TestContext, ids: string[], state: string, volume: number) {
   const { fakeHomeAssistant, haState } = await import('./helpers/home-assistant.js');
   const { HomeAssistant } = await import('../server/home-assistant.js');
   const { HomeAssistantRepository } = await import('../server/home-assistant-store.js');
   const { createHttpClient } = await import('../server/addons/http.js');
   const fake = await fakeHomeAssistant();
-  fake.states.set('media_player.cuisine', {
-    ...haState('media_player.cuisine', 'idle'),
-    attributes: { friendly_name: 'Sonos cuisine', supported_color_modes: [], volume_level: 0.4 },
-  } as ReturnType<typeof haState>);
-  fake.options.apply = false;
+  for (const id of ids) {
+    const speaker = haState(id, state);
+    Object.assign(speaker.attributes, {
+      friendly_name: 'Sonos ' + id.split('.')[1],
+      volume_level: volume,
+    });
+    fake.states.set(id, speaker);
+  }
   const db = openDatabase(':memory:');
   const home = new HomeAssistant(new HomeAssistantRepository(db), createHttpClient());
   t.after(async () => {
@@ -243,7 +256,12 @@ test('Home Assistant : seules les enceintes cochées jouent, état relu, personn
     await fake.close();
   });
   await home.configure({ url: fake.url, token: fake.token, revision: 0 });
-  const signal = new AbortController().signal;
+  return { home, fake, signal: new AbortController().signal };
+}
+
+test('Home Assistant : seules les enceintes cochées jouent, état relu, personnes reconnues', async (t) => {
+  const { home, fake, signal } = await homeSpeakers(t, [kitchen.entityId], 'idle', 0.4);
+  fake.options.apply = false;
   // Pas cochée : refusée sans appel.
   const refused = await home.media('media_player.cuisine', { type: 'stop' }, signal);
   assert.equal(refused.ok, false);
@@ -270,4 +288,78 @@ test('Home Assistant : seules les enceintes cochées jouent, état relu, personn
     },
   });
   assert.equal(await home.mediaVolume('media_player.cuisine', signal), 0.4);
+});
+
+const livingRoom = 'media_player.salon';
+
+async function conversation(t: TestContext) {
+  const selected = [kitchen.entityId, livingRoom];
+  const { home, signal, fake } = await homeSpeakers(t, selected, 'playing', 0.6);
+  home.select({ selected, revision: home.view().revision });
+  home.setAccess({ enabled: true, revision: home.view().revision });
+  const player = new Player({ remote: home, mirrorConnected: () => true });
+  home.player = player;
+  assert.equal((await player.play(station, undefined, kitchen)).status, 'succeeded');
+  await player.conversation(true);
+  const volume = (id = kitchen.entityId) => home.mediaVolume(id, signal);
+  const lowered = await volume();
+  assert.ok(lowered !== null && lowered < 0.6);
+  const command = async (
+    entityId: string,
+    action: 'volume_set' | 'volume_up',
+    volumePct: number | null,
+  ) => {
+    const result = await home.run(
+      { entityId, action, volumePct, source: null },
+      signal,
+      'home_assistant__media',
+    );
+    assert.equal(result.result?.confirmed, true, result.summary);
+  };
+  return { player, volume, command, fake };
+}
+
+test('conversation : Home Assistant conserve les 25 % demandés et le miroir affiche 3/10', async (t) => {
+  const { player, volume, command } = await conversation(t);
+  await command(kitchen.entityId, 'volume_set', 25);
+  await player.conversation(false);
+  assert.equal(await volume(), 0.25);
+  assert.equal(player.mirrorView()?.volume, 3);
+});
+
+test('conversation : régler le salon laisse la cuisine retrouver ses 60 %', async (t) => {
+  const { player, volume, command } = await conversation(t);
+  await command(livingRoom, 'volume_set', 25);
+  await player.conversation(false);
+  assert.equal(await volume(livingRoom), 0.25);
+  assert.equal(await volume(), 0.6);
+  assert.equal(player.mirrorView()?.volume, 6);
+});
+
+test('conversation : « plus fort » via Home Assistant passe de 60 à 80 %', async (t) => {
+  const { player, volume, command } = await conversation(t);
+  await command(kitchen.entityId, 'volume_up', null);
+  await player.conversation(false);
+  assert.equal(await volume(), 0.8);
+  assert.equal(player.mirrorView()?.volume, 8);
+});
+
+test('conversation : le lecteur conserve le volume demandé de 4/10', async (t) => {
+  const { player, volume } = await conversation(t);
+  const result = await player.control({ action: 'volume', level: 4, change: null });
+  assert.equal(result.status, 'succeeded');
+  await player.conversation(false);
+  assert.equal(await volume(), 0.4);
+  assert.equal(player.mirrorView()?.volume, 4);
+});
+
+test('conversation : une commande refusée ne remplace pas le volume à rétablir', async (t) => {
+  const { player, volume, fake } = await conversation(t);
+  fake.options.serviceStatus = 403;
+  const result = await player.control({ action: 'volume', level: 4, change: null });
+  assert.equal(result.status, 'unknown');
+  assert.equal(player.mirrorView()?.volume, 6);
+  fake.options.serviceStatus = 200;
+  await player.conversation(false);
+  assert.equal(await volume(), 0.6);
 });
