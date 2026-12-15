@@ -4,6 +4,7 @@ import sys
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "perception"))
 from worker import Worker
@@ -356,6 +357,44 @@ class WakeCommandTests(unittest.IsolatedAsyncioTestCase):
         models = [entry[1].model for entry in worker.wake_streams.values()]
         self.assertIsNot(models[0], models[1])
         self.assertNotIn(loaded[0], models)
+
+    async def test_wake_diagnostic_is_sent_only_while_the_admin_reads_it(self):
+        from wake import WakeStream
+
+        class Model:
+            def predict(self, frame):
+                return {"cornelius": 0.3}
+
+        worker = self.worker(SimpleNamespace(model=object(), threshold=0.5))
+        mirror = WakeStream(Model(), 0.5)
+        worker.wake_streams = {0: ("miroir", mirror)}
+        sent = []
+        pcm = bytes([0x57, 0]) + bytes(2560)
+        clock = [100.0]
+
+        class Socket:
+            async def send(self, value):
+                sent.append(json.loads(value))
+
+            async def __aiter__(self):
+                yield pcm
+                yield json.dumps({"type": "wake_debug"})
+                yield pcm
+                clock[0] = 100.6
+                yield pcm
+                clock[0] = 106.0
+                yield pcm
+
+        with patch("worker.time.monotonic", side_effect=lambda: clock[0]), \
+                patch("wake.time.monotonic", side_effect=lambda: clock[0]):
+            await worker.commands(Socket())
+        summaries = [event for event in sent if event["type"] == "wake_debug"]
+        self.assertEqual(len(summaries), 2)
+        self.assertEqual(summaries[0]["threshold"], 0.5)
+        self.assertEqual(summaries[0]["streams"][0]["streamId"], "miroir")
+        self.assertEqual(summaries[0]["streams"][0]["bestScore"], 0.3)
+        # Le diagnostic expire : les mesures sont jetées.
+        self.assertIsNone(mirror.diagnostic)
 
 
 if __name__ == "__main__":

@@ -172,6 +172,11 @@ export interface MirrorState {
   alarms?: AlarmsMirrorState;
   /** Ce qui joue sur le miroir (radio, podcast d’un module) ; absent des anciens serveurs. */
   player?: PlayerMirrorState | null;
+  /**
+   * Un visage est en cours d’enregistrement (la caméra du navigateur envoie ses images) ;
+   * absent des anciens serveurs : non.
+   */
+  faceEnrollment?: boolean;
   voice: VoiceActivity;
   /** Recherche web hébergée en cours pour la conversation Live active. */
   webSearchActive?: boolean;
@@ -235,6 +240,35 @@ export interface RecognitionLive {
     required: number | null;
     scores: { profileId: string; score: number }[];
   }[];
+}
+
+/** Un flux de veille vu par le diagnostic du mot d’appel : des chiffres, jamais de son. */
+export interface WakeStreamDiagnostic {
+  /** Identifiant du flux, renouvelé à chaque retour en veille. */
+  id: string;
+  kind: 'mirror' | 'satellite';
+  label: string;
+  /** Trames par seconde (12,5 attendues) reçues par le serveur, transmises, puis analysées. */
+  received: number;
+  forwarded: number;
+  analyzed: number | null;
+  /** Niveau du son sur la fenêtre, en dBFS (0 au maximum, -96 pour le silence). */
+  rmsDbfs: number | null;
+  peakDbfs: number | null;
+  bestScore: number | null;
+  /** Quasi-réveils récents : un score au-dessus de la moitié du seuil, sans l’atteindre. */
+  nearMisses: { at: number; score: number }[];
+}
+
+/** Diagnostic du mot d’appel en direct, calculé seulement tant que l’administration le lit. */
+export interface WakeDiagnostic {
+  /** Service de perception joint. */
+  connected: boolean;
+  ready: boolean;
+  detail: string | null;
+  threshold: number | null;
+  windowSeconds: number;
+  streams: WakeStreamDiagnostic[];
 }
 
 export interface EngagementSettings {

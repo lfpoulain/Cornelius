@@ -33,7 +33,7 @@ Dans la plupart des rubriques, le panneau tient sur une ligne, avec un seul bout
 - **Démarrer la session** : lève un arrêt manuel et réactive le démarrage automatique. Il reste grisé tant qu’un motif bloque le démarrage (clé absente, miroir fermé, caméra indisponible…), et le motif est écrit à côté.
 - **Arrêter la session** : ferme la conversation en cours et suspend le démarrage automatique jusqu’au prochain « Démarrer la session ». Si le mot « Cornelius » ouvre la conversation, le dire suffit aussi pour reprendre.
 - **Activer et ouvrir le miroir** : présent tant que le miroir n’est pas ouvert ou que la voix n’y est pas autorisée. En un seul clic, il ouvre le miroir dans sa propre fenêtre et réactive le démarrage ; le micro et le son se préparent dans la fenêtre du miroir (« Activer la voix » si le navigateur demande un clic). Quand les services IA sont bloqués, il devient « Autoriser les services IA et ouvrir le miroir ».
-- **Bloquer les services IA** : coupe tout échange avec OpenAI et Mistral, souvenirs et images OpenAI compris. Plus aucune conversation ne s’ouvre et le miroir affiche « Accès aux services IA bloqué depuis l’administration. ». Le bouton devient « Autoriser les services IA » pour revenir en arrière. Le blocage est conservé après un redémarrage.
+- **Bloquer les services IA** : coupe tout échange avec OpenAI, Mistral et xAI, souvenirs et images OpenAI compris. Plus aucune conversation ne s’ouvre et le miroir affiche « Accès aux services IA bloqué depuis l’administration. ». Le bouton devient « Autoriser les services IA » pour revenir en arrière. Le blocage est conservé après un redémarrage.
 - **La présence devant le miroir** : nombre de personnes « Devant le miroir », personne « Reconnue », personne « Engagée » (qui regarde le miroir) et état du « Micro du miroir ». Quand la caméra est éteinte en veille, le panneau montre l’état du « Mot d’appel » à la place.
 
 ## La règle d’enregistrement
@@ -67,7 +67,7 @@ La barre latérale range les rubriques en six groupes, dans l’ordre où l’on
 
 La carte « Avant la première conversation » (« Tout est prêt » une fois fini) liste les étapes dans l’ordre où elles se font. Chacune porte un état, « Fait », « À faire », « Bloqué » (elle attend une étape précédente) ou « Facultatif », et, quand il y a lieu, un bouton pour agir :
 
-1. **Clé OpenAI** (ou **Clé Mistral** si Mistral est le fournisseur choisi) : bouton « Saisir la clé », qui ouvre **Clés et accès**, carte **Clés et jetons** (ou `OPENAI_API_KEY`, `MISTRAL_API_KEY` dans `.env`, avec un redémarrage).
+1. **Clé OpenAI** (ou **Clé Mistral**, **Clé xAI** selon le fournisseur choisi) : bouton « Saisir la clé », qui ouvre **Clés et accès**, carte **Clés et jetons** (ou `OPENAI_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY` dans `.env`, avec un redémarrage).
 2. **Service caméra (perception)** : le service qui lit la caméra et entend le mot « Cornelius ». S’il est arrêté, relancez Cornelius avec `scripts/start.sh` (`scripts/start.ps1` sous Windows). La raison d’un échec est dans `data/run/logs/perception.err.log`. Bouton « Ouvrir le diagnostic ».
 3. **Caméra choisie** : bouton « Choisir la caméra ». Facultatif si « Cornelius » ouvre la conversation pour tout le monde, sans reconnaissance ni vision locale.
 4. **Miroir ouvert** : sur cet écran, « Activer et ouvrir le miroir » ; si le miroir est un autre écran (tablette, mini-PC derrière le miroir), l’étape donne l’adresse à y ouvrir et se coche d’elle-même dès qu’il s’affiche.
@@ -111,9 +111,9 @@ La liste se met à jour d’elle-même. Le parcours complet est décrit dans [Pr
 
 Carte « Voix de Cornelius » :
 
-- **Fournisseur de la conversation** : « OpenAI · GPT Live » (par défaut) ou « Mistral · Voxtral 3 ». Le changement est refusé pendant une conversation et tant que la clé du fournisseur manque ; il s’applique à la conversation suivante. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md).
+- **Fournisseur de la conversation** : « OpenAI · GPT Live » (par défaut), « Mistral · Voxtral 3 » ou « xAI · Grok Voice ». Le changement est refusé pendant une conversation et tant que la clé du fournisseur manque ; il s’applique à la conversation suivante. Avec Grok, la liste **Voix de Grok** choisit sa voix. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md).
 - **Serveur Live** (OpenAI seulement) : adresse de base d’un serveur compatible avec l’API Live d’OpenAI, par exemple [Localive](https://github.com/lfpoulain/localive) à `http://192.168.1.50:8787/v1`. Vide : celle de `CORNELIUS_LIVE_BASE_URL` dans `.env`, sinon OpenAI. Un badge indique le serveur (OpenAI, Localive ou « Serveur compatible »), l’origine de l’adresse et l’adresse utilisée ; « Revenir à… » efface la valeur saisie. Le changement est refusé pendant une conversation et s’applique à la suivante. La clé OpenAI est envoyée à ce serveur. Localive est reconnu à sa liste de modèles (`GET /models`), lue d’elle-même à l’ouverture de la page. Voir [Configuration](../reference/configuration.md).
-- **Voix** (OpenAI seulement) : l’une des 22 voix de GPT-Live. Cedar (par défaut) et Marin sont conseillées pour le français ; les autres peuvent garder un léger accent anglais. La nouvelle voix s’entend à la conversation suivante. Avec Mistral, la voix est Marie. Avec Localive, le champ devient **Voix de Localive** : « Voix féminine » ou « Voix masculine », car Localive parle avec ses propres voix, réglées dans son administration ; il ne retient que le genre.
+- **Voix** (OpenAI seulement) : l’une des 24 voix proposées pour GPT-Live. Brise (féminine) et Sillage (masculine) sont les voix françaises du [catalogue OpenAI](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Cedar reste la voix par défaut. Le rendu et l’accent varient selon la voix : écoutez un essai pour choisir le timbre. La nouvelle voix s’entend à la conversation suivante. Avec Mistral, la voix est Marie. Avec Localive, le champ devient **Voix de Localive** : « Voix féminine » ou « Voix masculine », car Localive parle avec ses propres voix, réglées dans son administration ; il ne retient que le genre.
 - **Attendre la réponse avant de réécouter** (Localive seulement, désactivé par défaut) : une fois la demande comprise, Localive ignore le micro pendant que Cornelius réfléchit. Une voix dans la pièce ne peut ni interrompre ni remplacer la demande. Une phrase d’attente (« Je cherche ça… ») ne rouvre pas le micro, et l’orbe reste sur « Je réfléchis ». Le premier son de la réponse rouvre le micro : on peut alors la couper. Un tour sans réponse parlée ou en erreur rouvre aussi le micro. S’applique à la conversation suivante, au miroir comme aux satellites. Ce choix remplace le réglage du même nom dans l’administration de Localive, qui ne sert qu’aux autres clients.
 
 Carte « Délégation : recherches et actions » : le modèle qui fait les recherches, les cartes et les commandes. Son contenu suit le serveur Live :
@@ -206,6 +206,8 @@ L’annulation d’écho reste toujours active : Cornelius écoute pendant qu’
 
 Ce choix appartient au navigateur où il est fait, et à l’adresse utilisée. Faites-le dans le navigateur qui affiche le miroir.
 
+Carte « Diagnostic du mot d’appel » : **Lancer le diagnostic** montre en direct, pour le miroir et chaque satellite qui écoute, les trames reçues et analysées par seconde (12,5 attendues), le niveau du son (moyenne et pic en dBFS), le meilleur score des 5 dernières secondes face au seuil `CORNELIUS_WAKE_THRESHOLD`, et les quasi-réveils (score au-dessus de la moitié du seuil sans l’atteindre). Un conseil sous chaque appareil dit ce qui cloche en premier. Aucun son n’est enregistré, et rien n’est calculé ni gardé une fois le diagnostic arrêté. Voir [Le mot d’appel](../fonctionnalites/mot-d-appel.md#le-diagnostic-du-mot-dappel).
+
 ## Caméra et reconnaissance
 
 *Le miroir.* La caméra du miroir, la reconnaissance des visages et le regard.
@@ -237,6 +239,7 @@ Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 
 - **Nouveaux satellites** (quand un satellite neuf attend) : « Faire clignoter », une pièce, puis « Associer » ; ou « Refuser ».
 - Une fiche par satellite : en ligne ou non, firmware, micro coupé ; la pièce et « Conversations au nom de » (« Le foyer » par défaut), avec « Enregistrer » ; puis, enregistrés aussitôt, le volume (0 à 10), la couleur et la luminosité de l’anneau, la veilleuse, l’écoute attentive et la fin de parole propre au satellite (« Comme le foyer » par défaut, ou 5 s à 1 min, valable à partir de la conversation suivante) ; à 0, le volume rend aussi muettes les sonneries du satellite ; enfin « Nouveau jeton » et « Retirer ».
+- Un satellite qui entend mal « Cornelius » se vérifie dans le diagnostic du mot d’appel, rubrique **Micro et haut-parleurs** (lien dans la description de la page).
 - Le formulaire « Pièce du nouveau satellite » crée un accès pour un satellite configuré à la main (développement) : le jeton est affiché une seule fois, avec les adresses et l’empreinte de la clé.
 
 ## État du système

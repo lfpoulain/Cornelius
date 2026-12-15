@@ -6,6 +6,8 @@ import type {
   EnrollmentResult,
   PerceptionObservation,
   RecognitionLive,
+  WakeDiagnostic,
+  WakeStreamDiagnostic,
 } from '../shared/types.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -25,6 +27,43 @@ const ENROLLMENT_RESULT_MS = 10 * 60_000;
 const RETRY = 'Recommencez seul, face à la caméra, bien éclairé.';
 // Flux de veille simultanés : le miroir et les satellites (un octet d’emplacement par trame).
 const MAX_WAKE_STREAMS = 16;
+/** Fenêtre du diagnostic du mot d’appel, comme dans la perception. */
+const WAKE_WINDOW_MS = 5000;
+/** Le diagnostic s’arrête quand l’administration ne le lit plus depuis ce délai. */
+const WAKE_DEBUG_MS = 5000;
+/** Quasi-réveils gardés pour l’administration, le temps qu’elle les relève. */
+const NEAR_MISS_MS = 10_000;
+
+/** D’où vient un flux de veille, pour le nommer dans le diagnostic. */
+export interface WakeSource {
+  kind: WakeStreamDiagnostic['kind'];
+  label: () => string;
+}
+const MIRROR_SOURCE: WakeSource = { kind: 'mirror', label: () => 'Miroir' };
+
+interface WakeEntry {
+  slot: number;
+  detected: (score: number) => void;
+  source: WakeSource;
+  /** Heures des trames reçues et transmises, seulement pendant le diagnostic. */
+  received: number[];
+  forwarded: number[];
+  summary: {
+    receivedAt: number;
+    analyzed: number;
+    rmsDbfs: number | null;
+    peakDbfs: number | null;
+    bestScore: number | null;
+  } | null;
+  nearMisses: { at: number; score: number }[];
+}
+
+const finiteOrNull = (value: unknown, min: number, max: number): number | null | undefined =>
+  value === null
+    ? null
+    : typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+      ? value
+      : undefined;
 export const ENROLLMENT_MESSAGES = {
   saved: 'Visage mémorisé.',
   cancelled: 'Enregistrement annulé.',
@@ -97,8 +136,14 @@ export class PerceptionBridge {
   private lookalikes: NonNullable<DevicesStatus['perception']['lookalikes']> = [];
   private progress: DevicesStatus['perception']['enrollmentProgress'] = null;
   private audioInteraction: string | null = null;
-  private wakeStreams = new Map<string, { slot: number; detected: (score: number) => void }>();
+  private wakeStreams = new Map<string, WakeEntry>();
   private wakeReady = false;
+  private wakeDetail: string | null = null;
+  private wakeThreshold: number | null = null;
+  /** Diagnostic du mot d’appel : armé tant que l’administration le lit. */
+  private wakeDebugUntil = 0;
+  private wakeDebugSince = 0;
+  private wakeDebugRequestedAt = 0;
   private lastVadAt = 0;
   private diagnostic: string | null = null;
   private recognitionThreshold: number;
@@ -142,6 +187,10 @@ export class PerceptionBridge {
       db.prepare('SELECT recognition_threshold FROM camera_preferences WHERE id = 1').get()
         ?.recognition_threshold,
     );
+  }
+  /** Un enregistrement de visage est en cours. */
+  enrollingFace(): boolean {
+    return this.enrollment !== null;
   }
   snapshot() {
     return {
@@ -297,6 +346,9 @@ export class PerceptionBridge {
           (event.detail === null || typeof event.detail === 'string')
         ) {
           this.wakeReady = event.ready;
+          this.wakeDetail = event.detail;
+          if (typeof event.threshold === 'number' && event.threshold > 0 && event.threshold < 1)
+            this.wakeThreshold = event.threshold;
           this.controller.setWakeWordAvailability(event.ready, event.detail);
         } else if (
           event.type === 'wake_detected' &&
@@ -308,7 +360,8 @@ export class PerceptionBridge {
           event.score <= 1
         ) {
           this.wakeStreams.get(event.streamId)!.detected(event.score);
-        } else if (event.type === 'recognition_live') this.receiveLive(event);
+        } else if (event.type === 'wake_debug') this.receiveWakeDebug(event);
+        else if (event.type === 'recognition_live') this.receiveLive(event);
         else if (event.type === 'enrolled') this.completeEnrollment(event);
         else if (event.type === 'camera_frame_ack') {
           if (event.accepted === false) this.browserCamera.close(1013);
@@ -405,25 +458,133 @@ export class PerceptionBridge {
    * Un flux de veille (le miroir ou un satellite) : chacun a son emplacement, son propre état
    * openWakeWord dans la perception, et reçoit ses propres détections. Faux si tout est pris.
    */
-  startWakeStream(streamId: string, detected: (score: number) => void): boolean {
+  startWakeStream(
+    streamId: string,
+    detected: (score: number) => void,
+    source: WakeSource = MIRROR_SOURCE,
+  ): boolean {
     if (this.wakeStreams.has(streamId)) return true;
     const used = new Set([...this.wakeStreams.values()].map((stream) => stream.slot));
     let slot = 0;
     while (used.has(slot)) slot++;
     if (slot >= MAX_WAKE_STREAMS) return false;
-    this.wakeStreams.set(streamId, { slot, detected });
+    this.wakeStreams.set(streamId, {
+      slot,
+      detected,
+      source,
+      received: [],
+      forwarded: [],
+      summary: null,
+      nearMisses: [],
+    });
     this.send({ type: 'wake_start', streamId, slot });
     return true;
   }
 
   wakeAudio(streamId: string, pcm: Buffer): void {
     const stream = this.wakeStreams.get(streamId);
-    if (!stream || !this.wakeReady || this.worker?.readyState !== 1 || pcm.length !== 2560) return;
+    if (!stream || pcm.length !== 2560) return;
+    const measured = this.now() < this.wakeDebugUntil;
+    if (measured) stream.received.push(this.now());
+    if (!this.wakeReady || this.worker?.readyState !== 1) return;
     const frame = Buffer.allocUnsafe(2562);
     frame[0] = 0x57;
     frame[1] = stream.slot;
     pcm.copy(frame, 2);
-    if (this.worker.bufferedAmount < 16_384 * this.wakeStreams.size) this.worker.send(frame);
+    if (this.worker.bufferedAmount < 16_384 * this.wakeStreams.size) {
+      this.worker.send(frame);
+      if (measured) stream.forwarded.push(this.now());
+    }
+  }
+
+  /**
+   * Diagnostic du mot d’appel pour l’administration : trames, niveau du son, meilleur score
+   * et quasi-réveils de chaque flux. Rien n’est mesuré tant que personne ne le lit, et les
+   * mesures sont oubliées quelques secondes après la dernière lecture.
+   */
+  wakeDiagnostic(): WakeDiagnostic {
+    const now = this.now();
+    if (now >= this.wakeDebugUntil) {
+      this.wakeDebugSince = now;
+      for (const stream of this.wakeStreams.values()) {
+        stream.received = [];
+        stream.forwarded = [];
+        stream.summary = null;
+        stream.nearMisses = [];
+      }
+    }
+    this.wakeDebugUntil = now + WAKE_DEBUG_MS;
+    const connected = this.worker?.readyState === 1;
+    if (connected && now - this.wakeDebugRequestedAt >= 1000) {
+      this.wakeDebugRequestedAt = now;
+      this.send({ type: 'wake_debug' });
+    }
+    const span = Math.min(WAKE_WINDOW_MS, Math.max(1000, now - this.wakeDebugSince)) / 1000;
+    const rate = (times: number[]) => {
+      while (times.length && now - times[0]! > WAKE_WINDOW_MS) times.shift();
+      return Math.round((times.length / span) * 10) / 10;
+    };
+    // Sans résumé récent de la perception, rien n’y a été analysé (après un court délai).
+    const settled = now - this.wakeDebugSince >= 1500;
+    const streams = [...this.wakeStreams.entries()].map(([id, stream]) => {
+      stream.nearMisses = stream.nearMisses.filter((miss) => now - miss.at <= NEAR_MISS_MS);
+      const summary =
+        stream.summary && now - stream.summary.receivedAt <= 1500 ? stream.summary : null;
+      return {
+        id,
+        kind: stream.source.kind,
+        label: stream.source.label().slice(0, 80),
+        received: rate(stream.received),
+        forwarded: rate(stream.forwarded),
+        analyzed: summary ? summary.analyzed : settled ? 0 : null,
+        rmsDbfs: summary?.rmsDbfs ?? null,
+        peakDbfs: summary?.peakDbfs ?? null,
+        bestScore: summary?.bestScore ?? null,
+        nearMisses: [...stream.nearMisses],
+      } satisfies WakeStreamDiagnostic;
+    });
+    streams.sort(
+      (a, b) =>
+        Number(a.kind === 'satellite') - Number(b.kind === 'satellite') ||
+        a.label.localeCompare(b.label, 'fr'),
+    );
+    return {
+      connected,
+      ready: connected && this.wakeReady,
+      detail: connected ? this.wakeDetail : null,
+      threshold: this.wakeThreshold,
+      windowSeconds: WAKE_WINDOW_MS / 1000,
+      streams,
+    };
+  }
+
+  private receiveWakeDebug(event: { threshold?: unknown; streams?: unknown }) {
+    if (this.now() >= this.wakeDebugUntil || !Array.isArray(event.streams)) return;
+    if (event.streams.length > MAX_WAKE_STREAMS) return;
+    if (typeof event.threshold === 'number' && event.threshold > 0 && event.threshold < 1)
+      this.wakeThreshold = event.threshold;
+    for (const raw of event.streams as Record<string, unknown>[]) {
+      if (!raw || typeof raw !== 'object' || typeof raw.streamId !== 'string') continue;
+      const stream = this.wakeStreams.get(raw.streamId);
+      const analyzed = finiteOrNull(raw.framesPerSecond, 0, 100);
+      const rmsDbfs = finiteOrNull(raw.rmsDbfs, -96, 0);
+      const peakDbfs = finiteOrNull(raw.peakDbfs, -96, 0);
+      const bestScore = finiteOrNull(raw.bestScore, 0, 1);
+      if (
+        !stream ||
+        typeof analyzed !== 'number' ||
+        rmsDbfs === undefined ||
+        peakDbfs === undefined ||
+        bestScore === undefined ||
+        !Array.isArray(raw.nearMisses)
+      )
+        continue;
+      stream.summary = { receivedAt: this.now(), analyzed, rmsDbfs, peakDbfs, bestScore };
+      for (const score of raw.nearMisses.slice(0, 20))
+        if (typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 1)
+          stream.nearMisses.push({ at: this.now(), score });
+      stream.nearMisses = stream.nearMisses.slice(-20);
+    }
   }
 
   endWakeStream(streamId: string): void {

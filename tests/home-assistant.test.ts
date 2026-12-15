@@ -3,7 +3,12 @@ import test, { type TestContext } from 'node:test';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { HomeAssistant, normalizeEntity, sensorReading } from '../server/home-assistant.js';
+import {
+  clipped,
+  HomeAssistant,
+  normalizeEntity,
+  sensorReading,
+} from '../server/home-assistant.js';
 import { HomeAssistantRepository } from '../server/home-assistant-store.js';
 import { HOME_ASSISTANT_CUT, HOME_ASSISTANT_UNREACHABLE } from '../server/home-assistant-socket.js';
 import { openDatabase } from '../server/storage.js';
@@ -702,6 +707,17 @@ test('normalisation ne propose jamais une luminosité pour un interrupteur ou un
   assert.equal(normalizeEntity(haState('light.simple'))?.brightness, false);
   // Les automatisations restent hors de portée : seuls les scripts et scènes se déclenchent.
   assert.equal(normalizeEntity(haState('automation.reveil')), null);
+});
+
+test('un capteur texte est lu jusqu’à 255 caractères, et une coupe se voit (#74)', () => {
+  const log = 'Arrivée Eric ; départ Aline ; '.repeat(8).trim();
+  assert.ok(log.length > 80 && log.length <= 255);
+  assert.equal(normalizeEntity(haState('sensor.passages', log))?.state, log);
+  const long = 'x'.repeat(300);
+  const state = normalizeEntity(haState('sensor.passages', long))?.state ?? '';
+  assert.equal(state.length, 255);
+  assert.ok(state.endsWith('…'));
+  assert.equal(clipped('court', 80), 'court');
 });
 
 test('les commandes administrateur sont indépendantes de Luna sans étendre ses autorisations', async (t) => {

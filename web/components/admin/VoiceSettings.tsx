@@ -1,4 +1,10 @@
-import { voiceProviderLabel, VOICE_PROVIDERS } from '../../../shared/voice-provider';
+import { useEffect, useState } from 'react';
+import {
+  DEFAULT_XAI_VOICE,
+  voiceProviderLabel,
+  VOICE_PROVIDERS,
+  XAI_VOICES,
+} from '../../../shared/voice-provider';
 import type { MirrorState } from '../../../shared/types';
 import {
   DEFAULT_LIVE_VOICE,
@@ -18,7 +24,7 @@ import { useLiveEndpoint } from './liveEndpointStore';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 
-/** Voix de Cornelius : les deux voix conseillées pour le français d’abord. */
+/** Voix de Cornelius : les voix françaises du catalogue OpenAI d’abord. */
 export function VoiceSettings({ state, run }: { state: MirrorState; run: RunAction }) {
   const voice = isLiveVoice(state.speechVoice) ? state.speechVoice : DEFAULT_LIVE_VOICE;
   return (
@@ -58,6 +64,8 @@ export function VoiceSettings({ state, run }: { state: MirrorState; run: RunActi
             Voxtral 3 écoute et répond en français avec la voix Marie. La clé OpenAI reste
             disponible pour les images.
           </p>
+        ) : state.voiceProvider === 'xai' ? (
+          <XaiVoiceField run={run} />
         ) : (
           <>
             <LiveEndpointSettings run={run} />
@@ -159,8 +167,8 @@ function SpeechVoiceField({ voice, run }: { voice: LiveVoice; run: RunAction }) 
         compatible
           ? 'Voix d’OpenAI : un serveur compatible peut la remplacer par la sienne.'
           : FRENCH_VOICES.includes(voice)
-            ? 'Conseillée pour le français : sans accent étranger marqué.'
-            : 'Cette voix peut garder un léger accent anglais en français. Cedar et Marin sont conseillées.'
+            ? 'Voix française : Brise est féminine, Sillage est masculine. Écoutez un essai pour choisir le timbre.'
+            : 'Le rendu et l’accent varient selon la voix. Brise et Sillage sont les voix françaises du catalogue OpenAI.'
       }
     >
       <NativeSelect
@@ -185,9 +193,53 @@ function SpeechVoiceField({ voice, run }: { voice: LiveVoice; run: RunAction }) 
           {others.map((item) => (
             <NativeSelectOption key={item} value={item}>
               {voiceLabel(item)}
+              {item === DEFAULT_LIVE_VOICE ? ' (par défaut)' : ''}
             </NativeSelectOption>
           ))}
         </optgroup>
+      </NativeSelect>
+    </Field>
+  );
+}
+
+/** Voix de Grok Voice : enregistrée sur le serveur, entendue à la prochaine conversation. */
+function XaiVoiceField({ run }: { run: RunAction }) {
+  const [voice, setVoice] = useState<string>(DEFAULT_XAI_VOICE);
+  useEffect(() => {
+    let active = true;
+    void api
+      .xaiVoice()
+      .then((value) => {
+        if (active) setVoice(value.voice);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+  return (
+    <Field
+      id="xai-voice"
+      label="Voix de Grok"
+      help="Grok Voice (xAI) écoute et répond directement. La clé OpenAI reste disponible pour les images."
+    >
+      <NativeSelect
+        id="xai-voice"
+        value={voice}
+        onChange={(event) => {
+          const next = event.target.value;
+          setVoice(next);
+          void run('Voix de Grok enregistrée.', () => api.setXaiVoice(next), {
+            key: 'xai-voice',
+            payload: next,
+          });
+        }}
+      >
+        {XAI_VOICES.map((item) => (
+          <NativeSelectOption key={item.id} value={item.id}>
+            {item.label}
+          </NativeSelectOption>
+        ))}
       </NativeSelect>
     </Field>
   );
