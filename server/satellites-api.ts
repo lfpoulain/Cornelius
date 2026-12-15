@@ -30,6 +30,8 @@ const updateSchema = compile<SatelliteChanges>({
     ledBrightness: { type: 'integer', minimum: 0, maximum: 10 },
     nightLight: { type: 'boolean' },
     attentive: { type: 'boolean' },
+    cameraRecognition: { type: 'boolean' },
+    lowResolutionCamera: { type: 'boolean' },
     silenceCloseMs: {
       anyOf: [{ type: 'integer', minimum: 3000, maximum: 300000 }, { type: 'null' }],
     },
@@ -55,6 +57,25 @@ export function registerSatellites(
 ) {
   const { store, hub, pairing, profiles, requireAdmin } = services;
   const view = (satellite: Satellite) => ({ ...satellite, ...hub.status(satellite.id) });
+  const camera = (request: FastifyRequest) => {
+    const sessionId = request.headers['x-cornelius-session'];
+    return typeof sessionId === 'string' ? hub.cameraFor(bearer(request), sessionId) : null;
+  };
+
+  app.get(
+    '/satellite-camera',
+    {
+      websocket: true,
+      preValidation: async (request, reply) => {
+        if (!camera(request)) return reply.code(403).send({ error: 'Caméra non autorisée.' });
+      },
+    },
+    (socket, request) => {
+      const active = camera(request);
+      if (!active) return socket.close(1008, 'Caméra non autorisée.');
+      active.connect(socket);
+    },
+  );
 
   app.get(
     '/satellite',

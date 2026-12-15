@@ -16,6 +16,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { WebSocket } from 'ws';
 import type { SessionController } from './controller.js';
 import { BrowserCameraRelay } from './browser-camera.js';
+import type { SatelliteCamera } from './satellites-camera.js';
 import type { BrowserCameraConfig, CameraSource } from '../shared/camera.js';
 import { CameraBridge } from './camera.js';
 import type { CameraMode } from '../shared/camera.js';
@@ -144,6 +145,7 @@ export interface VisionPort {
 export class PerceptionBridge {
   readonly camera: CameraBridge;
   readonly browserCamera: BrowserCameraRelay;
+  private satelliteCamera: SatelliteCamera | null = null;
   private worker: WebSocket | null = null;
   private browserCameraSupported = false;
   private vision: VisionPort | null = null;
@@ -300,7 +302,45 @@ export class PerceptionBridge {
     if (wanted !== this.cameraApplied) this.setCameraEnabled(wanted);
   }
   private wantsCamera(): boolean {
-    return this.cameraPolicy() || this.now() < this.cameraHoldUntil || !!this.enrollment;
+    return (
+      !this.satelliteCamera &&
+      (this.cameraPolicy() || this.now() < this.cameraHoldUntil || !!this.enrollment)
+    );
+  }
+
+  /** Le satellite ne devient jamais la source du miroir, de ses aperçus ou de l’enrôlement. */
+  startSatelliteCamera(camera: SatelliteCamera): boolean {
+    if (this.worker?.readyState !== 1 || this.enrollment || this.satelliteCamera) return false;
+    this.satelliteCamera = camera;
+    this.syncCamera();
+    return true;
+  }
+  satelliteFrame(
+    camera: SatelliteCamera,
+    sequence: number,
+    minFacePixels: 48 | 72,
+    jpeg: Buffer,
+  ): boolean {
+    if (
+      this.satelliteCamera !== camera ||
+      this.worker?.readyState !== 1 ||
+      this.worker.bufferedAmount > 256_000
+    )
+      return false;
+    this.send({
+      type: 'satellite_frame',
+      sourceId: camera.sourceId,
+      sequence,
+      minFacePixels,
+      jpeg: jpeg.toString('base64'),
+    });
+    return true;
+  }
+  stopSatelliteCamera(camera: SatelliteCamera): void {
+    if (this.satelliteCamera !== camera) return;
+    this.satelliteCamera = null;
+    this.send({ type: 'satellite_stop', sourceId: camera.sourceId });
+    this.syncCamera();
   }
   /**
    * La page Caméra ou Visages est ouverte : la caméra reste allumée le temps du réglage, quel
@@ -312,6 +352,7 @@ export class PerceptionBridge {
     this.syncCamera();
   }
   connect(socket: WebSocket) {
+    this.satelliteCamera?.stop();
     this.worker?.close(1008, 'Perception remplacée.');
     this.worker = socket;
     this.browserCameraSupported = false;
@@ -346,7 +387,8 @@ export class PerceptionBridge {
       }
       try {
         const event = JSON.parse(data.toString());
-        if (event.type === 'camera_source_status' && event.source === this.cameraSource()) {
+        if (event.type === 'satellite_result') this.satelliteCamera?.result(event);
+        else if (event.type === 'camera_source_status' && event.source === this.cameraSource()) {
           this.browserCameraSupported = event.source === 'browser';
           this.diagnostic = null;
           this.changed();
@@ -474,6 +516,7 @@ export class PerceptionBridge {
       if (this.worker !== socket) return;
       this.browserCamera.close(1013);
       this.worker = null;
+      this.satelliteCamera?.stop();
       this.cameraApplied = null;
       this.wakeReady = false;
       this.controller.setSetup({ perception: false });
@@ -730,6 +773,8 @@ export class PerceptionBridge {
       });
   }
   refreshProfiles() {
+    // Un résultat en vol ne doit pas redonner accès à un visage tout juste supprimé.
+    this.satelliteCamera?.stop();
     const exists = (profileId: string) =>
       !!this.db.prepare('SELECT id FROM profiles WHERE id = ?').get(profileId);
     if (this.enrollment && !exists(this.enrollment.profileId))
@@ -1015,6 +1060,7 @@ export class PerceptionBridge {
       .prepare('UPDATE camera_preferences SET recognition_threshold = ? WHERE id = 1')
       .run(threshold);
     this.recognitionThreshold = threshold;
+    this.satelliteCamera?.stop();
     this.send({ type: 'recognition', threshold });
     this.changed();
   }
@@ -1073,6 +1119,7 @@ export class PerceptionBridge {
   }
   forget(profileId: string) {
     this.db.prepare('DELETE FROM profile_faces WHERE profile_id = ?').run(profileId);
+    this.controller.satelliteFaceForgotten(profileId);
     if (this.enrollment?.profileId === profileId)
       this.endEnrollment('cancelled', ENROLLMENT_MESSAGES.cancelled);
     // « Visage mémorisé » ne doit pas survivre à l’oubli de ce visage.
@@ -1154,6 +1201,7 @@ export class PerceptionBridge {
   tick() {
     this.camera.tick();
     this.browserCamera.tick();
+    this.satelliteCamera?.tick();
     // Fin d’un maintien pour réglage : la règle habituelle reprend la main.
     this.syncCamera();
     const session = this.controller.sessionState();
@@ -1194,6 +1242,7 @@ export class PerceptionBridge {
     if (this.worker.bufferedAmount < 16_384) this.worker.send(pcm);
   }
   dispose() {
+    this.satelliteCamera?.stop();
     this.browserCamera.close();
     this.camera.disconnect();
     this.worker?.close(1001, 'Arrêt du serveur');

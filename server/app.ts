@@ -749,6 +749,7 @@ export async function createApp(
   const satelliteStore = new SatelliteStore(db, now);
   const satellites = new SatelliteHub({
     store: satelliteStore,
+    now,
     perception,
     arbiter: wakeArbiter,
     controller,
@@ -1043,6 +1044,9 @@ export async function createApp(
     // Tous les contrôles ci-dessous lisent le chemin décodé, celui que le routeur servira.
     const path = requestPath(request.url);
     if (path === null) return reply.code(400).send({ error: 'Adresse invalide.' });
+    // Les images du satellite restent sur le réseau local, jamais via le relais portable.
+    if (path === '/satellite-camera' && (portableRelay || forwarded(request)))
+      return reply.code(403).send({ error: 'Caméra réservée au réseau local.' });
     // La perception et le générateur d'images tournent sur la machine : jamais par le réseau.
     if (
       (path.startsWith('/perception') || path.startsWith('/image-generation')) &&
@@ -1674,7 +1678,20 @@ export async function createApp(
     reply.clearCookie(adminCookie, { path: '/' });
     return { ok: true };
   });
-  app.get('/api/state', async () => controller.snapshot());
+  // Le miroir montre la pièce occupée. Le profil de cette conversation reste côté serveur.
+  function mirrorSnapshot(event = controller.snapshot()) {
+    if (!event.state.session.satellite) return event;
+    return {
+      ...event,
+      state: {
+        ...event.state,
+        activeProfile: null,
+        dataProfileId: null,
+        selection: 'household' as const,
+      },
+    };
+  }
+  app.get('/api/state', async () => mirrorSnapshot());
   app.post<{ Body: MirrorCommand }>(
     '/api/commands',
     { preHandler: requireAdmin },
@@ -2274,7 +2291,7 @@ export async function createApp(
           }, grace).unref();
         }
       });
-      socket.send(JSON.stringify(controller.snapshot()));
+      socket.send(JSON.stringify(mirrorSnapshot()));
       if (role === 'kiosk') socket.send(JSON.stringify(perception.browserCameraConfig()));
       if (role === 'admin')
         socket.send(JSON.stringify({ schemaVersion: 1, type: 'devices', status: devices() }));
@@ -2314,7 +2331,7 @@ export async function createApp(
       lastTransition = signature;
       logs.write(details.diagnostic ? 'warn' : 'info', 'session', 'État du contrôleur', details);
     }
-    broadcast(event);
+    broadcast(mirrorSnapshot(event));
     ambient.tick();
     perception.syncCamera();
   });

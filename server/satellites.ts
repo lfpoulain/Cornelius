@@ -6,6 +6,7 @@ import type { SessionController } from './controller.js';
 import type { PerceptionBridge } from './perception.js';
 import type { WakeArbiter } from './wake-arbiter.js';
 import type { Satellite, SatelliteStore } from './satellites-store.js';
+import { SatelliteCamera } from './satellites-camera.js';
 
 /** Version du protocole des satellites (docs/developpement/satellites-protocole.md). */
 export const SATELLITE_PROTOCOL = 1;
@@ -34,6 +35,8 @@ interface Connection {
   ringing: string | null;
   gestures: boolean;
   micToggle: boolean;
+  cameraAvailable: boolean;
+  camera?: SatelliteCamera;
   muted: boolean;
   listening: boolean | null;
   alive: boolean;
@@ -50,6 +53,7 @@ interface Connection {
 
 export interface SatelliteStatus {
   gestures?: boolean;
+  cameraAvailable: boolean;
   online: boolean;
   firmware: string | null;
   muted: boolean;
@@ -112,6 +116,7 @@ export class SatelliteHub {
       perception: PerceptionBridge;
       arbiter: WakeArbiter;
       controller: SessionController;
+      now?: () => number;
       logs: DiagnosticLog;
       /** Micro du satellite vers la session Live de sa conversation. */
       live: {
@@ -136,9 +141,18 @@ export class SatelliteHub {
           firmware: connection.firmware,
           muted: connection.muted,
           aec: connection.echoCancelled,
+          cameraAvailable: connection.cameraAvailable,
           ...(connection.gestures ? { gestures: true } : {}),
         }
-      : { online: false, firmware: null, muted: false, aec: false };
+      : { online: false, firmware: null, muted: false, aec: false, cameraAvailable: false };
+  }
+
+  /** Une seule liaison image, ouverte par le propriétaire de la liaison audio active. */
+  cameraFor(token: string, sessionId: string): SatelliteCamera | null {
+    const satellite = this.deps.store.authenticate(token);
+    if (!satellite?.cameraRecognition || satellite.profileId) return null;
+    const camera = this.connections.get(satellite.id)?.camera;
+    return camera?.accepts(sessionId) ? camera : null;
   }
 
   attachAlarms(alarms: SatelliteAlarms): void {
@@ -176,7 +190,7 @@ export class SatelliteHub {
   }
 
   connect(socket: WebSocket, satellite: Satellite): void {
-    this.connections.get(satellite.id)?.socket.close(1008, 'Satellite reconnecté ailleurs.');
+    this.disconnect(satellite.id, 'Satellite reconnecté ailleurs.');
     const connection: Connection = {
       socket,
       satellite,
@@ -187,6 +201,7 @@ export class SatelliteHub {
       ringing: null,
       gestures: false,
       micToggle: false,
+      cameraAvailable: false,
       muted: false,
       listening: null,
       alive: true,
@@ -280,7 +295,11 @@ export class SatelliteHub {
 
   /** Satellite supprimé ou jeton renouvelé : sa connexion s’arrête aussitôt. */
   disconnect(id: string, reason: string): void {
-    this.connections.get(id)?.socket.close(1008, reason);
+    const connection = this.connections.get(id);
+    if (!connection) return;
+    connection.camera?.stop();
+    this.deps.controller.satelliteGone(id);
+    connection.socket.close(1008, reason);
   }
 
   /** Voix de Cornelius pour le satellite de la conversation (PCM16 16 kHz). */
@@ -300,8 +319,21 @@ export class SatelliteHub {
   refresh(satellite: Satellite): void {
     const connection = this.connections.get(satellite.id);
     if (!connection) return;
-    const before = JSON.stringify(settingsMessage(connection.satellite));
+    const previous = connection.satellite;
+    const before = JSON.stringify(settingsMessage(previous));
     connection.satellite = satellite;
+    if (
+      previous.profileId !== satellite.profileId ||
+      (previous.cameraRecognition && !satellite.cameraRecognition) ||
+      previous.lowResolutionCamera !== satellite.lowResolutionCamera
+    ) {
+      connection.camera?.stop();
+      const controller = this.deps.controller;
+      if (controller.sessionState().satellite?.id === satellite.id && controller.activeProfile()) {
+        controller.close('Autorisation du profil du satellite modifiée.');
+        controller.publish();
+      }
+    }
     if (connection.firmware && JSON.stringify(settingsMessage(satellite)) !== before)
       this.send(connection, settingsMessage(satellite));
   }
@@ -310,8 +342,10 @@ export class SatelliteHub {
     this.disposed = true;
     this.unsubscribe();
     if (this.pingTimer) clearInterval(this.pingTimer);
-    for (const connection of this.connections.values())
+    for (const connection of this.connections.values()) {
+      connection.camera?.stop();
       connection.socket.close(1001, 'Arrêt du serveur');
+    }
     this.connections.clear();
   }
 
@@ -342,6 +376,8 @@ export class SatelliteHub {
     connection.echoCancelled = message.aec === true;
     connection.rings = Array.isArray(message.features) && message.features.includes('ring');
     connection.gestures = Array.isArray(message.features) && message.features.includes('gestures');
+    connection.cameraAvailable =
+      Array.isArray(message.features) && message.features.includes('camera');
     connection.micToggle =
       Array.isArray(message.features) && message.features.includes('mic_toggle');
     this.deps.store.seen(satellite.id);
@@ -434,6 +470,7 @@ export class SatelliteHub {
       if (mine) connection.interactionId = session.interactionId;
       const conversation = mine ? toConversation(session.phase) : 'idle';
       if (conversation !== connection.conversation) this.transition(connection, conversation);
+      connection.camera?.tick();
       const listening = wakeListening || conversation === 'connecting' || conversation === 'ready';
       if (connection.listening !== listening) {
         connection.listening = listening;
@@ -472,6 +509,24 @@ export class SatelliteHub {
       this.renewWake(connection);
       connection.pending ??= [];
       this.send(connection, { type: 'session', state: 'connecting' });
+      const { satellite, interactionId } = connection;
+      if (
+        interactionId &&
+        connection.cameraAvailable &&
+        satellite.cameraRecognition &&
+        !satellite.profileId
+      ) {
+        const camera = new SatelliteCamera(
+          this.deps.controller,
+          this.deps.perception,
+          satellite.id,
+          interactionId,
+          satellite.lowResolutionCamera ? 48 : 72,
+          connection.socket,
+          this.deps.now,
+        );
+        if (camera.start()) connection.camera = camera;
+      }
       return;
     }
     if (next === 'ready') {
@@ -482,6 +537,8 @@ export class SatelliteHub {
       return;
     }
     // Clôture : plus de son dans un sens ni dans l’autre.
+    connection.camera?.stop();
+    connection.camera = undefined;
     connection.pending = null;
     connection.preroll = [];
     connection.vadRemainder = Buffer.alloc(0);
@@ -503,6 +560,7 @@ export class SatelliteHub {
 
   private closed(connection: Connection) {
     if (connection.helloTimer) clearTimeout(connection.helloTimer);
+    connection.camera?.stop();
     // Fermetures dues à l’arrêt du serveur : la base est déjà fermée.
     if (this.disposed) return;
     this.deps.perception.endWakeStream(connection.streamId);

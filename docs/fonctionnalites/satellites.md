@@ -6,7 +6,7 @@ Cette page explique comment installer un satellite audio dans une autre pièce, 
 
 Un satellite est un petit boîtier avec un micro, un haut-parleur et un anneau lumineux, posé dans une autre pièce. On lui parle comme au miroir : « Cornelius, quelle heure est-il ? », et Cornelius répond par son haut-parleur.
 
-- La conversation est **en voix seule** : ni carte, ni image, ni caméra.
+- La conversation se fait **en voix seule**. La [caméra facultative](#reconnaissance-avec-la-caméra-du-satellite) sert uniquement à identifier la personne.
 - **Une seule conversation à la fois** dans la maison : sur le miroir ou sur un satellite. Un satellite qui entend « Cornelius » pendant ce temps clignote en ambre.
 - Quand le miroir et un satellite entendent le même « Cornelius », l’appareil qui l’a le mieux entendu répond.
 - Pendant la conversation d’un satellite, le miroir reste au repos et affiche « Conversation en cours : » suivi du nom de la pièce.
@@ -39,7 +39,7 @@ Chaque satellite a sa fiche dans **Administration → Satellites audio**, avec s
 | Réglage | Effet |
 |---|---|
 | **Pièce** | Le nom affiché sur le miroir pendant sa conversation. |
-| **Conversations au nom de** | **Le foyer** par défaut : conversation sans mémoire personnelle. Choisir une personne donne à la conversation sa mémoire et ses outils, quelle que soit la personne qui parle dans la pièce. Un satellite rattaché à une personne peut ouvrir même quand l’ouverture est réservée aux membres du foyer ; les autres ne le peuvent pas, puisqu’ils ne voient personne. |
+| **Conversations au nom de** | **Le foyer** ouvre sans profil. Choisir une personne donne accès à son profil à quiconque parle dans la pièce et désactive la caméra du satellite. Si l’ouverture est réservée aux membres, seul un satellite avec un profil fixe peut ouvrir la conversation. |
 | **Volume** | De 0 à 10, appliqué aussitôt. |
 | **Couleur de l’anneau** | La couleur de l’écoute, de l’ouverture et de la conversation. Les alertes gardent la leur. |
 | **Luminosité** | De 0 à 10. À 0, l’anneau ne s’allume plus que pour les alertes. |
@@ -47,6 +47,20 @@ Chaque satellite a sa fiche dans **Administration → Satellites audio**, avec s
 | **Écoute attentive** | Le micro reste ouvert pendant que Cornelius parle : on peut lui couper la parole (« attends, plutôt la météo »). Possible seulement avec un satellite qui annule l’écho de son haut-parleur, ce que la fiche indique. Sans elle, le micro est coupé pendant que Cornelius parle. |
 
 **Nouveau jeton** remplace la clé d’accès du satellite : il faudra le réassocier. **Retirer** le déconnecte et oublie son accès.
+
+## Reconnaissance avec la caméra du satellite
+
+Cette option de la bêta nécessite un satellite dont le firmware annonce une caméra compatible et affiche un témoin pendant la capture. Les tests ont utilisé un satellite simulé. La portée et la fluidité sur le bras RIG-Arm restent à mesurer. Les satellites audio actuels continuent de fonctionner sans caméra.
+
+1. Enregistrez le visage sur le miroir. Le satellite ne peut pas créer de profil.
+2. Dans **Satellites audio**, laissez **Conversations au nom de** sur **Le foyer**. Sur un appareil compatible, activez **Reconnaître le visage avec ce satellite** et enregistrez. Ce choix est désactivé par défaut.
+3. Dites « Cornelius » devant le satellite. Une fois la conversation ouverte, la caméra cherche un seul visage connu. Elle s’arrête dès la reconnaissance, à la fin de la conversation ou au bout de 8 secondes à compter de la première image. Sans première image, la tentative expire après 10 secondes.
+
+Une identification donne accès au profil pour cet échange, selon les permissions de la personne. Sans identification, la conversation reste celle du foyer. En mode vie privée, la présence de plusieurs personnes pendant la recherche interrompt celle-ci. **Après identification, la caméra est éteinte.** Elle ne peut donc pas détecter une autre personne qui arriverait ensuite. Dans une pièce partagée, laissez la reconnaissance désactivée si cela pose problème.
+
+**Caméra de faible définition (48 px)** abaisse le minimum de 72 à 48 pixels pour ce satellite seulement. Quatre images concordantes sont toujours nécessaires. Le risque de confusion augmente entre visages proches. Réservez ce choix à un endroit fréquenté par une seule personne. Le miroir garde son seuil de 72 pixels.
+
+Les images restent sur le réseau local et ne sont ni enregistrées ni envoyées au fournisseur vocal. Le satellite ne décrit pas la scène et ne produit pas d’images.
 
 ## L’anneau lumineux
 

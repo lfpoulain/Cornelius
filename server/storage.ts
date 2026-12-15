@@ -585,6 +585,11 @@ ${googlePhotosMigration}`,
     labels TEXT NOT NULL DEFAULT '{}'
   ) STRICT;
   INSERT OR IGNORE INTO home_assistant_labels (id) VALUES (1);`,
+  // Seul un consentement explicite crée une ligne. Les satellites existants restent audio.
+  `CREATE TABLE IF NOT EXISTS satellite_cameras (
+    satellite_id TEXT PRIMARY KEY REFERENCES satellites(id) ON DELETE CASCADE,
+    low_resolution INTEGER NOT NULL DEFAULT 0 CHECK (low_resolution IN (0, 1))
+  ) STRICT;`,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */

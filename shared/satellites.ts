@@ -18,6 +18,10 @@ export interface SatelliteSettings {
    * foyer (Quand il écoute → Fin de parole). Une chambre peut fermer plus vite qu’un bureau.
    */
   silenceCloseMs: number | null;
+  /** Reconnaissance locale du visage pour une conversation du foyer, sur demande uniquement. */
+  cameraRecognition: boolean;
+  /** Autorise des visages de 48 px sur cette caméra seulement, au lieu de 72 px. */
+  lowResolutionCamera: boolean;
 }
 
 /** Un satellite audio tel que l’administration le voit (jamais son jeton). */
@@ -33,6 +37,8 @@ export interface SatelliteView extends SatelliteSettings {
   muted: boolean;
   /** Le satellite connecté annonce l’annulation d’écho (condition de l’écoute attentive). */
   aec: boolean;
+  /** La connexion actuelle annonce une caméra. */
+  cameraAvailable: boolean;
 }
 
 /** Un satellite neuf, connecté sans jeton, qui attend qu’on l’associe. */

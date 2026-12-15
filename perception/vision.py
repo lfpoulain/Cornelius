@@ -117,7 +117,10 @@ def profile_similarity(first, second):
 
 
 class Vision:
-    def __init__(self, models: Path, threshold=0.42):
+    def __init__(self, models: Path, threshold=0.42, *, min_face_pixels=MIN_FACE_PIXELS):
+        if min_face_pixels not in (48, MIN_FACE_PIXELS):
+            raise ValueError("Taille de visage invalide.")
+        self.min_face_pixels = min_face_pixels
         cv2.setNumThreads(1)
         self.detector = cv2.FaceDetectorYN.create(str(models / "yunet.onnx"), "", (640, 480), 0.85, 0.3, 100)
         self.recognizer = cv2.FaceRecognizerSF.create(str(models / "sface.onnx"), "")
@@ -224,7 +227,7 @@ class Vision:
         brightness = float(gray.mean())
         sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
         usable = (
-            min(w, h) >= MIN_FACE_PIXELS
+            min(w, h) >= getattr(self, "min_face_pixels", MIN_FACE_PIXELS)
             and inside
             and 35 <= brightness <= 225
             and sharpness >= MIN_SHARPNESS

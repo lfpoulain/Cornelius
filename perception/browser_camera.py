@@ -43,6 +43,22 @@ def jpeg_dimensions(data):
     return None
 
 
+def decode_jpeg(jpeg, max_width=MAX_WIDTH, max_height=MAX_HEIGHT):
+    """Vérifie les dimensions avant toute allocation et après le décodage."""
+    if len(jpeg) > MAX_BYTES:
+        return None
+    dimensions = jpeg_dimensions(jpeg)
+    if not dimensions:
+        return None
+    width, height = dimensions
+    if not (1 <= width <= max_width and 1 <= height <= max_height):
+        return None
+    frame = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if frame is None or frame.shape[:2] != (height, width):
+        return None
+    return frame
+
+
 class BrowserCamera(Camera):
     def __init__(self):
         super().__init__(enabled=False)
@@ -96,17 +112,12 @@ class BrowserCamera(Camera):
                     "actual": dict(self.actual) if self.actual else None}
 
     def receive(self, jpeg):
-        if not self.enabled or len(jpeg) > MAX_BYTES:
+        if not self.enabled:
             return False
-        dimensions = jpeg_dimensions(jpeg)
-        if not dimensions:
+        frame = decode_jpeg(jpeg)
+        if frame is None:
             return False
-        width, height = dimensions
-        if not (1 <= width <= MAX_WIDTH and 1 <= height <= MAX_HEIGHT):
-            return False
-        frame = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if frame is None or frame.shape[:2] != (height, width):
-            return False
+        height, width = frame.shape[:2]
         with self.lock:
             if not self.enabled:
                 return False

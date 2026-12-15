@@ -38,9 +38,10 @@ export type SatelliteChanges = Partial<SatelliteSettings> & {
 };
 
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
-/** Le satellite et sa fin de parole propre, s’il en a une. */
-const selectSatellites = `SELECT satellites.*, satellite_silence.delay_ms AS silence_close_ms
-  FROM satellites LEFT JOIN satellite_silence ON satellite_silence.satellite_id = satellites.id`;
+const selectSatellites = `SELECT satellites.*, satellite_silence.delay_ms AS silence_close_ms,
+  satellite_cameras.low_resolution
+  FROM satellites LEFT JOIN satellite_silence ON satellite_silence.satellite_id = satellites.id
+  LEFT JOIN satellite_cameras ON satellite_cameras.satellite_id = satellites.id`;
 
 function satellite(row: Record<string, unknown>): Satellite {
   return {
@@ -52,6 +53,8 @@ function satellite(row: Record<string, unknown>): Satellite {
     ledBrightness: Number(row.led_brightness),
     nightLight: Number(row.night_light) === 1,
     attentive: Number(row.attentive) === 1,
+    cameraRecognition: row.low_resolution != null,
+    lowResolutionCamera: row.low_resolution === 1,
     silenceCloseMs: row.silence_close_ms == null ? null : Number(row.silence_close_ms),
     createdAt: Number(row.created_at),
     lastSeenAt: row.last_seen_at === null ? null : Number(row.last_seen_at),
@@ -118,6 +121,22 @@ export class SatelliteStore {
             ON CONFLICT (satellite_id) DO UPDATE SET delay_ms = excluded.delay_ms`,
           )
           .run(id, changes.silenceCloseMs);
+    }
+    // Rattacher la pièce à quelqu’un retire aussi le consentement, même si ce profil
+    // est plus tard supprimé et que la pièce redevient celle du foyer.
+    if (next.profileId || !next.cameraRecognition) {
+      if (current.cameraRecognition)
+        this.db.prepare('DELETE FROM satellite_cameras WHERE satellite_id = ?').run(id);
+    } else if (
+      !current.cameraRecognition ||
+      next.lowResolutionCamera !== current.lowResolutionCamera
+    ) {
+      this.db
+        .prepare(
+          `INSERT INTO satellite_cameras (satellite_id, low_resolution) VALUES (?, ?)
+         ON CONFLICT (satellite_id) DO UPDATE SET low_resolution = excluded.low_resolution`,
+        )
+        .run(id, Number(next.lowResolutionCamera));
     }
     return this.get(id);
   }

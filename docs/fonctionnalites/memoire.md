@@ -14,7 +14,7 @@ Sur le miroir, trois conditions sont nécessaires pendant que la personne parle.
 
 À plusieurs, ou si la caméra ne sait pas qui parle, rien n’est retenu. Ce qui a été dit avant que la personne soit reconnue ne lui est jamais attribué après coup. Une personne choisie à la main dans l’administration ne reçoit pas les paroles d’une autre personne présente devant le miroir. La caméra ne distingue pas une voix hors champ : l’attribution reste une estimation prudente, fondée sur qui est devant le miroir.
 
-Dire « Cornelius » suffit pour ouvrir une conversation à tout le monde si vous le choisissez. [Une voix mémorisée](reconnaissance-de-la-voix.md) peut personnaliser la réponse, mais il faut toujours un visage seul et reconnu pour la mémoire du miroir. Pour la reconnaissance par la caméra, voir [Ouverture et présence](ouverture-et-presence.md#reconnaître-la-personne-pendant-la-conversation). Un satellite affecté à une personne utilise le profil qui lui est associé, avec son autorisation de mémoire.
+Dire « Cornelius » suffit pour ouvrir une conversation à tout le monde si vous le choisissez. [Une voix mémorisée](reconnaissance-de-la-voix.md) peut personnaliser la réponse, mais il faut toujours un visage seul et reconnu pour la mémoire du miroir. Pour la reconnaissance par la caméra, voir [Ouverture et présence](ouverture-et-presence.md#reconnaître-la-personne-pendant-la-conversation). Un satellite utilise le profil qui lui est associé ou celui que [sa caméra reconnaît](satellites.md#reconnaissance-avec-la-caméra-du-satellite), avec l’autorisation de mémoire de la personne.
 
 ## Avec Localive
 

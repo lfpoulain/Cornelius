@@ -10,6 +10,8 @@ import type { PendingSatelliteView } from '../shared/satellites.js';
 import { createApp } from '../server/app.js';
 import { openDatabase, ProfileRepository } from '../server/storage.js';
 import { SatelliteStore } from '../server/satellites-store.js';
+import type { LiveHandlers } from '../server/live/gateway.js';
+import type { ConnectClientEvent } from 'openai/resources/live/sideband';
 
 const origin = 'http://localhost';
 const password = 'mot-de-passe-test-1234';
@@ -33,6 +35,7 @@ async function fixture(t: TestContext, options: { now?: () => number } = {}) {
   const sockets: WebSocket[] = [];
   t.after(async () => {
     for (const socket of sockets) socket.terminate();
+    for (const socket of services.app.websocketServer.clients) socket.terminate();
     await setImmediate();
     await services.app.close();
     rmdirSync(imageRoot);
@@ -85,7 +88,342 @@ async function fixture(t: TestContext, options: { now?: () => number } = {}) {
     sockets.push(socket);
     return { socket, ...inbox(socket) };
   }
-  return { ...services, admin, satellite, perception };
+  async function camera(token: string, sessionId: string) {
+    const socket = await services.app.injectWS('/satellite-camera', {
+      headers: {
+        host: 'localhost',
+        authorization: 'Bearer ' + token,
+        'x-cornelius-session': sessionId,
+      },
+    });
+    sockets.push(socket);
+    return { socket, ...inbox(socket) };
+  }
+  return { ...services, admin, satellite, perception, camera };
+}
+
+/** Deux vraies liaisons WebSocket injectées. La perception et le fournisseur sont simulés. */
+async function cameraFixture(t: TestContext, cameraAvailable = true) {
+  let now = Date.now();
+  const f = await fixture(t, { now: () => now });
+  const sent: ConnectClientEvent[] = [];
+  let live!: LiveHandlers;
+  const emit = (event: unknown) => live.event(event as Parameters<LiveHandlers['event']>[0]);
+  f.live.setGateway({
+    async create() {
+      throw new Error('WebRTC inattendu');
+    },
+    attach() {
+      throw new Error('Canal latéral inattendu');
+    },
+    connect(_session, handlers) {
+      live = handlers;
+      return {
+        send(event) {
+          sent.push(event);
+          if (event.type === 'session.close')
+            queueMicrotask(() => emit({ type: 'session.closed', event_id: 'closed', usage: {} }));
+        },
+        sendAudio() {},
+        dispose() {},
+      };
+    },
+  });
+  const headers = { origin, cookie: await f.admin() };
+  const create = async (name: string) =>
+    (
+      await f.app.inject({
+        method: 'POST',
+        url: '/api/admin/satellites',
+        headers,
+        payload: { name },
+      })
+    ).json();
+  const { satellite, token } = await create('Bureau');
+  const url = '/api/admin/satellites/' + satellite.id;
+  const configure = async (payload: Record<string, unknown>) => {
+    const reply = await f.app.inject({ method: 'PATCH', url, headers, payload });
+    assert.equal(reply.statusCode, 200, reply.body);
+    return reply.json().satellite;
+  };
+  const worker = await f.perception();
+  worker.socket.send(JSON.stringify({ type: 'wake_status', ready: true, detail: null }));
+  const audio = await f.satellite(token);
+  audio.socket.send(
+    JSON.stringify({
+      type: 'hello',
+      protocol: 1,
+      firmware: 'test',
+      features: cameraAvailable ? ['camera'] : [],
+    }),
+  );
+  await audio.next((m) => m.type === 'welcome');
+  f.controller.setWakeWordEnabled(true);
+  const wake = (profileId: string | null = null) =>
+    f.controller.satelliteWake({ ...satellite, profileId });
+  const start = () => audio.next((m) => m.type === 'camera' && m.state === 'start');
+  const stop = () => audio.next((m) => m.type === 'camera' && m.state === 'stop');
+  const ready = () =>
+    emit({ type: 'session.started', event_id: 'started', session: { id: 'test' } });
+  const capture = async () => {
+    await configure({ cameraRecognition: true });
+    assert.equal(wake(), true);
+    ready();
+    const { sessionId } = await start();
+    const camera = await f.camera(token, sessionId);
+    camera.socket.send(cameraFrame(1));
+    await worker.next((m) => m.type === 'satellite_frame');
+    return { camera, sessionId };
+  };
+  const result = (sourceId: string, sequence: number, ...ids: (string | null)[]) =>
+    worker.socket.send(
+      JSON.stringify({
+        type: 'satellite_result',
+        accepted: true,
+        sourceId,
+        sequence,
+        people: ids.map((profileId, i) => ({ trackId: String(i), profileId })),
+      }),
+    );
+  return {
+    ...f,
+    headers,
+    capture,
+    create,
+    configure,
+    token,
+    satellite,
+    audio,
+    worker,
+    wake,
+    start,
+    stop,
+    ready,
+    result,
+    sent,
+    advance(ms: number) {
+      now += ms;
+      f.controller.tick();
+    },
+    revoke: () => f.app.inject({ method: 'POST', url: url + '/token', headers }),
+    forget: (id: string) =>
+      f.app.inject({ method: 'DELETE', url: '/api/admin/profiles/' + id + '/face', headers }),
+  };
+}
+
+const cameraFrame = (sequence: number) =>
+  Buffer.from([0x43, 0, 0, 0, sequence, 255, 216, 1, 2, 255, 217]);
+
+test('caméra satellite : session et appareil liés, miroir isolé, droits vocaux actualisés puis retirés', async (t) => {
+  const f = await cameraFixture(t);
+  const other = await f.create('Salon');
+  const lea = f.profiles.create('Léa');
+  const max = f.profiles.create('Max');
+  f.controller.setSessionMode(3);
+  const configured = await f.configure({ cameraRecognition: true });
+  assert.equal(configured.cameraAvailable, true);
+  assert.equal(configured.lowResolutionCamera, false);
+  assert.equal(f.wake(), true);
+  const { sessionId } = await f.start();
+  await assert.rejects(f.camera(other.token, sessionId), /403/u);
+  await assert.rejects(f.camera(f.token, 'ancienne-session'), /403/u);
+  const camera = await f.camera(f.token, sessionId);
+  await assert.rejects(f.camera(f.token, sessionId), /403/u);
+  await f.worker.next((m) => m.type === 'camera_enabled' && !m.enabled);
+  camera.socket.send(cameraFrame(7));
+  const frame = await f.worker.next((m) => m.type === 'satellite_frame');
+  assert.deepEqual(frame, {
+    type: 'satellite_frame',
+    sourceId: sessionId,
+    sequence: 7,
+    minFacePixels: 72,
+    jpeg: cameraFrame(7).subarray(5).toString('base64'),
+  });
+  f.worker.socket.send(
+    JSON.stringify({
+      type: 'observation',
+      observation: {
+        schemaVersion: 1,
+        producerBootId: 'miroir',
+        sequence: 1,
+        observedAt: Date.now(),
+        health: 'ok',
+        presence: true,
+        engaged: true,
+        people: [{ trackId: '1', profileId: max.id }],
+      },
+    }),
+  );
+  f.result('ancien', 7, max.id);
+  f.result(sessionId, 6, max.id);
+  await setImmediate();
+  assert.equal(f.controller.activeProfile(), null);
+  assert.ok(!camera.received.some((m: any) => m.type === 'camera_ack'));
+  f.result(sessionId, 7, lea.id);
+  await camera.next((m) => m.type === 'camera_ack' && m.sequence === 7);
+  assert.equal((await f.stop()).sessionId, sessionId);
+  await f.worker.next((m) => m.type === 'satellite_stop' && m.sourceId === sessionId);
+  assert.ok(
+    f.worker.received
+      .slice(f.worker.received.findIndex((m: any) => m.type === 'satellite_stop'))
+      .some((m: any) => m.type === 'camera_enabled' && m.enabled),
+  );
+  assert.equal(f.controller.memoryProfileId(), lea.id);
+  const mirror = (await f.app.inject({ method: 'GET', url: '/api/state' })).json().state;
+  assert.equal(mirror.session.satellite.id, f.satellite.id);
+  assert.equal(mirror.activeProfile, null);
+  assert.equal(mirror.dataProfileId, null);
+  assert.equal(mirror.selection, 'household');
+  // La reconnaissance a précédé la fin de la connexion au fournisseur.
+  f.ready();
+  const update = f.sent.find((event) => event.type === 'session.update');
+  const delegation = update?.session.delegation;
+  assert.ok(delegation?.type === 'responses');
+  const names = (delegation.responses?.tools ?? []).map((tool) =>
+    'name' in tool ? tool.name : '',
+  );
+  assert.ok(names.some((name) => name.startsWith('memory__')));
+  assert.ok(!names.some((name) => /^(vision|image)__/u.test(name)));
+  assert.equal(await f.live.visionContext(f.controller.scope(), 'Image du miroir'), false);
+  assert.ok(!JSON.stringify(f.sent).includes(frame.jpeg));
+  f.audio.socket.send(JSON.stringify({ type: 'session', action: 'end' }));
+  await f.audio.next((m) => m.type === 'session' && m.state === 'closed');
+  await setImmediate();
+  f.result(sessionId, 7, lea.id);
+  await setImmediate();
+  assert.equal(f.controller.memoryProfileId(), null);
+  assert.equal(f.controller.activeProfile(), null);
+  await assert.rejects(f.camera(f.token, sessionId), /403/u);
+});
+
+test('caméra satellite : 48 px sur demande, huit secondes à partir de la première image', async (t) => {
+  const f = await cameraFixture(t);
+  const lea = f.profiles.create('Léa');
+  await f.configure({ cameraRecognition: true, lowResolutionCamera: true });
+  f.wake();
+  f.ready();
+  const { sessionId } = await f.start();
+  const camera = await f.camera(f.token, sessionId);
+  f.advance(4000);
+  camera.socket.send(cameraFrame(0));
+  const frame = await f.worker.next((m) => m.type === 'satellite_frame');
+  assert.equal(frame.minFacePixels, 48);
+  f.advance(7999);
+  assert.ok(!f.audio.received.some((m: any) => m.type === 'camera' && m.state === 'stop'));
+  f.advance(1);
+  f.result(sessionId, 0, lea.id);
+  await f.stop();
+  assert.equal(f.controller.activeProfile(), null);
+  assert.equal(f.controller.sessionState().phase, 'ready');
+});
+
+test('caméra satellite : plusieurs personnes en mode vie privée, la conversation reste au foyer', async (t) => {
+  const f = await cameraFixture(t);
+  const lea = f.profiles.create('Léa');
+  f.controller.setPrivacyMode(true);
+  const { sessionId } = await f.capture();
+  f.result(sessionId, 1, lea.id, null);
+  await f.stop();
+  f.result(sessionId, 1, lea.id);
+  await setImmediate();
+  assert.equal(f.controller.sessionState().phase, 'ready');
+  assert.equal(f.controller.activeProfile(), null);
+  assert.equal(f.controller.memoryProfileId(), null);
+});
+
+test('caméra satellite : une seule image en vol, le son continue en cas de violation', async (t) => {
+  const f = await cameraFixture(t);
+  const lea = f.profiles.create('Léa');
+  const { camera, sessionId } = await f.capture();
+  camera.socket.send(cameraFrame(2));
+  await f.stop();
+  assert.equal(f.worker.received.filter((m: any) => m.type === 'satellite_frame').length, 1);
+  f.result(sessionId, 1, lea.id);
+  await setImmediate();
+  assert.equal(f.controller.sessionState().phase, 'ready');
+  assert.equal(f.controller.activeProfile(), null);
+  await assert.rejects(f.camera(f.token, sessionId), /403/u);
+});
+
+test('caméra satellite : révocation en cours d’analyse, le résultat ne peut plus identifier', async (t) => {
+  const f = await cameraFixture(t);
+  const lea = f.profiles.create('Léa');
+  const { sessionId } = await f.capture();
+  assert.equal((await f.revoke()).statusCode, 200);
+  await f.stop();
+  f.result(sessionId, 1, lea.id);
+  await setImmediate();
+  assert.equal(f.controller.activeProfile(), null);
+  assert.equal(f.controller.sessionState().phase, 'idle');
+  await assert.rejects(f.camera(f.token, sessionId), /403/u);
+});
+
+test('caméra satellite : un changement de seuil invalide immédiatement le résultat en transit', async (t) => {
+  const f = await cameraFixture(t);
+  const lea = f.profiles.create('Léa');
+  const { sessionId } = await f.capture();
+  const response = await f.app.inject({
+    method: 'PATCH',
+    url: '/api/admin/recognition',
+    headers: f.headers,
+    payload: { threshold: 0.6 },
+  });
+  assert.equal(response.statusCode, 200);
+  await f.stop();
+  f.result(sessionId, 1, lea.id);
+  await setImmediate();
+  assert.equal(f.controller.activeProfile(), null);
+  assert.equal(f.controller.sessionState().phase, 'ready');
+});
+
+for (const mode of ['sans consentement', 'ancien firmware', 'profil fixe'] as const) {
+  test('caméra satellite : aucune image demandée, ' + mode, async (t) => {
+    const f = await cameraFixture(t, mode !== 'ancien firmware');
+    const profileId = mode === 'profil fixe' ? f.profiles.create('Léa').id : null;
+    if (mode !== 'sans consentement') await f.configure({ cameraRecognition: true, profileId });
+    assert.equal(f.wake(profileId), true);
+    f.ready();
+    await f.audio.next((m) => m.type === 'session' && m.state === 'ready');
+    assert.equal(
+      f.audio.received.some((m: any) => m.type === 'camera'),
+      false,
+    );
+    if (profileId) assert.equal((await f.forget(profileId)).statusCode, 200);
+    assert.equal(f.controller.activeProfile()?.id ?? null, profileId);
+    assert.equal(f.controller.sessionState().phase, 'ready');
+  });
+}
+
+test('caméra satellite : sans image après dix secondes, fermer le canal sans interrompre la voix', async (t) => {
+  const f = await cameraFixture(t);
+  await f.configure({ cameraRecognition: true });
+  f.wake();
+  f.ready();
+  const { sessionId } = await f.start();
+  f.advance(10_000);
+  await assert.rejects(f.camera(f.token, sessionId), /403/u);
+  assert.equal(f.controller.sessionState().phase, 'ready');
+});
+
+for (const reason of ['désactivation', 'oubli du visage']) {
+  test('caméra satellite : retrait du profil déjà reconnu après ' + reason, async (t) => {
+    const f = await cameraFixture(t);
+    const lea = f.profiles.create('Léa');
+    const { sessionId } = await f.capture();
+    f.result(sessionId, 1, lea.id);
+    await f.stop();
+    assert.equal(f.controller.dataProfile()?.id, lea.id);
+    if (reason === 'désactivation') await f.configure({ cameraRecognition: false });
+    else {
+      assert.equal((await f.forget(f.profiles.create('Max').id)).statusCode, 200);
+      assert.equal(f.controller.memoryProfileId(), lea.id);
+      assert.equal((await f.forget(lea.id)).statusCode, 200);
+    }
+    await f.audio.next((m) => m.type === 'session' && m.state === 'closed');
+    await setImmediate();
+    assert.equal(f.controller.dataProfile(), null);
+    assert.equal(f.controller.memoryProfileId(), null);
+  });
 }
 
 test('flotte mixte : capacités isolées par satellite et réinitialisées à la reconnexion', async (t) => {
@@ -174,6 +512,8 @@ test('registre : jeton montré une fois, empreinte seule gardée, révocation', 
     ledBrightness: 6,
     nightLight: false,
     attentive: false,
+    cameraRecognition: false,
+    lowResolutionCamera: false,
     silenceCloseMs: null,
     createdAt: 1000,
     lastSeenAt: null,
@@ -204,9 +544,12 @@ test('registre : jeton montré une fois, empreinte seule gardée, révocation', 
   assert.equal(store.authenticate(renewed)?.id, satellite.id);
   // Un profil supprimé détache le satellite sans le supprimer.
   const profile = profiles.create('Léa');
+  store.update(satellite.id, { cameraRecognition: true, lowResolutionCamera: true });
+  assert.equal(store.authenticate(renewed)?.lowResolutionCamera, true);
   store.update(satellite.id, { profileId: profile.id, volume: 40 });
   assert.equal(store.get(satellite.id)?.profileId, profile.id);
   profiles.delete(profile.id);
+  assert.equal(store.get(satellite.id)?.cameraRecognition, false);
   assert.deepEqual(
     [store.get(satellite.id)?.profileId, store.get(satellite.id)?.volume],
     [null, 40],
@@ -431,6 +774,8 @@ test('réglages depuis l’administration : validés, envoyés au satellite conn
     { ledBrightness: 11 },
     { nightLight: 'oui' },
     { attentive: 1 },
+    { cameraRecognition: 'oui' },
+    { lowResolutionCamera: 1 },
     { silenceCloseMs: 1000 },
     { silenceCloseMs: 400_000 },
     { silenceCloseMs: '5000' },

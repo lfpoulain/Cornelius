@@ -556,7 +556,13 @@ export const api = {
     post<{ satellite: SatelliteView; token: string }>('/api/admin/satellites', { name }),
   updateSatellite: (
     id: string,
-    patch: { name?: string; profileId?: string | null; volume?: number },
+    patch: {
+      name?: string;
+      profileId?: string | null;
+      volume?: number;
+      cameraRecognition?: boolean;
+      lowResolutionCamera?: boolean;
+    },
   ) =>
     request<{ satellite: SatelliteView }>('/api/admin/satellites/' + encodeURIComponent(id), {
       method: 'PATCH',

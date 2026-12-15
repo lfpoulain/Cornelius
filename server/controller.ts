@@ -151,7 +151,7 @@ const voiceIdentityWindowMs = 8000;
  */
 type OpenSource = 'automatic' | 'manual' | 'wake' | 'resume' | 'satellite';
 const satelliteMembersDiagnostic =
-  'Satellite : l’ouverture est réservée aux membres reconnus, qu’un satellite ne peut pas voir.';
+  'Satellite : l’ouverture est réservée aux membres. La caméra ne vérifie le visage qu’après l’ouverture.';
 const unknownVoiceDiagnostic =
   'Mot d’appel sans suite : ni la voix ni le visage d’un membre du foyer n’ont été reconnus.';
 /** Caméra seulement au mot d’appel, membres : délai laissé au visage quand la voix ne suffit pas. */
@@ -248,7 +248,7 @@ export class SessionController {
   memoryProfileId(): string | null {
     const profile = this.dataProfile();
     if (!profile) return null;
-    // Satellite : le profil rattaché à sa pièce (choisi dans l’administration), ou personne.
+    // Sur un satellite, le profil vaut uniquement pour cette conversation.
     if (this.satelliteSession()) return profile.id;
     const input = this.rawObservation;
     if (
@@ -411,6 +411,7 @@ export class SessionController {
 
   private sensorHealthy(): boolean {
     return (
+      !this.satelliteSession() &&
       !!this.observation &&
       this.observation.health === 'ok' &&
       this.now() - this.observation.observedAt < limits.sensorMs
@@ -1058,6 +1059,7 @@ export class SessionController {
         this.preferences?.setManualStop(true);
         break;
       case 'select_profile': {
+        if (this.satelliteSession()) break;
         const profile = command.profileId ? this.profiles.get(command.profileId) : null;
         if (command.profileId && !profile) throw new Error('Profil introuvable.');
 
@@ -1086,9 +1088,9 @@ export class SessionController {
     this.profileTrackId = null;
     this.profileSeenAt = null;
     const running = ['connecting', 'ready', 'closing'].includes(this.session.phase);
-    // Modes 1 et 4 : la session anonyme reste ouverte, on y ajoute les informations personnelles.
+    // Le satellite, comme le miroir en modes 1 et 4, peut être identifié sans redémarrage.
     const softIdentify =
-      (this.session.mode === 1 || this.session.mode === 4) &&
+      (this.satelliteSession() || this.session.mode === 1 || this.session.mode === 4) &&
       ['connecting', 'ready'].includes(this.session.phase) &&
       this.profile === null &&
       profile !== null &&
@@ -1168,7 +1170,7 @@ export class SessionController {
     this.privacyMode = enabled;
     this.preferences?.setPrivacyMode?.(enabled);
     // La vie privée s'applique tout de suite : une deuxième personne ferme la session.
-    if (enabled && (this.observation?.people.length ?? 0) > 1)
+    if (enabled && !this.satelliteSession() && (this.observation?.people.length ?? 0) > 1)
       this.close('Mode vie privée : plusieurs personnes.');
     this.publish();
   }
@@ -1312,7 +1314,9 @@ export class SessionController {
     if (
       enabled &&
       ['connecting', 'ready'].includes(this.session.phase) &&
-      (this.session.mode === 4 ? this.profile === null : !this.knownPersonPresent())
+      (this.satelliteSession() || this.session.mode === 4
+        ? this.profile === null
+        : !this.knownPersonPresent())
     ) {
       this.reopenAfterClose = null;
       this.close('Ouverture réservée aux personnes reconnues.');
@@ -1555,9 +1559,9 @@ export class SessionController {
 
   /**
    * « Cornelius » entendu par un satellite : la conversation s’ouvre dans sa pièce, sans
-   * navigateur ni caméra, au nom du profil rattaché au satellite, ou anonyme. Faux si une
+   * navigateur, au nom du profil rattaché au satellite, ou anonyme. Faux si une
    * conversation est déjà en cours, ou si l’ouverture est réservée aux membres du foyer et que
-   * le satellite n’est rattaché à personne (il ne voit personne).
+   * le satellite n’est rattaché à personne. La caméra n’intervient qu’après l’ouverture.
    */
   satelliteWake(satellite: {
     id: string;
@@ -1591,6 +1595,42 @@ export class SessionController {
     });
     this.publish();
     return this.session.phase === 'connecting';
+  }
+
+  /** Images du satellite uniquement. Vrai quand la recherche doit s’arrêter pour cet échange. */
+  satelliteFaces(
+    id: string,
+    interactionId: string,
+    people: PerceptionObservation['people'],
+  ): boolean {
+    if (
+      this.session.satellite?.id !== id ||
+      this.session.interactionId !== interactionId ||
+      !['connecting', 'ready'].includes(this.session.phase) ||
+      this.profile ||
+      this.selection !== 'household'
+    )
+      return true;
+    if (people.length !== 1) return this.privacyMode && people.length > 1;
+    const profileId = people[0]!.profileId;
+    const profile = profileId && this.profiles.get(profileId);
+    if (!profile) return false;
+    this.changeProfile(profile, 'automatic');
+    this.publish();
+    return true;
+  }
+
+  /** Ne révoque pas un profil choisi dans les réglages de la pièce. */
+  satelliteFaceForgotten(profileId: string): void {
+    if (
+      !this.satelliteSession() ||
+      this.selection !== 'automatic' ||
+      this.profile?.id !== profileId
+    )
+      return;
+    this.changeProfile(null, 'household', false);
+    this.close('Visage reconnu sur le satellite oublié.');
+    this.publish();
   }
 
   /** Le satellite de la conversation s’est déconnecté : elle s’arrête avec lui. */
@@ -1631,7 +1671,7 @@ export class SessionController {
 
   /** Plusieurs personnes devant la caméra alors que le mode vie privée l’interdit. */
   private crowdedPrivacy(): boolean {
-    if (!this.privacyMode) return false;
+    if (!this.privacyMode || this.satelliteSession()) return false;
     // Au mot d’appel, l’image peut être masquée à l’écran en veille. Une image de groupe
     // récente bloque l’accès dès la première détection, sans attendre la fermeture de session.
     if (this.session.mode === 4)
@@ -2250,7 +2290,7 @@ export class SessionController {
       this.assistantOutputUntil = null;
       if (!this.userSpeaking && !this.assistantBusy) this.silenceSince = outputEndedAt;
     }
-    // Satellite : ni caméra ni navigateur dans sa pièce, seul le silence termine la conversation.
+    // Une conversation sur satellite ne dépend pas de la présence devant le miroir.
     if (this.satelliteSession() || this.session.mode === 4) {
       if (this.endWordFinished(now)) this.close('Fin de conversation demandée.');
       else if (this.replyFinished(now)) this.close('Fin de conversation après la réponse.');

@@ -15,6 +15,7 @@ from vad import Vad
 from wake import WakeDetector, WakeDiagnostic
 from camera import Camera
 from browser_camera import BrowserCamera
+from satellite_camera import SatelliteCamera
 from enrollment import Enrollment
 from scene import MODEL_DIRECTORIES, SceneCaptioner, SceneWorker
 from speaker import RequestConfirmation, SpeakerRecognizer, VoiceEnrollment, WakeHistory
@@ -123,6 +124,8 @@ class Worker:
         self.loop = None
         self.camera_lock = None
         self.camera_tasks = set()
+        self.satellite_camera = None
+        self.satellite_job = None
         # Dernière image du navigateur analysée : (repère de l’image, personnes, engagement, visages).
         self.analyzed = None
         self.repeated_frame = False
@@ -499,8 +502,45 @@ class Worker:
             # reset() refait une inférence d’amorçage : hors de la boucle des commandes.
             await asyncio.to_thread(self.wake.release, stream)
 
+    async def satellite_frame(self, socket, event):
+        source = event.get("sourceId")
+        if not isinstance(source, str) or not 1 <= len(source) <= 64:
+            return
+        reply = {"type": "satellite_result", "sourceId": source, "sequence": event.get("sequence"),
+                 "accepted": False, "people": []}
+        # Ne jamais mettre une deuxième image en attente derrière la première.
+        if self.satellite_job is not None and not self.satellite_job.done():
+            await socket.send(json.dumps(reply))
+            return
+        camera = self.satellite_camera
+        if camera is None or camera.source_id != source:
+            camera = self.satellite_camera = SatelliteCamera(source, event.get("minFacePixels"))
+
+        async def analyze():
+            if self.satellite_camera is not camera:
+                return
+            try:
+                people = await asyncio.to_thread(camera.analyze, event, ROOT / "models",
+                                                self.profile_templates, self.recognition_threshold)
+                if people is not None:
+                    reply.update(accepted=True, people=people)
+            except Exception:
+                # Aucun contenu d’image ni détail du modèle dans les réponses et le journal.
+                self.satellite_camera = None
+                await socket.send(json.dumps(reply))
+                return
+            if self.satellite_camera is camera:
+                await socket.send(json.dumps(reply))
+
+        self.satellite_job = self.camera_job(analyze)
+
     async def command(self, socket, event):
-        if event["type"] == "camera_source" and event.get("source") in ("server", "browser"):
+        if event["type"] == "satellite_frame":
+            await self.satellite_frame(socket, event)
+        elif event["type"] == "satellite_stop":
+            if self.satellite_camera and self.satellite_camera.source_id == event.get("sourceId"):
+                self.satellite_camera = None
+        elif event["type"] == "camera_source" and event.get("source") in ("server", "browser"):
             requested = event["source"] == "browser"
             if requested != isinstance(self.camera, BrowserCamera):
                 for task in list(self.camera_tasks):
@@ -531,10 +571,12 @@ class Worker:
                 self.vision.configure_tracking(self.tracking_grace_ms)
                 self.vision.configure_identity_hold(self.identity_hold_ms)
         elif event["type"] == "recognition":
+            self.satellite_camera = None
             self.recognition_threshold = event["threshold"]
             if self.vision:
                 self.vision.configure(self.recognition_threshold)
         elif event["type"] == "profiles":
+            self.satellite_camera = None
             self.profile_templates = [
                 (p["profileId"], p["templates"]) for p in event["profiles"]
             ]
@@ -684,7 +726,8 @@ class Worker:
             try:
                 async with connect("ws://" + url.netloc + "/perception", origin=origin,
                                    additional_headers={"Authorization": "Bearer " + token},
-                                   max_size=256_000, max_queue=4, open_timeout=5) as socket:
+                                   # Un JPEG satellite de 250 000 octets encodé en base64, plus son enveloppe.
+                                   max_size=340_000, max_queue=4, open_timeout=5) as socket:
                     self.enrollment, self.last_progress, self.interaction = None, None, None
                     self.voice_enrollment, self.confirmation = None, None
                     # Le serveur réinscrit ses flux de veille : leurs modèles retournent en réserve.
@@ -710,6 +753,8 @@ class Worker:
                             task.cancel()
                         await asyncio.gather(*pending, return_exceptions=True)
                         self.camera_tasks.clear()
+                        self.satellite_camera = None
+                        self.satellite_job = None
                         self.camera_lock = None
                         if self.scene:
                             self.scene.cancel("Perception déconnectée.")

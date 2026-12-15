@@ -241,20 +241,32 @@ function SatelliteCard({
 }) {
   const [name, setName] = useState(satellite.name);
   const [profileId, setProfileId] = useState(satellite.profileId ?? '');
+  const [camera, setCamera] = useState<boolean | null>(null);
+  const [lowResolution, setLowResolution] = useState<boolean | null>(null);
+  const recognize = !profileId && (camera ?? !!satellite.cameraRecognition);
+  const low = recognize && (lowResolution ?? !!satellite.lowResolutionCamera);
   const [confirming, setConfirming] = useState<'token' | 'remove' | null>(null);
   // Les deux boutons cèdent leur place à la confirmation : chaque ref rend le focus au sien.
   const tokenButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
-  const changed = name.trim() !== satellite.name || profileId !== (satellite.profileId ?? '');
+  const cameraChanged =
+    recognize !== !!satellite.cameraRecognition || low !== !!satellite.lowResolutionCamera;
+  const changed =
+    name.trim() !== satellite.name || profileId !== (satellite.profileId ?? '') || cameraChanged;
   const id = 'satellite-' + satellite.id;
   const save = async () => {
     const ok = await run('Satellite enregistré.', () =>
       api.updateSatellite(satellite.id, {
         name: name.trim(),
         profileId: profileId || null,
+        ...(cameraChanged ? { cameraRecognition: recognize, lowResolutionCamera: low } : {}),
       }),
     );
-    if (ok) onChanged();
+    if (ok) {
+      setCamera(null);
+      setLowResolution(null);
+      onChanged();
+    }
   };
   return (
     <Card>
@@ -299,7 +311,9 @@ function SatelliteCard({
             help={
               profileId
                 ? 'Quiconque parle dans cette pièce accède à la mémoire de cette personne.'
-                : 'Le foyer : tout le monde, sans mémoire personnelle.'
+                : recognize
+                  ? 'Sans visage reconnu, la conversation reste celle du foyer.'
+                  : 'Le foyer : tout le monde, sans mémoire personnelle.'
             }
           >
             <OwnerSelect
@@ -309,6 +323,51 @@ function SatelliteCard({
               profiles={profiles}
             />
           </Field>
+          {!profileId && (satellite.cameraAvailable || satellite.cameraRecognition) && (
+            <div className="space-y-3 rounded-lg border p-3 sm:col-span-2">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor={id + '-camera'}>Reconnaître le visage avec ce satellite</Label>
+                <Switch
+                  id={id + '-camera'}
+                  checked={recognize}
+                  disabled={!satellite.cameraAvailable && !recognize}
+                  onCheckedChange={(enabled) => {
+                    setCamera(enabled);
+                    if (!enabled) setLowResolution(false);
+                  }}
+                />
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                La caméra cherche un visage déjà enregistré sur le miroir pendant 8 secondes au
+                maximum dès la première image. Les images restent sur le réseau local.
+              </p>
+              {recognize && (
+                <>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Après reconnaissance, la caméra s’arrête. Elle ne détecte pas les personnes qui
+                    arrivent ensuite.
+                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <Label htmlFor={id + '-low'}>Caméra de faible définition (48 px)</Label>
+                    <Switch
+                      id={id + '-low'}
+                      checked={low}
+                      onCheckedChange={setLowResolution}
+                      aria-describedby={id + '-low-warning'}
+                    />
+                  </div>
+                  <p
+                    id={id + '-low-warning'}
+                    className="text-xs leading-relaxed text-muted-foreground"
+                  >
+                    Un visage plus petit offre moins de détails. Cornelius peut confondre deux
+                    personnes qui se ressemblent. Réservez ce choix à un endroit fréquenté par une
+                    seule personne.
+                  </p>
+                </>
+              )}
+            </div>
+          )}
           {changed && (
             <div className="flex gap-2 sm:col-span-2">
               <Button type="submit" size="sm" disabled={!name.trim()}>
@@ -321,6 +380,8 @@ function SatelliteCard({
                 onClick={() => {
                   setName(satellite.name);
                   setProfileId(satellite.profileId ?? '');
+                  setCamera(null);
+                  setLowResolution(null);
                 }}
               >
                 Annuler
