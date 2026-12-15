@@ -6,6 +6,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-15 : le cache du modèle tient d’une conversation à l’autre
+
+**Corrigé**
+
+- La description de l’outil des réveils ne donne plus que la date du jour, sans l’heure. Elle changeait chaque minute, et avec un modèle local (Localive, llama.cpp) tout le texte qui la suit devait être relu à chaque nouvelle conversation au lieu d’être repris du cache : plusieurs milliers de jetons, soit plus de 20 secondes sur une carte graphique intégrée. La date suffit pour « demain » ou « vendredi » ; une heure seule vise toujours sa prochaine occurrence (signalé dans [#70](https://github.com/lfpoulain/Cornelius/issues/70) par [andrebegue54-droidD](https://github.com/andrebegue54-droidD)).
+
 ### 2026-12-14 : installation Windows en une commande
 
 **Ajouté**
