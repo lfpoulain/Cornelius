@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   FlaskConical,
   Plus,
-  RefreshCw,
   Trash2,
   Star,
   Settings2,
@@ -29,20 +28,14 @@ import { MailSettings } from './MailSettings';
 import { AlarmSettings } from './AlarmSettings';
 import { WebSearchSettings } from './WebSearchSettings';
 import { CardSettings } from './CardSettings';
-import { Label } from '../ui/label';
+import { Switch } from '../ui/switch';
+import { ModuleToolbar, initialFilters } from './ModuleToolbar';
 import { InstanceForm } from './AddonForm';
 import { addonIcon } from './addon-icons';
 import { SecretField } from './Secrets';
 import { useAdminResource } from './useAdminResource';
 import { useConfirmations, waitingConfirmations } from './useConfirmations';
-import {
-  ConfirmAction,
-  LoadError,
-  LoadingCard,
-  ModulePanel,
-  PersonPicker,
-  SearchInput,
-} from './shared';
+import { ConfirmAction, LoadError, LoadingCard, ModulePanel, Fold } from './shared';
 import {
   commandsStatus,
   describeError,
@@ -79,24 +72,10 @@ function moduleDisplay(definition: AddonDefinitionView) {
 
 type GroupId = 'daily' | 'home' | 'capabilities';
 
-const moduleGroups: { id: GroupId; title: string; description: string }[] = [
-  {
-    id: 'daily',
-    title: 'Au quotidien',
-    description:
-      'L’heure, la météo, les transports, les réveils et les rappels, à la demande ou affichés en permanence.',
-  },
-  {
-    id: 'home',
-    title: 'Maison',
-    description: 'Les appareils de la maison et les commandes que Cornelius peut déclencher.',
-  },
-  {
-    id: 'capabilities',
-    title: 'Capacités de Cornelius',
-    description:
-      'Ce que Cornelius sait faire en plus : chercher sur le web, voir, dessiner et envoyer par e-mail.',
-  },
+const moduleGroups: { id: GroupId; title: string }[] = [
+  { id: 'daily', title: 'Au quotidien' },
+  { id: 'home', title: 'Maison' },
+  { id: 'capabilities', title: 'Capacités de Cornelius' },
 ];
 
 // Les modules livrés ouvrent « Au quotidien », dans cet ordre ; les autres suivent par nom.
@@ -192,8 +171,16 @@ export function Addons({
   openCommands?: boolean;
 }) {
   const profiles = state.profiles;
-  const [owner, setOwner] = useState('all');
-  const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState(initialFilters);
+  const { search, view } = filters;
+  const owner =
+    filters.owner === 'household' || profiles.some((profile) => profile.id === filters.owner)
+      ? filters.owner
+      : 'all';
+  const defaultProfileId = owner === 'all' || owner === 'household' ? null : owner;
+  useEffect(() => {
+    if (openCommands) setFilters(initialFilters);
+  }, [openCommands]);
   const [favorites, setFavorites] = useState<string[]>(readFavorites);
   // L’ordre suit les favoris connus à l’ouverture : cliquer une étoile ne déplace pas le
   // module sous le pointeur, le nouvel ordre s’applique à la prochaine visite.
@@ -216,7 +203,9 @@ export function Addons({
       size="sm"
       aria-label={'Favori : ' + name}
       aria-pressed={favorites.includes(id)}
-      title={favorites.includes(id) ? 'Retirer des favoris' : 'Placer en tête de son groupe'}
+      title={
+        favorites.includes(id) ? 'Retirer des favoris' : 'Ajouter aux favoris sur cet appareil'
+      }
       onClick={() => toggleFavorite(id)}
     >
       <Star className={favorites.includes(id) ? 'fill-primary text-primary' : ''} />
@@ -230,41 +219,51 @@ export function Addons({
     reload,
   } = useAdminResource<AddonCatalog>(loadCatalog);
 
-  if (loadError && !catalog)
-    return <LoadError error={loadError} loading={loading} onRetry={reload} />;
-  if (!catalog) return <LoadingCard label="Lecture des modules installés…" />;
+  if (!catalog && !loadError) return <LoadingCard label="Lecture des modules installés…" />;
 
-  const builtInVisible = (entry: (typeof builtIns)[number]) =>
-    matchesSearch(search, entry.name, entry.keywords) &&
-    (!entry.householdOnly || owner === 'all' || owner === 'household');
-  const definitionVisible = (definition: AddonDefinitionView) => {
-    const display = moduleDisplay(definition);
-    return matchesSearch(
-      search,
-      display.name,
-      display.keywords,
-      display.description,
-      definition.sourceLabel,
-      ...catalog.instances
-        .filter((instance) => instance.addonId === definition.id)
-        .map((instance) => instance.label),
-    );
-  };
-  type Entry =
-    | { id: string; group: GroupId; builtIn: (typeof builtIns)[number]; definition: null }
-    | { id: string; group: GroupId; builtIn: null; definition: AddonDefinitionView };
-  const definitions = [...catalog.definitions].sort(
+  type Entry = { id: string; group: GroupId; visible: boolean } & (
+    | { builtIn: (typeof builtIns)[number] }
+    | {
+        builtIn: null;
+        definition: AddonDefinitionView;
+        siblings: AddonInstanceView[];
+        instances: AddonInstanceView[];
+      }
+  );
+  const showFavorite = (id: string) => view !== 'favorites' || favorites.includes(id);
+  const definitions = [...(catalog?.definitions ?? [])].sort(
     (a, b) =>
       (dailyOrder.indexOf(a.id) + 1 || dailyOrder.length + 1) -
         (dailyOrder.indexOf(b.id) + 1 || dailyOrder.length + 1) ||
       moduleDisplay(a).name.localeCompare(moduleDisplay(b).name, 'fr'),
   );
-  const moduleEntry = (definition: AddonDefinitionView): Entry => ({
-    id: definition.id,
-    group: moduleDisplay(definition).group,
-    builtIn: null,
-    definition,
-  });
+  const moduleEntry = (definition: AddonDefinitionView): Entry => {
+    const display = moduleDisplay(definition);
+    const terms = [display.name, display.keywords, display.description, definition.sourceLabel];
+    const matchesModule = matchesSearch(search, ...terms);
+    const siblings = (catalog?.instances ?? []).filter(
+      (instance) => instance.addonId === definition.id,
+    );
+    // Chaque résultat doit appartenir à la personne choisie et satisfaire à lui seul la recherche.
+    const instances = siblings.filter(
+      (instance) =>
+        (owner === 'all' || instance.profileId === defaultProfileId) &&
+        (view !== 'permanent' ||
+          (definition.ambient && instance.enabled && instance.displayEnabled)) &&
+        (matchesModule || matchesSearch(search, ...terms, instance.label, instance.ref)),
+    );
+    return {
+      id: definition.id,
+      group: display.group,
+      builtIn: null,
+      definition,
+      siblings,
+      instances,
+      visible:
+        showFavorite(definition.id) &&
+        (instances.length > 0 || (matchesModule && view !== 'sources' && view !== 'permanent')),
+    };
+  };
   // Dans « Maison », un module vient après Home Assistant et les commandes HTTP.
   const entries: Entry[] = [
     ...definitions.filter((d) => moduleDisplay(d).group === 'daily').map(moduleEntry),
@@ -275,18 +274,21 @@ export function Addons({
         id: entry.id,
         group: entry.group,
         builtIn: entry,
-        definition: null,
+        visible:
+          view !== 'sources' &&
+          view !== 'permanent' &&
+          showFavorite(entry.id) &&
+          matchesSearch(search, entry.name, entry.keywords) &&
+          (!entry.householdOnly || defaultProfileId === null),
       })),
     ...definitions.filter((d) => moduleDisplay(d).group === 'home').map(moduleEntry),
   ];
-  const visible = (entry: Entry) =>
-    entry.builtIn ? builtInVisible(entry.builtIn) : definitionVisible(entry.definition);
-  const nothingVisible = !entries.some(visible);
+  const count = entries.filter((entry) => entry.visible).length;
 
   const renderEntry = (entry: Entry) => {
     // Masqués plutôt que retirés : une recherche ne referme pas le panneau ni ne perd la
     // saisie en cours.
-    const hidden = !visible(entry);
+    const hidden = !entry.visible;
     if (entry.builtIn) {
       const props = { hidden, action: favoriteButton(entry.id, entry.builtIn.name) };
       if (entry.id === 'home-assistant')
@@ -311,7 +313,15 @@ export function Addons({
         return <MailSettings key={entry.id} {...props} profiles={profiles} run={run} />;
       if (entry.id === 'alarms')
         return <AlarmSettings key={entry.id} {...props} profiles={profiles} run={run} />;
-      return <ImageGenerationSettings key={entry.id} {...props} status={status} run={run} />;
+      return (
+        <ImageGenerationSettings
+          key={entry.id}
+          {...props}
+          status={status}
+          blocked={state.openaiBlocked}
+          run={run}
+        />
+      );
     }
     const definition = entry.definition;
     const display = moduleDisplay(definition);
@@ -320,59 +330,27 @@ export function Addons({
         key={entry.id}
         hidden={hidden}
         definition={definition}
-        instances={catalog.instances.filter(
-          (instance) =>
-            instance.addonId === definition.id &&
-            (owner === 'all' || instance.profileId === (owner === 'household' ? null : owner)),
-        )}
-        siblings={catalog.instances.filter((instance) => instance.addonId === definition.id)}
+        instances={entry.instances}
+        siblings={entry.siblings}
         profiles={profiles}
         run={run}
         onChanged={reload}
-        defaultProfileId={owner === 'all' || owner === 'household' ? null : owner}
+        defaultProfileId={defaultProfileId}
         action={favoriteButton(entry.id, display.name)}
       />
     );
   };
 
   return (
-    <div className="space-y-5">
-      <PersonPicker
-        id="module-owner"
-        label="Sources de"
-        value={owner}
-        onChange={setOwner}
+    <div className="admin-modules space-y-5">
+      <ModuleToolbar
         profiles={profiles}
-        options={[
-          { value: 'all', label: 'Tout le monde' },
-          { value: 'household', label: 'Le foyer' },
-        ]}
-        description={
-          owner === 'all'
-            ? 'Retrouvez toutes les sources, ou choisissez une personne pour préparer ses modules.'
-            : owner === 'household'
-              ? 'Les sources du foyer peuvent aussi être utilisées par les profils.'
-              : 'Les nouvelles sources sont attribuées à cette personne. Les sources du foyer restent disponibles en complément.'
-        }
+        filters={{ ...filters, owner }}
+        onChange={setFilters}
+        count={count}
+        loading={loading}
+        reload={reload}
       />
-      <div className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="space-y-2">
-          <Label htmlFor="module-search">Rechercher un module ou une source</Label>
-          <SearchInput
-            id="module-search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Heure, web, vision, météo, arrêt de bus…"
-          />
-        </div>
-        <Button variant="outline" disabled={loading} onClick={() => void reload()}>
-          <RefreshCw className={loading ? 'animate-spin' : undefined} />
-          Actualiser
-        </Button>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        Les modules marqués d’une étoile passent en tête de leur groupe.
-      </p>
       {state.player && (
         // Ce qu’un module fait jouer sur le miroir, arrêtable d’ici (téléphone, autre pièce).
         <div
@@ -393,11 +371,7 @@ export function Addons({
           </Button>
         </div>
       )}
-      {loadError && (
-        <Alert variant="destructive">
-          <AlertDescription>{loadError}</AlertDescription>
-        </Alert>
-      )}
+      {loadError && <LoadError error={loadError} loading={loading} onRetry={reload} />}
       {moduleGroups.map((group) => {
         const members = entries
           .filter((entry) => entry.group === group.id)
@@ -406,26 +380,35 @@ export function Addons({
         return (
           <section
             key={group.id}
-            className="space-y-3"
+            className="admin-module-group space-y-2"
+            data-group={group.id}
             aria-labelledby={`modules-group-${group.id}`}
-            hidden={!members.some(visible)}
+            hidden={!members.some((entry) => entry.visible)}
           >
-            <div>
-              <h2 id={`modules-group-${group.id}`} className="text-base font-semibold">
-                {group.title}
-              </h2>
-              <p className="text-sm text-muted-foreground">{group.description}</p>
-            </div>
-            {members.map(renderEntry)}
+            <h2 id={`modules-group-${group.id}`} className="text-base font-semibold">
+              {group.title}
+            </h2>
+            <div className="admin-module-list">{members.map(renderEntry)}</div>
           </section>
         );
       })}
-      {nothingVisible && (
-        <p className="text-sm text-muted-foreground" role="status">
-          Aucun module ne correspond à « {search.trim()} ».
-        </p>
+      {count === 0 && (
+        <div className="space-y-3 rounded-xl border border-dashed p-6 text-center">
+          <p className="text-sm text-muted-foreground" role="status">
+            {search.trim()
+              ? `Aucun module ne correspond à « ${search.trim()} ».`
+              : view === 'favorites'
+                ? 'Ajoutez un favori avec l’étoile d’un module.'
+                : view === 'permanent'
+                  ? 'Aucune source active n’est réglée pour rester sur le miroir.'
+                  : 'Aucune source pour cette sélection.'}
+          </p>
+          <Button variant="outline" onClick={() => setFilters(initialFilters)}>
+            Voir tous les modules
+          </Button>
+        </div>
       )}
-      {(catalog.rejected ?? []).length > 0 && <RejectedModules rejected={catalog.rejected!} />}
+      {!!catalog?.rejected?.length && <RejectedModules rejected={catalog.rejected} />}
     </div>
   );
 }
@@ -455,11 +438,14 @@ function CommandsPanel({
   const status = commands ? commandsStatus(commands, waiting) : null;
   // Un module comme les autres : replié par défaut, ouvert quand l’adresse le désigne.
   const [open, setOpen] = useState(openOnArrival);
+  const [visited, setVisited] = useState(openOnArrival);
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!openOnArrival) return;
     setOpen(true);
-    panel.current?.scrollIntoView({ block: 'start' });
+    setVisited(true);
+    const frame = requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
   }, [openOnArrival]);
   return (
     <div ref={panel} hidden={hidden}>
@@ -475,13 +461,16 @@ function CommandsPanel({
         badge={status && <Badge variant={status.variant}>{status.label}</Badge>}
         action={action}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setVisited(true);
+        }}
       >
         <p className="text-sm text-muted-foreground">
           Cornelius déclenche à la voix les adresses que vous enregistrez : ouvrir le portail,
           lancer une scène… Les commandes sensibles attendent votre accord.
         </p>
-        {open && <Actions profiles={profiles} run={run} onActions={setListed} />}
+        {visited && <Actions profiles={profiles} run={run} onActions={setListed} />}
       </ModulePanel>
     </div>
   );
@@ -534,11 +523,13 @@ function AddonCard({
   run: RunAction;
   onChanged: () => Promise<void>;
 }) {
-  const [adding, setAdding] = useState(false);
+  // Le filtre ne change jamais le propriétaire d’un brouillon déjà ouvert.
+  const [adding, setAdding] = useState<{ profileId: string | null } | null>(null);
   const display = moduleDisplay(definition);
   const missingSecrets = (definition.secrets ?? []).filter((secret) => !secret.configured);
   // Un jeton facultatif ou par source absent ne bloque pas l’ajout d’une source.
   const missingRequired = missingSecrets.filter((secret) => !secret.optional && !secret.perSource);
+  const otherSecrets = missingSecrets.filter((secret) => secret.optional || secret.perSource);
   const status = moduleStatus(instances, missingRequired.length);
   const blockedId = `module-${definition.id}-blocked`;
   return (
@@ -549,16 +540,18 @@ function AddonCard({
       title={display.name}
       subtitle={
         <>
-          <span>{definition.sourceLabel}</span> · {plural(instances.length, 'source')}
+          <span>
+            {definition.sourceLabel === display.name ? display.description : definition.sourceLabel}
+          </span>
+          {instances.length > 0 && ` · ${plural(instances.length, 'source')}`}
         </>
       }
       badge={<Badge variant={status.variant}>{status.label}</Badge>}
       action={action}
     >
-      {missingSecrets.map((secret) => (
-        <MissingSecret key={secret.env} secret={secret} run={run} onChanged={onChanged} />
-      ))}
-      <p className="text-sm text-muted-foreground">{display.description}</p>
+      {definition.sourceLabel !== display.name && (
+        <p className="text-sm text-muted-foreground">{display.description}</p>
+      )}
       {definition.id === 'weather' && (
         // Hors de France, Météo Concept ne trouve pas la commune : le dire avant le jeton et la source.
         <p className="text-sm text-muted-foreground" data-testid="weather-outside-france">
@@ -570,12 +563,13 @@ function AddonCard({
           .
         </p>
       )}
-      {instances.length === 0 && !adding && (
-        <p className="text-sm text-muted-foreground">Aucune source configurée pour ce module.</p>
-      )}
-      {instances.map((instance) => (
+      {missingRequired.map((secret) => (
+        <MissingSecret key={secret.env} secret={secret} run={run} onChanged={onChanged} />
+      ))}
+      {siblings.map((instance) => (
         <InstanceRow
           key={instance.id}
+          hidden={!instances.includes(instance)}
           definition={definition}
           instance={instance}
           siblings={siblings}
@@ -585,19 +579,25 @@ function AddonCard({
         />
       ))}
       {adding ? (
-        <InstanceForm
-          key={defaultProfileId ?? 'household'}
-          defaultProfileId={defaultProfileId}
-          definition={definition}
-          siblings={siblings}
-          profiles={profiles}
-          run={run}
-          onDone={async () => {
-            setAdding(false);
-            await onChanged();
-          }}
-          onCancel={() => setAdding(false)}
-        />
+        <>
+          {adding.profileId !== defaultProfileId && (
+            <p className="text-sm text-muted-foreground" role="status">
+              Le filtre a changé. Vérifiez le propriétaire dans les options de la source.
+            </p>
+          )}
+          <InstanceForm
+            defaultProfileId={adding.profileId}
+            definition={definition}
+            siblings={siblings}
+            profiles={profiles}
+            run={run}
+            onDone={async () => {
+              setAdding(null);
+              await onChanged();
+            }}
+            onCancel={() => setAdding(null)}
+          />
+        </>
       ) : (
         <div className="flex flex-wrap items-center gap-3">
           <Button
@@ -605,17 +605,26 @@ function AddonCard({
             size="sm"
             disabled={missingRequired.length > 0}
             aria-describedby={missingRequired.length > 0 ? blockedId : undefined}
-            onClick={() => setAdding(true)}
+            onClick={() => setAdding({ profileId: defaultProfileId })}
           >
             <Plus />
             Ajouter une source
           </Button>
           {missingRequired.length > 0 && (
             <span id={blockedId} className="text-xs text-muted-foreground">
-              Disponible une fois le jeton ajouté et Cornelius redémarré.
+              {missingRequired.length > 1
+                ? 'Ajoutez les jetons requis pour continuer.'
+                : 'Ajoutez le jeton pour continuer.'}
             </span>
           )}
         </div>
+      )}
+      {otherSecrets.length > 0 && (
+        <Fold summary="Accès facultatifs" variant="inline">
+          {otherSecrets.map((secret) => (
+            <MissingSecret key={secret.env} secret={secret} run={run} onChanged={onChanged} />
+          ))}
+        </Fold>
       )}
     </ModulePanel>
   );
@@ -646,19 +655,16 @@ function MissingSecret({
 }) {
   const label = secret.label.replace(/^(un|une)\s+/u, '');
   return (
-    <Alert role="note" className="border-amber-300/40">
+    <Alert role="note">
       <KeyRound aria-hidden="true" />
       <AlertDescription className="gap-2 text-foreground">
         <p>
-          {secret.optional
-            ? `Ce module peut utiliser ${secret.label}`
-            : secret.perSource
-              ? `Ce module utilise ${secret.label} (par source ou par défaut pour tout le foyer)`
-              : `Ce module a besoin ${elide(secret.label)}`}
-          {secret.note ? ` (${secret.note})` : ''}.
-          {secret.optional ? ' Il fonctionne sans, avec moins de fonctions.' : ''} Collez-le ici :
-          il est pris en compte tout de suite (ou ajoutez{' '}
-          <code className="break-all">{secret.env}</code> dans le fichier .env).
+          {secret.perSource
+            ? `Vous pouvez définir ${secret.label} pour toutes les sources. Un jeton propre à une source reste prioritaire.`
+            : secret.optional
+              ? `Ce module fonctionne aussi sans ${label}.`
+              : `Ce module a besoin ${elide(secret.label)}${secret.note ? ' (' + secret.note + ')' : ''}. Le jeton est utilisable dès l’enregistrement.`}
+          {(secret.optional || secret.perSource) && secret.note && ' ' + secret.note}
         </p>
         <SecretField
           inline
@@ -693,6 +699,7 @@ function MissingSecret({
 }
 
 function InstanceRow({
+  hidden,
   definition,
   instance,
   siblings,
@@ -700,6 +707,7 @@ function InstanceRow({
   run,
   onChanged,
 }: {
+  hidden: boolean;
   definition: AddonDefinitionView;
   instance: AddonInstanceView;
   siblings: AddonInstanceView[];
@@ -710,6 +718,22 @@ function InstanceRow({
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const busy = testing || updating;
+
+  async function changeDisplay(displayEnabled: boolean) {
+    setUpdating(true);
+    try {
+      const ok = await run(
+        displayEnabled ? 'Affichage permanent activé.' : 'Affichage permanent arrêté.',
+        () => api.updateAddonInstance(instance.id, { displayEnabled }),
+        { key: 'display-' + instance.id, payload: displayEnabled },
+      );
+      if (ok) await onChanged();
+    } finally {
+      setUpdating(false);
+    }
+  }
   const [testNote, setTestNote] = useState<{ text: string; failed: boolean } | null>(null);
   // Aperçu calculé par le serveur à partir de la carte du module (« 20 vélos · Gare »).
   const summary = instance.preview ?? null;
@@ -737,13 +761,15 @@ function InstanceRow({
   }
 
   return (
-    <div className="space-y-3 rounded-lg border p-4">
+    <div hidden={hidden} className="space-y-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="text-sm font-medium">{instance.label}</strong>
             <Badge variant="outline">{ownerLabel(instance.profileId, profiles)}</Badge>
-            {instance.displayEnabled && <Badge variant="secondary">Affichage permanent</Badge>}
+            {definition.ambient && instance.enabled && instance.displayEnabled && (
+              <Badge variant="secondary">Affichage permanent</Badge>
+            )}
             {!instance.enabled && <Badge variant="outline">Désactivée</Badge>}
           </div>
           <p
@@ -754,48 +780,68 @@ function InstanceRow({
           >
             {sourceStatusLine(instance, summary)}
           </p>
-          {spoken && (
+          {instance.enabled && spoken && !editing && (
             <p className="mt-1 text-xs text-muted-foreground">
               Dites : <span className="text-foreground">« {spoken} »</span>
             </p>
           )}
         </div>
-        <div className="flex flex-wrap gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={testing}
-            aria-label={
-              testing
-                ? `Test de la source ${instance.label} en cours`
-                : `Tester la source ${instance.label}`
-            }
-            onClick={() => void test()}
-          >
-            <FlaskConical className={testing ? 'animate-pulse' : undefined} />
-            {testing ? 'Test…' : 'Tester'}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-expanded={editing}
-            aria-label={`Configurer la source ${instance.label}`}
-            onClick={() => setEditing((value) => !value)}
-          >
-            <Settings2 />
-            Configurer
-          </Button>
-          <Button
-            variant="danger-outline"
-            size="sm"
-            aria-label={`Supprimer la source ${instance.label}`}
-            onClick={() => setDeleting(true)}
-          >
-            <Trash2 />
-            Supprimer
-          </Button>
-        </div>
+        {!editing && !deleting && (
+          <div className="flex flex-wrap items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              aria-label={
+                testing
+                  ? `Test de la source ${instance.label} en cours`
+                  : `Tester la source ${instance.label}`
+              }
+              onClick={() => void test()}
+            >
+              <FlaskConical className={testing ? 'animate-pulse' : undefined} />
+              {testing ? 'Test…' : 'Tester'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              aria-label={`Configurer la source ${instance.label}`}
+              onClick={() => {
+                setTestNote(null);
+                setEditing(true);
+              }}
+            >
+              <Settings2 />
+              Configurer
+            </Button>
+            <Button
+              variant="ghost"
+              className="text-destructive"
+              disabled={busy}
+              title="Supprimer la source"
+              size="sm"
+              aria-label={`Supprimer la source ${instance.label}`}
+              onClick={() => setDeleting(true)}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+        )}
       </div>
+      {definition.ambient && instance.enabled && !editing && !deleting && (
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+          <Switch
+            checked={instance.displayEnabled}
+            disabled={busy}
+            aria-label={`Affichage permanent de ${instance.label}`}
+            onCheckedChange={(checked) => void changeDisplay(checked)}
+          />
+          {instance.profileId
+            ? 'Sur le miroir quand cette personne est reconnue'
+            : 'Sur le miroir dès qu’une présence est détectée'}
+        </label>
+      )}
       {testNote && (
         <p
           className={'text-xs ' + (testNote.failed ? 'text-destructive' : 'text-muted-foreground')}

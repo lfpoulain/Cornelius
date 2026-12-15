@@ -43,6 +43,13 @@ const configuration: VoiceConfiguration = {
 };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Le pong suit les messages précédents dans les deux sens, sans faire avancer la lecture. */
+async function syncSocket(socket: WebSocket) {
+  const pong = once(socket, 'pong', { signal: AbortSignal.timeout(5000) });
+  socket.ping();
+  await pong;
+}
+
 /** Faux serveur xAI en TLS (certificat jetable) : répond au premier session.update, garde le reste. */
 async function fakeXai(t: test.TestContext) {
   const pems = await generate([{ name: 'commonName', value: 'localhost' }], {
@@ -140,7 +147,7 @@ test('Grok Voice : session en PCM 16 kHz, clé dans l’en-tête seulement, jama
   assert.ok(!JSON.stringify(logs.snapshot()).includes('cle-xai-secrete'));
 });
 
-test('Grok Voice : voix rythmée, transcription unique, outil puis une seule relance', async (t) => {
+test('Grok Voice : voix rythmée, transcription unique, interruption pendant la lecture', async (t) => {
   const xai = await fakeXai(t);
   const events: VoiceEvent[] = [];
   const session = createGrokVoiceAdapter('cle', undefined, xai.options).connect(
@@ -149,6 +156,7 @@ test('Grok Voice : voix rythmée, transcription unique, outil puis une seule rel
   );
   const [socket] = await xai.connection;
   const connection = await session;
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
   const send = (event: Record<string, unknown>) => socket.send(JSON.stringify(event));
 
   // La phrase se complète : seule la dernière version part, quand Grok répond.
@@ -172,7 +180,7 @@ test('Grok Voice : voix rythmée, transcription unique, outil puis une seule rel
     arguments: '{"nom":"CHOI"}',
   });
   send({ type: 'response.done' });
-  await wait(50);
+  await syncSocket(socket);
   const heard = events.filter((event) => event.type === 'user_transcript');
   assert.deepEqual(
     heard.map((event) => (event as { text: string }).text),
@@ -188,19 +196,175 @@ test('Grok Voice : voix rythmée, transcription unique, outil puis une seule rel
     events.find((event) => event.type === 'tool_call'),
     { type: 'tool_call', id: 'c1', name: 'radio__jouer', arguments: '{"nom":"CHOI"}' },
   );
-  // La réponse est finie : le résultat de l'outil part, suivi d'une seule relance.
+  // La génération est finie. Le résultat part tout de suite, la relance attend la lecture.
   connection.result('c1', '{"ok":true}');
-  await wait(30);
-  const tail = xai.received.slice(-2).map((event) => event.type);
-  assert.deepEqual(tail, ['conversation.item.create', 'response.create']);
+  await syncSocket(socket);
+  assert.equal(xai.received.at(-1)?.type, 'conversation.item.create');
   // La personne reprend la parole : la voix en attente est abandonnée.
   send({ type: 'input_audio_buffer.speech_started' });
-  await wait(30);
+  await syncSocket(socket);
   assert.ok(events.some((event) => event.type === 'interrupted'));
   const after = events.length;
-  await wait(300);
+  t.mock.timers.tick(3100);
+  await syncSocket(socket);
   assert.equal(events.slice(after).filter((event) => event.type === 'assistant_speech').length, 0);
+  assert.ok(!xai.received.some((event) => event.type === 'response.create'));
   await connection.close();
+});
+
+test('Grok Voice : ignorer les trames de la réponse interrompue même après la reprise', async (t) => {
+  const xai = await fakeXai(t);
+  const played: number[] = [];
+  const session = createGrokVoiceAdapter('cle', undefined, xai.options).connect(
+    configuration,
+    (event) => {
+      if (event.type === 'assistant_speech') played.push(event.pcm.readInt16LE());
+    },
+  );
+  const [socket] = await xai.connection;
+  const connection = await session;
+  const send = (event: Record<string, unknown>) => socket.send(JSON.stringify(event));
+  const audio = (type: string, id: string, sample: number) =>
+    send({ type, response_id: id, delta: Buffer.from([sample, 0]).toString('base64') });
+  send({ type: 'response.created', response: { id: 'a' } });
+  audio('response.output_audio.delta', 'a', 1);
+  send({ type: 'input_audio_buffer.speech_started' });
+  audio('response.output_audio.delta', 'a', 2);
+  send({ type: 'response.created', response: { id: 'b' } });
+  audio('response.audio.delta', 'a', 3);
+  audio('response.audio.delta', 'b', 4);
+  audio('response.output_audio.delta', 'b', 5);
+  await syncSocket(socket);
+  assert.deepEqual(played, [1, 4, 5]);
+  await connection.close();
+});
+
+test('Grok Voice : résultats immédiats, une seule relance après la dernière trame jouée', async (t) => {
+  const xai = await fakeXai(t);
+  const events: VoiceEvent[] = [];
+  const session = createGrokVoiceAdapter('cle', undefined, xai.options).connect(
+    configuration,
+    (event) => events.push(event),
+  );
+  const [socket] = await xai.connection;
+  const connection = await session;
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const send = (event: Record<string, unknown>) => socket.send(JSON.stringify(event));
+  const replies = () => xai.received.filter((event) => event.type === 'response.create').length;
+  send({ type: 'response.created' });
+  const duration = GROK_LEAD_MS + 200;
+  send({
+    type: 'response.output_audio.delta',
+    delta: Buffer.alloc(duration * 32).toString('base64'),
+  });
+  for (const id of ['un', 'deux'])
+    send({ type: 'response.function_call_arguments.done', call_id: id, name: 'radio__jouer' });
+  await syncSocket(socket);
+  connection.result('un', '1');
+  await syncSocket(socket);
+  assert.deepEqual(xai.received.at(-1)?.item, {
+    type: 'function_call_output',
+    call_id: 'un',
+    output: '1',
+  });
+  send({ type: 'response.done' });
+  await syncSocket(socket);
+  connection.result('deux', '2');
+  connection.result('deux', 'doublon');
+  await syncSocket(socket);
+  assert.deepEqual(xai.received.at(-1)?.item, {
+    type: 'function_call_output',
+    call_id: 'deux',
+    output: '2',
+  });
+  t.mock.timers.tick(200); // Toutes les trames sont transmises, les dernières restent à jouer.
+  t.mock.timers.tick(GROK_LEAD_MS - 1);
+  await syncSocket(socket);
+  assert.equal(replies(), 0);
+  t.mock.timers.tick(1);
+  await syncSocket(socket);
+  assert.equal(replies(), 1);
+  assert.ok(!events.some((event) => event.type === 'turn_completed'));
+  send({ type: 'response.done' }); // Une fin rejouée ne relance rien.
+  await syncSocket(socket);
+  t.mock.timers.tick(1000);
+  await syncSocket(socket);
+  assert.equal(replies(), 1);
+  await connection.close();
+});
+
+test('Grok Voice : sans son, attendre la fin de génération et le dernier outil, dans les deux ordres', async (t) => {
+  const xai = await fakeXai(t);
+  const session = createGrokVoiceAdapter('cle', undefined, xai.options).connect(
+    configuration,
+    () => {},
+  );
+  const [socket] = await xai.connection;
+  const connection = await session;
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const send = (event: Record<string, unknown>) => socket.send(JSON.stringify(event));
+  const checkReplies = async (count: number) => {
+    await syncSocket(socket);
+    t.mock.timers.tick(10);
+    await syncSocket(socket);
+    assert.equal(xai.received.filter((event) => event.type === 'response.create').length, count);
+  };
+  for (const id of ['rapide', 'lent']) {
+    send({ type: 'response.created', response: { id } });
+    send({ type: 'response.function_call_arguments.done', call_id: id, name: 'radio__jouer' });
+    await syncSocket(socket);
+    if (id === 'rapide') {
+      connection.result(id, '1');
+      await checkReplies(0);
+      send({ type: 'response.done' });
+      await checkReplies(1);
+    } else {
+      send({ type: 'response.done' });
+      await checkReplies(1);
+      connection.result(id, '2');
+      await checkReplies(2);
+    }
+  }
+  await connection.close();
+});
+
+test('Grok Voice : un résultat tardif ne relance ni une réponse interrompue ni une réponse remplacée', async (t) => {
+  const xai = await fakeXai(t);
+  const session = createGrokVoiceAdapter('cle', undefined, xai.options).connect(
+    configuration,
+    () => {},
+  );
+  const [socket] = await xai.connection;
+  const connection = await session;
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const send = (event: Record<string, unknown>) => socket.send(JSON.stringify(event));
+  const start = (id: string) => {
+    send({ type: 'response.created', response: { id } });
+    send({ type: 'response.output_audio.delta', delta: Buffer.alloc(3200).toString('base64') });
+    send({ type: 'response.function_call_arguments.done', call_id: id, name: 'radio__jouer' });
+    send({ type: 'response.done', response: { id } });
+  };
+  start('initiale');
+  await syncSocket(socket);
+  connection.result('initiale', '1');
+  start('suivante'); // La relance en attente de lecture est annulée.
+  await syncSocket(socket);
+  t.mock.timers.tick(300);
+  send({ type: 'input_audio_buffer.speech_started' });
+  await syncSocket(socket);
+  connection.result('suivante', '2');
+  t.mock.timers.tick(1000);
+  await syncSocket(socket);
+  assert.equal(xai.received.filter((event) => event.type === 'conversation.item.create').length, 2);
+  assert.ok(!xai.received.some((event) => event.type === 'response.create'));
+  start('fermeture');
+  await syncSocket(socket);
+  connection.result('fermeture', '3');
+  const closed = once(socket, 'close', { signal: AbortSignal.timeout(5000) });
+  await connection.close();
+  t.mock.timers.tick(1000);
+  await closed;
+  assert.ok(!xai.received.some((event) => event.type === 'response.create'));
 });
 
 test('Grok Voice : un bruit sans réponse ne laisse pas Cornelius en « réfléchit »', async (t) => {

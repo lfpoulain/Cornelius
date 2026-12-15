@@ -30,6 +30,19 @@ class WakeStreamTest(unittest.TestCase):
             self.assertEqual(stream.process(bytes(2560)), 0.8)
         self.assertIsNone(stream.process(bytes(1024)))
 
+    def test_missing_dependencies_explain_the_wake_option_for_the_server(self):
+        detector = WakeDetector.__new__(WakeDetector)
+        detector.path = detector.embedding = Path(__file__)
+        for platform, option in [("win32", "-Wake"), ("linux", "--wake")]:
+            with patch("wake.sys.platform", platform):
+                detector.mel = Path(__file__).with_suffix(".absent")
+                self.assertFalse(detector.prepare())
+                self.assertIn(option, detector.detail)
+                detector.mel = Path(__file__)
+                with patch.object(detector, "load", side_effect=ModuleNotFoundError):
+                    self.assertFalse(detector.prepare())
+                    self.assertIn(option, detector.detail)
+
     def test_each_stream_has_its_own_model_and_cooldown(self):
         detector = WakeDetector.__new__(WakeDetector)
         detector.threshold = 0.5

@@ -8,10 +8,9 @@
 #                      moteur ONNX de la vision locale (auto : garde le moteur déjà installé ;
 #                      avec -Vision, NVIDIA si présente, sinon processeur ; directml : AMD ou
 #                      Intel par DirectX 12)
-#   -Wake              installe le mot d'appel local (openWakeWord)
-#   -Voice             installe aussi la reconnaissance de la voix (sherpa-onnx et son modèle,
-#                      à part des modèles de base) ; comprend -Wake
-#   -NoModels          ne télécharge pas les modèles (visages, voix, vision)
+#   -Wake              permet de dire « Cornelius » pour ouvrir la conversation
+#   -Voice             permet aussi de reconnaître qui dit « Cornelius ». Comprend -Wake
+#   -NoModels          ne télécharge aucun modèle, même avec -Wake ou -Voice
 #   -NoBuild           ne compile pas l'interface (start.ps1 le fera au premier démarrage)
 #   -Help              affiche cette aide
 #
@@ -224,7 +223,7 @@ switch ($Gpu) {
 if ($package) {
   # Les moteurs ONNX partagent le même dossier : désinstaller la version processeur efface des
   # fichiers communs, et pip croit la version GPU déjà en place. On la remet alors de force.
-  & $venvPython -c 'import onnxruntime' *> $null
+  & $venvPython -c 'from onnxruntime import InferenceSession' *> $null
   if ($LASTEXITCODE -ne 0) {
     Invoke-Checked -What 'La réparation du moteur ONNX' -FilePath $venvPython `
       -Arguments ($pipQuiet + @('--force-reinstall', '--no-deps', $package))
@@ -258,8 +257,10 @@ if ($Wake) {
     -Arguments ($pipQuiet + @('-r', 'perception\requirements-wake.txt'))
   Invoke-Checked -What 'L''installation de openWakeWord' -FilePath $venvPython `
     -Arguments ($pipQuiet + @('--no-deps', 'openwakeword==0.6.0'))
-  Invoke-Checked -What 'L''installation des modèles du mot d''appel' -FilePath $venvPython `
-    -Arguments @('perception\install_wake_features.py')
+  if (-not $NoModels) {
+    Invoke-Checked -What 'L''installation des modèles du mot d''appel' -FilePath $venvPython `
+      -Arguments @('perception\install_wake_features.py')
+  }
   if (-not (Test-Path -LiteralPath (Join-Path $Root 'models\cornelius.onnx'))) {
     Write-Warning 'placez le modèle du mot d''appel dans models\cornelius.onnx (docs/fonctionnalites/mot-d-appel.md).'
   }
@@ -268,12 +269,15 @@ if ($Wake) {
 # --- Reconnaissance de la voix ---------------------------------------------------------------
 # Sur demande seulement : qui dit « Cornelius » (docs/fonctionnalites/reconnaissance-de-la-voix.md).
 # Son paquet et son modèle s'installent à part, jamais avec les modèles de base.
+$voiceFailed = $false
 if ($Voice) {
   Write-Step 'Reconnaissance de la voix'
   Invoke-Checked -What 'L''installation de la reconnaissance de la voix' -FilePath $venvPython `
     -Arguments ($pipQuiet + @('-r', 'perception\requirements-voice.txt'))
-  & $venvPython perception\download_models.py --voice
-  if ($LASTEXITCODE -ne 0) { Write-Warning 'modèle de la voix non téléchargé (réseau ?).' }
+  if (-not $NoModels) {
+    & $venvPython perception\download_models.py --voice
+    $voiceFailed = $LASTEXITCODE -ne 0
+  }
 }
 
 # --- Mot de passe de l'administration --------------------------------------------------------
@@ -287,9 +291,18 @@ Write-Step 'Terminé'
 $port = Get-CorneliusPort
 Write-Host 'Démarrage : powershell -ExecutionPolicy Bypass -File scripts\start.ps1'
 Write-Host "Puis ouvrez l'administration : http://127.0.0.1:$port/admin"
-$envFile = Join-Path $Root '.env'
-if (-not (Select-String -LiteralPath $envFile -Pattern '^\s*OPENAI_API_KEY\s*=\s*\S' -Quiet)) {
-  Write-Host "Clé OpenAI : collez-la dans .env (OPENAI_API_KEY=) ou dans l'administration (Clés et accès)."
+Write-Host "Conversation : vérifiez votre fournisseur dans l'administration (docs/fonctionnalites/fournisseur-vocal.md)."
+if ($NoModels) {
+  Write-Host "Modèles ignorés. S'il en manque, relancez cette commande sans -NoModels."
+} elseif ($Wake) {
+  Write-Host 'Dans « Quand il écoute », choisissez « Cornelius » et vérifiez que le mot est indiqué comme prêt.'
+  if ($voiceFailed) {
+    Write-Warning 'Modèle de reconnaissance de la voix non téléchargé. Relancez avec -Voice pour réessayer.'
+  } elseif ($Voice) {
+    Write-Host 'Pour reconnaître qui parle, ouvrez le miroir puis « Le foyer et les visages » > « Mémoriser la voix ».'
+  }
+} else {
+  Write-Host 'Dans « Quand il écoute », choisissez « Le regard ». Pour dire « Cornelius », relancez avec -Wake.'
 }
 Write-Host ''
 Write-Host 'Ce que le script ne fait pas :'

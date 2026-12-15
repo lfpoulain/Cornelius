@@ -27,7 +27,7 @@ export interface AnnouncerOptions {
   /** Le fournisseur choisi, et pourquoi il ne peut pas lire un texte seul (null s’il le peut). */
   provider(): { id: VoiceProvider; unsupported: string | null };
   synthesize(text: string): Promise<AnnounceAudio>;
-  /** Une annonce lue : comptée dans le temps de conversation (facturée à part). */
+  /** Une synthèse terminée est comptée même si le miroir n’a pas pu lire le son. */
   record?(provider: VoiceProvider, characters: number): void;
   logs?: DiagnosticLog;
   /** Attente de l’accusé de fin du miroir, au-delà de la durée du son (70 s). */
@@ -131,6 +131,28 @@ export class Announcer {
     }
   }
 
+  /** L’attente et la synthèse laissent le temps au foyer de changer de réglage ou de partir. */
+  private canPlay(item: Pending): boolean {
+    if (this.options.conversationActive()) {
+      this.log('info', 'Annonce abandonnée (conversation en cours)', {
+        source: item.source,
+        length: item.text.length,
+      });
+      return false;
+    }
+    if (!this.options.settings().enabled || this.options.blocked()) {
+      this.log('info', 'Annonce abandonnée (annonces désactivées ou services IA bloqués)', {
+        source: item.source,
+      });
+      return false;
+    }
+    if (!this.options.mirrorConnected()) {
+      this.log('info', 'Annonce abandonnée (miroir fermé)', { source: item.source });
+      return false;
+    }
+    return true;
+  }
+
   private async play(item: Pending) {
     const waitMs = this.options.waitMs ?? ANNOUNCE_CONVERSATION_WAIT_MS;
     let waited = 0;
@@ -138,20 +160,7 @@ export class Announcer {
       await this.sleep(500);
       waited += 500;
     }
-    if (this.options.conversationActive()) {
-      this.log('info', 'Annonce abandonnée (conversation en cours)', {
-        source: item.source,
-        length: item.text.length,
-      });
-      return;
-    }
-    // Les règles sont relues au moment de lire : un blocage posé entre-temps l’emporte.
-    if (!this.options.settings().enabled || this.options.blocked()) {
-      this.log('info', 'Annonce abandonnée (annonces désactivées ou services IA bloqués)', {
-        source: item.source,
-      });
-      return;
-    }
+    if (!this.canPlay(item)) return;
     const { id: provider, unsupported } = this.options.provider();
     if (unsupported) {
       this.log('warn', 'Annonce refusée', { source: item.source, reason: unsupported });
@@ -168,11 +177,9 @@ export class Announcer {
       });
       return;
     }
-    // Une conversation ouverte pendant la synthèse passe avant : l’annonce est abandonnée.
-    if (this.options.conversationActive()) {
-      this.log('info', 'Annonce abandonnée (conversation en cours)', { source: item.source });
-      return;
-    }
+    // Le fournisseur a traité le texte, même si les conditions ont changé entre-temps.
+    this.options.record?.(provider, item.text.length);
+    if (!this.canPlay(item)) return;
     const outcome = await new Promise<{ outcome: 'ended' | 'error'; reason?: string }>(
       (resolve) => {
         const timer = setTimeout(
@@ -196,8 +203,6 @@ export class Announcer {
     );
     this.playing = null;
     this.changed();
-    // Le fournisseur a facturé la synthèse, que le miroir ait lu le son ou non.
-    this.options.record?.(provider, item.text.length);
     if (outcome.outcome === 'ended')
       this.log('info', 'Annonce lue', { source: item.source, provider, length: item.text.length });
     else

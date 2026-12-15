@@ -1,4 +1,5 @@
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -309,16 +310,21 @@ class PitchGateTests(unittest.TestCase):
         dtype=np.float32,
     )
 
-    def run_analyze(self, enrolling):
+    def run_analyze(self, enrolling, with_model=False):
         frame = np.zeros((480, 640, 3), dtype=np.uint8)
-        with good_quality(), \
+        with TemporaryDirectory() as models, good_quality(), \
+                patch("vision.HeadPose") as head_pose, \
                 patch("vision.cv2.FaceDetectorYN.create") as detector, \
                 patch("vision.cv2.FaceRecognizerSF.create") as recognizer, \
                 patch("vision.head_pitch", return_value=7.0) as fallback:
             detector.return_value.detect.return_value = (1, self.FACE)
             recognizer.return_value.feature.return_value = np.ones((1, 128), dtype=np.float32)
-            vision = Vision(Path("models"))  # pas de headpose.onnx en test : secours head_pitch
+            if with_model:
+                (Path(models) / "headpose.onnx").touch()
+                head_pose.return_value.pitch.return_value = 12.0
+            vision = Vision(Path(models))
             _, _, embeddings = vision.analyze(frame, enrolling)
+            self.assertEqual(head_pose.return_value.pitch.call_count, int(enrolling and with_model))
             return embeddings[0].pitch, fallback.call_count
 
     def test_no_angle_outside_enrollment(self):
@@ -330,3 +336,9 @@ class PitchGateTests(unittest.TestCase):
         pitch, calls = self.run_analyze(True)
         self.assertEqual(pitch, 7.0)
         self.assertEqual(calls, 1)
+
+    def test_installed_model_only_runs_during_enrollment(self):
+        pitch, calls = self.run_analyze(False, with_model=True)
+        self.assertTrue(np.isnan(pitch))
+        self.assertEqual(calls, 0)
+        self.assertEqual(self.run_analyze(True, with_model=True), (12.0, 0))

@@ -195,6 +195,13 @@ export function useMirror(role: Role) {
         if (closeEvent.code === 1008) {
           // Un autre onglet du miroir peut avoir pris la main avec une session encore valide.
           interrupted = true;
+          if (role === 'kiosk') {
+            // À la différence d’une brève coupure réseau, cette page ne reprendra pas le média.
+            // Vider aussi la référence pour accepter le même numéro d’état à « Afficher ici ».
+            latest.current = null;
+            setEvent(null);
+            setCameraConfig(null);
+          }
           closedReason.current =
             closeEvent.reason || 'Connexion interrompue. Reconnectez ce navigateur.';
           setError(closedReason.current);

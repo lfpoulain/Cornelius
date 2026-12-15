@@ -30,6 +30,37 @@ test('une lecture en échec n’affiche pas en même temps « Lecture… »', as
   await expect(page.getByText('Lecture des exécutions…')).toHaveCount(0);
 });
 
+test('la carte de mise à jour quitte l’attente si le script échoue sans redémarrage', async ({
+  page,
+}) => {
+  let running = true;
+  const message = 'Échec simulé avant le redémarrage.';
+  await page.route('**/api/admin/core-update', (route) =>
+    route.fulfill({
+      json: {
+        supported: true,
+        version: '0.5.0',
+        channel: 'stable',
+        running,
+        checking: false,
+        checkedAt: null,
+        error: running ? null : message,
+        lastRun: running ? null : { ok: false, message, at: Date.now() },
+        target: null,
+      },
+    }),
+  );
+  await login(page, '/admin#diagnostic');
+  const card = page.locator('#core-update');
+  const check = card.getByRole('button', { name: 'Rechercher une mise à jour' });
+  await expect(card.getByText('Mise à jour en cours.', { exact: false })).toBeVisible();
+  await expect(check).toBeDisabled();
+  running = false;
+  await expect(card.getByText(message, { exact: false })).toBeVisible();
+  await expect(card.getByText('Cornelius est à jour.')).toHaveCount(0);
+  await expect(check).toBeEnabled();
+});
+
 test('hors connexion, les valeurs sont datées de la dernière connexion', async ({ page }) => {
   let live: WebSocketRoute | undefined;
   await page.routeWebSocket('**/events?role=admin', (socket) => {

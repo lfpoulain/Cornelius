@@ -124,7 +124,7 @@ Ce que ce compte limite : sans droits d’administrateur, le jeton ne donne pas 
 
 Une automatisation Home Assistant peut ouvrir une conversation sur le miroir, au geste d’une baguette, à l’appui d’un bouton ou à tout autre événement. L’effet est celui du bouton **Démarrer** de l’administration.
 
-1. **Le jeton est facultatif.** Sans jeton, toute machine du réseau local peut appeler la route (sauf un navigateur : voir plus bas). Pour la protéger, choisissez un jeton long et aléatoire (32 caractères ou plus) dans **Clés et accès → Clés et jetons → Jeton de déclenchement**, ou écrivez `CORNELIUS_TRIGGER_TOKEN=…` dans `.env` puis redémarrez. Les appels doivent alors l’envoyer.
+1. **Le jeton est facultatif.** Sans jeton, toute machine du réseau local peut appeler la route (sauf un navigateur : voir plus bas). Pour la protéger, choisissez un jeton long et aléatoire (32 caractères ou plus) dans **Clés et accès → Ajouter une clé → Jeton de déclenchement**, ou écrivez `CORNELIUS_TRIGGER_TOKEN=…` dans `.env` puis redémarrez. Les appels doivent alors l’envoyer.
 2. Dans Home Assistant, ajoutez une commande REST à `configuration.yaml` :
 
    ```yaml
@@ -144,8 +144,8 @@ La réponse est un objet JSON : `started` (vrai si la conversation s’ouvre ou 
 Les conditions du bouton **Démarrer** s’appliquent :
 
 - Le miroir doit être ouvert, et la voix activée dessus (**Activer la voix**).
-- Dans les modes avec caméra (1 à 3), une personne doit être visible devant le miroir ; dans le mode 3, elle doit le regarder. Le mode 4 (mot d’appel, caméra éteinte) n’a pas cette condition.
-- Le mode vie privée et l’option **Personnes reconnues** restent appliqués.
+- Dans les modes avec caméra (1 à 3), une personne doit être visible devant le miroir ; dans le mode 3, elle doit le regarder. Avec le mot d’appel et la caméra éteinte en veille, le démarrage sans personne visible est possible si la conversation est ouverte à tout le monde.
+- Le mode vie privée et le choix **Les membres du foyer** restent appliqués. Un déclencheur ne reconnaît personne à lui seul. Si la caméra dort et qu’aucun profil n’est identifié, dites « Cornelius » pour que le miroir vérifie la voix ou le visage.
 
 La route n’accepte que le réseau local et limite les appels à 30 par minute. Avec un jeton, un jeton absent ou faux est refusé (`401`). Sans jeton, un appel venant d’un navigateur (en-tête `Origin`) est refusé (`403`), pour qu’une page web visitée ne puisse pas ouvrir une conversation à votre insu ; Home Assistant n’envoie pas cet en-tête. Le jeton n’est jamais écrit au journal.
 
@@ -154,7 +154,7 @@ La route n’accepte que le réseau local et limite les appels à 30 par minute.
 Une automatisation Home Assistant peut faire dire une phrase au miroir : « Quelqu’un sonne au portail », « Le lave-linge a terminé ». Cornelius la lit avec la voix du fournisseur choisi dans **Voix et modèles → Voix de Cornelius**, sur le haut-parleur du miroir, et l’orbe parle le temps de la lecture.
 
 1. **Activez les annonces** dans **Modules → Home Assistant → Annonces** (désactivées par défaut) et réglez la longueur maximale du texte (200 caractères par défaut, de 20 à 500).
-2. **Un jeton est obligatoire**, celui du déclencheur (voir plus haut) : une annonce est un texte libre, dit à voix haute et facturé à la synthèse, le réseau local ne suffit donc pas. Choisissez-le dans **Clés et accès → Clés et jetons → Jeton de déclenchement** ; sans lui, chaque annonce est refusée (`403`) et l’interrupteur **Annonces** de l’administration le signale. Dans `configuration.yaml` :
+2. **Un jeton est obligatoire**, celui du déclencheur (voir plus haut) : une annonce est un texte libre, dit à voix haute et facturé à la synthèse, le réseau local ne suffit donc pas. S’il manque, suivez le lien du module **Home Assistant → Annonces** pour ouvrir sa saisie. Sans ce jeton, chaque annonce est refusée (`403`). Dans `configuration.yaml` :
 
    ```yaml
    rest_command:
@@ -185,7 +185,7 @@ La réponse `202` dit que l’annonce est en file (`position`). Sinon, un messag
 
 - **Bloquer les services IA** refuse les annonces, y compris celles déjà en file.
 - Une annonce **ne coupe jamais une conversation** : elle attend 30 secondes au plus qu’elle se termine, puis elle est abandonnée et le journal le note. Les annonces passent une à une, dans l’ordre ; cinq au plus attendent, la plus ancienne part quand une sixième arrive.
-- **La voix du fournisseur choisi**, sans appel caché à un autre : OpenAI (ou le serveur compatible réglé à sa place, comme Localive), Mistral (Voxtral) ou xAI (Grok). Un serveur compatible qui ne sait pas lire un texte seul refuse l’annonce, et le journal le dit.
+- **La voix du fournisseur choisi**, sans appel caché à un autre : OpenAI (ou un serveur compatible avec la synthèse), Mistral (Voxtral) ou xAI (Grok). Avec le choix direct **Localive**, les annonces sont indisponibles. Un serveur compatible qui ne sait pas lire un texte seul refuse l’annonce, et le journal le dit.
 - Le texte n’est gardé **ni dans la base ni dans le journal** : seuls la source et la longueur y sont notées. Il part chez le fournisseur vocal pour être lu (voir [Confidentialité](../reference/confidentialite.md)).
 - Pendant l’annonce, le lecteur audio du miroir se tait, comme quand Cornelius parle, et une enceinte de Home Assistant qui joue baisse, puis retrouve son volume.
 

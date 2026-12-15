@@ -261,21 +261,36 @@ export function describeError(error: { code: string; message?: string | null }):
 
 /** Dernière collecte en échec sur une source active : à corriger, même si un ancien relevé reste. */
 export function sourceNeedsFix(instance: AddonInstanceView): boolean {
-  return instance.enabled && instance.error !== null;
+  return instance.enabled && (!!instance.error || instance.snapshot?.status === 'error');
 }
 
-/** Badge d’état homogène d’un module : Prêt, À configurer, À corriger, Désactivé. */
+/** Le catalogue contient le dernier relevé enregistré, même si sa validité a expiré depuis. */
+export function sourceSnapshotStatus(instance: AddonInstanceView, now = Date.now()) {
+  const { snapshot } = instance;
+  if (!snapshot) return instance.error ? 'error' : 'pending';
+  if (snapshot.status !== 'ready') return snapshot.status;
+  if (!snapshot.data) return 'pending';
+  return instance.enabled && !instance.error && Date.parse(snapshot.validUntil ?? '') > now
+    ? 'ready'
+    : 'stale';
+}
+
+/** Un module configuré peut n’avoir encore jamais servi. Seuls les relevés frais disent « Prêt ». */
 export function moduleStatus(
   instances: AddonInstanceView[],
   missingSecrets = 0,
+  now = Date.now(),
 ): { label: string; variant: BadgeVariant } {
-  if (missingSecrets > 0) return { label: 'Jeton manquant', variant: 'destructive' };
-  if (instances.length === 0) return { label: 'À configurer', variant: 'outline' };
+  if (instances.length === 0)
+    return { label: missingSecrets > 0 ? 'Jeton requis' : 'À configurer', variant: 'outline' };
   const enabled = instances.filter((instance) => instance.enabled);
   if (enabled.length === 0) return { label: 'Désactivé', variant: 'outline' };
+  if (missingSecrets > 0) return { label: 'Jeton manquant', variant: 'destructive' };
   const failing = enabled.filter(sourceNeedsFix).length;
   if (failing > 0)
     return { label: `${plural(failing, 'source')} · à corriger`, variant: 'destructive' };
+  if (enabled.some((instance) => sourceSnapshotStatus(instance, now) !== 'ready'))
+    return { label: 'Configuré', variant: 'outline' };
   return { label: 'Prêt', variant: 'secondary' };
 }
 
@@ -295,18 +310,24 @@ export function commandsStatus(
 }
 
 /** État d’une source sur une ligne : jamais « Erreur · jamais » pour une source neuve. */
-export function sourceStatusLine(instance: AddonInstanceView, detail: string | null): string {
+export function sourceStatusLine(
+  instance: AddonInstanceView,
+  detail: string | null,
+  now = Date.now(),
+): string {
   const snapshot = instance.snapshot;
+  const status = sourceSnapshotStatus(instance, now);
   const parts: string[] = [];
-  if (!snapshot || !snapshot.data || snapshot.status === 'error')
-    parts.push('Pas encore de données');
-  else if (snapshot.status === 'empty')
-    parts.push(`Aucune donnée utile · relevé ${formatWhen(snapshot.fetchedAt)}`);
-  else
+  if (status === 'pending' || status === 'error') {
     parts.push(
-      `${snapshot.status === 'stale' ? 'Dernier relevé' : 'À jour'} · ${formatWhen(snapshot.fetchedAt)}`,
+      status === 'error' && !instance.error ? 'Échec de la collecte' : 'Pas encore de données',
     );
-  if (detail && snapshot?.data && snapshot.status !== 'error') parts.push(detail);
+  } else {
+    parts.push(status === 'empty' ? 'Aucune donnée utile' : snapshotStatusLabel(status));
+    if (snapshot?.fetchedAt)
+      parts.push((status === 'empty' ? 'relevé ' : '') + formatWhen(snapshot.fetchedAt));
+    if (detail && snapshot?.data) parts.push(detail);
+  }
   if (instance.error) parts.push(describeError(instance.error));
   return parts.join(' · ');
 }

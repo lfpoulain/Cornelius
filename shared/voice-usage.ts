@@ -1,11 +1,13 @@
-export type VoiceProvider = 'openai' | 'mistral' | 'xai';
+import type { VoiceProvider } from './voice-provider.js';
+
+export type { VoiceProvider };
 
 /** Temps de conversation d’une période, et son coût estimé si un prix est saisi. */
 export interface VoiceUsagePeriod {
   /** Tous fournisseurs confondus. */
   seconds: number;
   sessions: number;
-  /** Temps passé avec le fournisseur facturé à la durée, seul à entrer dans le coût. */
+  /** Temps passé avec Mistral, seul à entrer dans ce coût. */
   meteredSeconds: number;
   /** Arrondi au centime, sur meteredSeconds seulement ; null sans prix par minute. */
   cost: number | null;
@@ -19,13 +21,13 @@ export interface VoiceUsageView {
   today: VoiceUsagePeriod;
   month: VoiceUsagePeriod;
   previousMonth: VoiceUsagePeriod;
-  /** Prix par minute du fournisseur facturé à la durée ; null : pas d’estimation. */
+  /** Prix par minute de Mistral, ou null sans estimation. */
   perMinute: number | null;
   /** Prix par minute de Grok Voice (xAI) ; null : pas d'estimation. */
   xaiPerMinute: number | null;
   currency: '$' | '€';
   /** Fournisseur vocal choisi aujourd’hui. */
   provider: VoiceProvider;
-  /** Fournisseur dont le coût est estimé (facturé à la minute). */
+  /** Fournisseur associé à perMinute (Mistral). */
   meteredProvider: VoiceProvider;
 }

@@ -19,6 +19,7 @@ import {
   runStatusVariant,
   snapshotStatusLabel,
   snapshotVariant,
+  sourceSnapshotStatus,
 } from './format';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Badge } from '../ui/badge';
@@ -511,8 +512,7 @@ export function Diagnostics({
               <p className="text-sm text-muted-foreground">Aucune source enregistrée.</p>
             ) : (
               instances.map((instance) => {
-                // Jamais collectée et sans erreur : en attente, pas en échec.
-                const status = instance.snapshot?.status ?? (instance.error ? 'error' : 'pending');
+                const status = sourceSnapshotStatus(instance, now);
                 return (
                   <div className="space-y-2 rounded-lg border p-3" key={instance.id}>
                     <div className="flex flex-wrap items-center gap-2">
@@ -525,7 +525,7 @@ export function Diagnostics({
                       <Badge variant={snapshotVariant(status)}>{snapshotStatusLabel(status)}</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {instance.snapshot
+                      {instance.snapshot?.fetchedAt
                         ? `${freshnessLabel(instance, now)} · relevé ${formatWhen(instance.snapshot.fetchedAt)}`
                         : 'Aucun relevé enregistré.'}
                     </p>

@@ -93,6 +93,7 @@ export function createVoiceGateway(
         welcomeInstructions,
       };
       let connection: VoiceConnection | null = null;
+      const opening = new AbortController();
       let disposed = false;
       let remoteClose: Promise<void> | null = null;
       const closeRemote = () => (remoteClose ??= connection?.close() ?? Promise.resolve());
@@ -104,7 +105,7 @@ export function createVoiceGateway(
       const response = (id: string, event: unknown) =>
         emit({ type: 'response.event', delegation_id: id, event });
       const onEvent = (event: VoiceEvent) => {
-        if (disposed) return;
+        if (opening.signal.aborted) return;
         switch (event.type) {
           case 'connected':
             handlers.open();
@@ -180,6 +181,9 @@ export function createVoiceGateway(
           case 'closed':
             emit({ type: 'session.closed' });
             break;
+          case 'warning':
+            emit({ type: 'voice.provider_warning', error: { code: event.code } });
+            break;
           case 'error':
             emit({
               type: 'error',
@@ -197,9 +201,9 @@ export function createVoiceGateway(
       };
       const early: Buffer[] = [];
       const ready = adapter
-        .connect(config, onEvent)
+        .connect(config, onEvent, opening.signal)
         .then(async (value) => {
-          if (disposed) {
+          if (opening.signal.aborted) {
             await value.close();
             return;
           }
@@ -207,7 +211,7 @@ export function createVoiceGateway(
           for (const pcm of early.splice(0)) value.audio(pcm);
         })
         .catch((error: unknown) => {
-          if (!disposed) {
+          if (!opening.signal.aborted) {
             emit({
               type: 'error',
               error: {
@@ -222,12 +226,14 @@ export function createVoiceGateway(
         sendAudio(pcm) {
           // L’adaptateur annonce « connected » avant de rendre la connexion : le son rejoué à ce
           // moment (une question dite d’une traite sur un satellite) attend ici, borné.
+          if (opening.signal.aborted) return;
           if (connection) connection.audio(pcm);
-          else if (!disposed && early.length < EARLY_AUDIO_FRAMES) early.push(pcm);
+          else if (early.length < EARLY_AUDIO_FRAMES) early.push(pcm);
         },
         send(raw) {
           const event = record(raw);
           if (event.type === 'session.close') {
+            if (!connection) opening.abort();
             void ready
               .then(async () => {
                 await closeRemote();
@@ -296,6 +302,8 @@ export function createVoiceGateway(
         dispose() {
           if (disposed) return;
           disposed = true;
+          opening.abort();
+          early.length = 0;
           void ready.then(() => closeRemote()).catch(() => {});
         },
       };

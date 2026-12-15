@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { parseEnv } from 'node:util';
+
+const scripts = join(import.meta.dirname, '..', 'scripts');
+
+test('chaque script accessible à la racine figure dans le guide des commandes', () => {
+  const index = readFileSync(join(scripts, 'README.md'), 'utf8');
+  for (const file of readdirSync(scripts).filter((name) => /\.(sh|ps1|ts|mjs)$/u.test(name))) {
+    assert.ok(index.includes(`(${file})`), `Ajouter ${file} au guide scripts/README.md`);
+  }
+});
+
+function installation(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'cornelius scripts '));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  return root;
+}
+
+function setup(cwd: string) {
+  const launch = spawnSync(
+    process.execPath,
+    ['--import', import.meta.resolve('tsx'), join(scripts, 'setup.ts')],
+    { cwd, encoding: 'utf8' },
+  );
+  assert.equal(launch.status, 0, launch.stderr);
+  return readFileSync(join(cwd, '.env'), 'utf8');
+}
+
+test('setup conserve la configuration, les commentaires et les clés écrites avec des espaces', (t) => {
+  const root = installation(t);
+  const configured = [
+    'export CORNELIUS_ADMIN_PASSWORD = "ne # pas remplacer"',
+    'CORNELIUS_PERCEPTION_TOKEN = "déjà installé"',
+    "OPENAI_API_KEY = 'existante' # sur cette machine",
+  ].join('\r\n');
+  writeFileSync(join(root, '.env'), configured);
+  assert.equal(setup(root), configured);
+});
+
+test('setup complète un .env sans retour final et garde le même jeton au lancement suivant', (t) => {
+  const root = installation(t);
+  const existing = 'CORNELIUS_ADMIN_PASSWORD=privé\r\nCORNELIUS_PERCEPTION_TOKEN=original';
+  writeFileSync(join(root, '.env'), existing);
+  assert.equal(setup(root), existing + '\r\nOPENAI_API_KEY=\r\n');
+  writeFileSync(join(root, '.env'), '\uFEFFPORT=3100\nCORNELIUS_PERCEPTION_TOKEN=\n');
+  const completed = setup(root);
+  assert.equal(parseEnv(completed).PORT, '3100');
+  assert.match(parseEnv(completed).CORNELIUS_PERCEPTION_TOKEN ?? '', /^[\w-]{43}$/u);
+  assert.equal(setup(root), completed);
+});
+
+test('le démarrage exige la réponse de Cornelius sur /api/health', () => {
+  for (const [body, expected] of [
+    ['{}', 1],
+    ['{"status":"ok","version":"1.0.0"}', 0],
+  ] as const) {
+    const launch = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `globalThis.fetch = async () => ({ ok: true, json: async () => (${body}) });
+         await import('./wait-server.mjs');`,
+        'wait-server.mjs',
+        'http://127.0.0.1:3000/api/health',
+        '0.2',
+      ],
+      { cwd: scripts, encoding: 'utf8' },
+    );
+    assert.equal(launch.status, expected, launch.stderr);
+    if (expected === 1) assert.match(launch.stderr, /Pas de réponse/u);
+  }
+});
+
+test(
+  'Windows vérifie l’installation et la commande avant de reprendre un PID',
+  { skip: process.platform !== 'win32' },
+  (t) => {
+    const root = installation(t);
+    const lib = join(root, 'scripts', 'lib.ps1');
+    mkdirSync(join(root, 'scripts'));
+    writeFileSync(lib, readFileSync(join(scripts, 'lib.ps1')));
+    const command = String.raw`
+    $ErrorActionPreference = 'Stop'
+    . ./scripts/lib.ps1
+    $env:PORT = '3200'
+    if ((Get-CorneliusPort) -ne 3200) { exit 8 }
+    function Invoke-WebRequest { @{ StatusCode = 200; Content = $script:body } }
+    $script:body = '{"status":"ok","version":"1.0.0"}'
+    if (-not (Wait-CorneliusHttp -Url 'http://localhost/api/health' -TimeoutSeconds 1)) { exit 9 }
+    $script:body = '{}'
+    if (Wait-CorneliusHttp -Url 'http://localhost/api/health' -TimeoutSeconds 1) { exit 10 }
+    $proc = @{Name='node.exe'; CommandLine=('node --import tsx "' + $Root + '\server\index.ts"')}
+    if (-not (Test-CorneliusCommand -Process $proc -Name backend)) { exit 1 }
+    if (Test-CorneliusCommand -Process $proc -Name frontend) { exit 2 }
+    $proc.CommandLine = 'node --import tsx C:\autre\server\index.ts'
+    if (Test-CorneliusCommand -Process $proc -Name backend -Tracked) { exit 3 }
+    $proc.CommandLine = 'node --env-file-if-exists=.env --import tsx server/index.ts'
+    if (Test-CorneliusCommand -Process $proc -Name backend) { exit 4 }
+    if (-not (Test-CorneliusCommand -Process $proc -Name backend -Tracked)) { exit 5 }
+    $proc.Name = 'python.exe'
+    $proc.CommandLine = 'python "' + $Root + '\perception\worker.py"'
+    if (-not (Test-CorneliusCommand -Process $proc -Name perception)) { exit 6 }
+    $proc.CommandLine += '.bak'
+    if (Test-CorneliusCommand -Process $proc -Name perception) { exit 7 }
+  `;
+    const launch = spawnSync(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
+      { cwd: root, encoding: 'utf8' },
+    );
+    assert.equal(launch.status, 0, launch.stderr);
+  },
+);
+
+test(
+  'Windows ignore les préversions quand il recherche la dernière version de main',
+  { skip: process.platform !== 'win32' },
+  (t) => {
+    const root = installation(t);
+    mkdirSync(join(root, '.git'));
+    mkdirSync(join(root, 'scripts'));
+    for (const name of ['lib.ps1', 'update.ps1']) {
+      writeFileSync(join(root, 'scripts', name), readFileSync(join(scripts, name)));
+    }
+    // Le faux dépôt pointe déjà sur v1.2.3. Tout autre tag doit faire échouer le test.
+    const command = String.raw`
+      function git {
+        $global:LASTEXITCODE = 0
+        switch ($args[0]) {
+          'symbolic-ref' { 'main' }
+          'for-each-ref' { 'v2.0.0-beta.1'; 'v2.0.0-rc'; 'v1.2.3'; 'v1.0.0' }
+          'rev-parse' {
+            if ($args[1] -notin @('HEAD', 'v1.2.3^{commit}', '--verify')) { throw 'tag' }
+            'stable'
+          }
+        }
+      }
+      & ./scripts/update.ps1
+      exit $LASTEXITCODE
+    `;
+    const launch = spawnSync(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
+      { cwd: root, encoding: 'utf8' },
+    );
+    assert.equal(launch.status, 0, launch.stderr + launch.stdout);
+    const result = JSON.parse(readFileSync(join(root, 'data/run/update-result.json'), 'utf8'));
+    assert.equal(result.ok, true);
+    assert.equal(result.to, 'stable');
+  },
+);
+
+test(
+  'Linux vérifie les échecs de mise à jour et les options de modèles sans téléchargement',
+  { skip: process.platform !== 'linux' },
+  (t) => {
+    const root = installation(t);
+    const launch = spawnSync('bash', [join(import.meta.dirname, 'scripts-linux.sh'), scripts], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    assert.equal(launch.status, 0, launch.stdout + launch.stderr);
+  },
+);

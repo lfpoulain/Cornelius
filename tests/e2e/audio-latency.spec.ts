@@ -4,7 +4,13 @@ import { screenshots } from './env';
 
 test.use({
   permissions: ['microphone'],
-  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+  launchOptions: {
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      '--autoplay-policy=no-user-gesture-required',
+    ],
+  },
 });
 
 type AudioProbe = {
@@ -110,6 +116,7 @@ async function fixture(page: Page, wake = false, signal = false, advanced = fals
       diagnostic: null,
     },
   };
+  let mediaReady = false;
   let socket: WebSocketRoute | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   const measures: { name?: string; message?: string; event?: string; stage?: string }[] = [];
@@ -181,6 +188,10 @@ async function fixture(page: Page, wake = false, signal = false, advanced = fals
   });
   await page.routeWebSocket('**/events?role=kiosk', (ws) => {
     socket = ws;
+    ws.onMessage((data) => {
+      const event = JSON.parse(String(data));
+      if (event.type === 'media_ready') mediaReady = event.ready;
+    });
     ws.send(JSON.stringify(snapshot));
     if (heartbeat) clearInterval(heartbeat);
     heartbeat = setInterval(
@@ -200,7 +211,9 @@ async function fixture(page: Page, wake = false, signal = false, advanced = fals
   await page.goto('/');
   await expect(page.getByRole('main', { name: 'Miroir Cornelius' })).toBeVisible();
   const activate = page.getByRole('button', { name: 'Activer la voix' });
-  if (await activate.count()) await activate.click();
+  // Le micro est déjà autorisé. Le bouton peut disparaître entre sa lecture et un clic.
+  // Attendre le signal réel du miroir. Le premier consentement est testé dans audio-start.
+  await expect.poll(() => mediaReady).toBe(true);
   await expect(activate).toHaveCount(0);
   if (signal) await page.evaluate(() => window.audioProbe.signalAudio?.context.resume());
   const publish = () => {

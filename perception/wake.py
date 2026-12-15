@@ -1,6 +1,7 @@
 """Local openWakeWord inference for the Cornelius wake-word model (models/cornelius.onnx)."""
 import math
 import os
+import sys
 import time
 from collections import deque
 from pathlib import Path
@@ -17,6 +18,13 @@ MAX_IDLE = 4
 DIAGNOSTIC_WINDOW = 5.0
 # Sous ce niveau, une trame est tenue pour du silence numérique.
 SILENCE_DBFS = -96.0
+
+
+def wake_installation_help():
+    command = (r"powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Wake"
+               if sys.platform == "win32" else "scripts/install-linux.sh --wake")
+    return ("L’écoute de « Cornelius » n’est pas installée. Dans le dossier Cornelius, lancez "
+            + command + " puis redémarrez Cornelius. Aucune empreinte vocale nécessaire.")
 
 
 class WakeDetector:
@@ -51,10 +59,13 @@ class WakeDetector:
             self.detail = "Modèle absent : placez Cornelius dans models/cornelius.onnx."
             return False
         if not self.mel.is_file() or not self.embedding.is_file():
-            self.detail = "Prétraitement openWakeWord absent : installez les modèles de caractéristiques."
+            self.detail = wake_installation_help()
             return False
         try:
             self.model = self.load()
+        except ImportError:
+            self.detail = wake_installation_help()
+            return False
         except Exception as error:
             self.detail = "Modèle Cornelius illisible (" + type(error).__name__ + ")."
             return False

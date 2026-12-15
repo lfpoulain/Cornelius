@@ -3,13 +3,12 @@ import { Check, CircleAlert, Mic, RotateCcw, Trash2 } from 'lucide-react';
 import type { DevicesStatus, MirrorState } from '../../../shared/types';
 import { api } from '../../api';
 import type { RunAction } from './types';
-import { formatWhen } from './format';
-import { ConfirmAction } from './shared';
+import { formatWhen, isSessionActive, parseDecimal, plural } from './format';
+import { CollapsibleSection, ConfirmAction, Fold } from './shared';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Alert, AlertDescription } from '../ui/alert';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 import { Switch } from '../ui/switch';
 
 /**
@@ -46,8 +45,28 @@ export function VoiceEnrollment({
       setMargin(String(voice.margin));
     }
   }, [voice?.threshold, voice?.margin]);
-  if (!status?.perception.connected) return null;
   if (!voice) return null; // Serveur sans la reconnaissance de la voix.
+  const reason = !status?.perception.connected
+    ? 'Relancez Cornelius pour rétablir l’écoute locale.'
+    : !voice.ready
+      ? (voice.detail ?? 'Chargement de la reconnaissance vocale…')
+      : !state.wakeWord.enabled
+        ? 'Dans « Quand il écoute », choisissez « Cornelius » pour que le micro écoute le mot d’appel.'
+        : !state.wakeWord.ready
+          ? state.wakeWord.detail || 'Terminez l’installation du mot d’appel dans Mise en route.'
+          : state.openaiBlocked
+            ? 'L’écoute est suspendue pendant le blocage des services IA.'
+            : !state.browserConnected || !state.browserAudioReady
+              ? 'Ouvrez le miroir et touchez « Activer la voix » pour autoriser son micro.'
+              : isSessionActive(state)
+                ? 'Attendez la fin de la conversation avant de mémoriser une voix.'
+                : !state.profiles.length
+                  ? 'Ajoutez d’abord une personne au foyer.'
+                  : null;
+  const score = parseDecimal(threshold);
+  const gap = parseDecimal(margin);
+  const valid =
+    score !== null && score >= 0.2 && score <= 0.9 && gap !== null && gap >= 0 && gap <= 0.5;
   const name = (id: string | null) =>
     (id && state.profiles.find((profile) => profile.id === id)?.name) || '—';
   const enrolling = voice.enrollment;
@@ -59,26 +78,48 @@ export function VoiceEnrollment({
   const enrolled = new Map(voice.voices.map((entry) => [entry.profileId, entry]));
 
   return (
-    <Card id="voice-enrollment" className="scroll-mt-4">
-      <CardHeader>
-        <CardTitle>Reconnaissance de la voix</CardTitle>
-        <CardDescription>
-          Chaque personne lit un court texte près du miroir, ici dans l’administration, et mémorise
-          ainsi sa voix. Cornelius la reconnaît ensuite quand elle dit « Cornelius », même sans
-          caméra. Aucun son n’est conservé : seulement des empreintes numériques, sur cet
-          ordinateur, effacées avec le profil ou par « Oublier », et retirées des sauvegardes. La
-          voix personnalise la conversation ; elle ne sert jamais de mot de passe.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {!voice.ready && (
+    <CollapsibleSection
+      title="Reconnaissance de la voix"
+      icon={Mic}
+      defaultOpen={!!enrolling}
+      description={
+        voice.voices.length
+          ? plural(voice.voices.length, 'voix mémorisée', 'voix mémorisées') +
+            (voice.cameraConfirms ? ' · confirmation par le visage' : ' · voix seule')
+          : 'Facultatif · pour savoir qui dit « Cornelius »'
+      }
+    >
+      <div id="voice-enrollment" className="min-w-0 space-y-4">
+        <p className="text-sm text-muted-foreground">
+          Lisez un court texte pour que Cornelius reconnaisse votre voix au réveil. L’empreinte
+          reste sur cet ordinateur. Une fois la conversation ouverte, le micro peut aussi capter les
+          personnes autour de vous.
+        </p>
+        {reason && !enrolling && (
           <Alert role="status">
-            <AlertDescription>
-              <p>{voice.detail ?? 'Reconnaissance de la voix en cours de chargement.'}</p>
+            <AlertDescription className="min-w-0 wrap-anywhere">
+              <p>{reason}</p>
+              {(!status?.perception.connected ||
+                (voice.ready &&
+                  (!state.wakeWord.enabled ||
+                    !state.wakeWord.ready ||
+                    state.openaiBlocked ||
+                    !state.browserConnected ||
+                    !state.browserAudioReady))) && (
+                <a
+                  className="underline underline-offset-4"
+                  href={
+                    status?.perception.connected && !state.wakeWord.enabled ? '#voice' : '#start'
+                  }
+                >
+                  {status?.perception.connected && !state.wakeWord.enabled
+                    ? 'Quand il écoute'
+                    : 'Voir la mise en route'}
+                </a>
+              )}
             </AlertDescription>
           </Alert>
         )}
-
         {enrolling && (
           <div className="space-y-3 rounded-lg border p-4" aria-live="polite">
             <p className="font-medium">
@@ -136,163 +177,182 @@ export function VoiceEnrollment({
           </Alert>
         )}
 
-        <ul className="divide-y rounded-lg border">
-          {state.profiles.map((profile) => {
-            const entry = enrolled.get(profile.id);
-            return (
-              <li key={profile.id} className="flex flex-wrap items-center gap-3 p-3">
-                <span className="min-w-32 font-medium">{profile.name}</span>
-                <span className="flex-1 text-sm text-muted-foreground">
-                  {entry
-                    ? `Voix mémorisée ${formatWhen(entry.enrolledAt)} (${entry.templates} empreintes)`
-                    : 'Aucune voix mémorisée'}
-                </span>
-                {entry ? (
-                  <div className="flex flex-wrap gap-2">
+        {(voice.ready || enrolled.size > 0) && state.profiles.length > 0 && (
+          <ul className="divide-y rounded-lg border">
+            {state.profiles.map((profile) => {
+              const entry = enrolled.get(profile.id);
+              return (
+                <li key={profile.id} className="flex flex-wrap items-center gap-3 p-3">
+                  <span className="min-w-32 font-medium">{profile.name}</span>
+                  <span className="flex-1 text-sm text-muted-foreground">
+                    {entry
+                      ? `Voix mémorisée ${formatWhen(entry.enrolledAt)} (${entry.templates} empreintes)`
+                      : 'Aucune voix mémorisée'}
+                  </span>
+                  {entry ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={!!reason || !!enrolling}
+                        aria-label={'Refaire la voix de ' + profile.name}
+                        title="Remplace la voix mémorisée par une nouvelle lecture du texte."
+                        onClick={() =>
+                          void run('Lecture du texte lancée.', () => api.enrollVoice(profile.id))
+                        }
+                      >
+                        <RotateCcw />
+                        Refaire
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger-outline"
+                        disabled={enrolling?.profileId === profile.id}
+                        aria-label={'Oublier la voix de ' + profile.name}
+                        onClick={() => setForgetting(profile.id)}
+                      >
+                        <Trash2 />
+                        Oublier
+                      </Button>
+                    </div>
+                  ) : (
                     <Button
                       size="sm"
-                      variant="ghost"
-                      disabled={!voice.ready || !!enrolling}
-                      aria-label={'Refaire la voix de ' + profile.name}
-                      title="Remplace la voix mémorisée par une nouvelle lecture du texte."
+                      disabled={!!reason || !!enrolling}
+                      aria-label={'Mémoriser la voix de ' + profile.name}
                       onClick={() =>
                         void run('Lecture du texte lancée.', () => api.enrollVoice(profile.id))
                       }
                     >
-                      <RotateCcw />
-                      Refaire
+                      <Mic />
+                      Mémoriser la voix
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="danger-outline"
-                      disabled={enrolling?.profileId === profile.id}
-                      aria-label={'Oublier la voix de ' + profile.name}
-                      onClick={() => setForgetting(profile.id)}
-                    >
-                      <Trash2 />
-                      Oublier
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    size="sm"
-                    disabled={!voice.ready || !!enrolling}
-                    aria-label={'Mémoriser la voix de ' + profile.name}
-                    onClick={() =>
-                      void run('Lecture du texte lancée.', () => api.enrollVoice(profile.id))
-                    }
-                  >
-                    <Mic />
-                    Mémoriser la voix
-                  </Button>
-                )}
-                {forgetting === profile.id && (
-                  <ConfirmAction
-                    message={`Oublier la voix de ${profile.name} ? Cornelius ne la reconnaîtra plus avant une nouvelle lecture du texte.`}
-                    confirmLabel="Oublier la voix"
-                    onCancel={() => setForgetting(null)}
-                    onConfirm={() => {
-                      void run('Voix oubliée.', () => api.forgetVoice(profile.id)).then(() =>
-                        setForgetting(null),
-                      );
-                    }}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  )}
+                  {forgetting === profile.id && (
+                    <ConfirmAction
+                      message={`Oublier la voix de ${profile.name} ? Cornelius ne la reconnaîtra plus avant une nouvelle lecture du texte.`}
+                      confirmLabel="Oublier la voix"
+                      onCancel={() => setForgetting(null)}
+                      onConfirm={() => {
+                        void run('Voix oubliée.', () => api.forgetVoice(profile.id)).then(() =>
+                          setForgetting(null),
+                        );
+                      }}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
 
-        {voice.history.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Dernières identifications</p>
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted-foreground">
-                <tr>
-                  <th className="font-normal">Quand</th>
-                  <th className="font-normal">Sur</th>
-                  <th className="font-normal">Reconnu</th>
-                  <th className="font-normal">Plus proche</th>
-                  <th className="font-normal">Score</th>
-                  <th className="font-normal">Second</th>
-                </tr>
-              </thead>
-              <tbody>
-                {voice.history.map((entry) => (
-                  <tr key={entry.at + entry.source}>
-                    <td>{new Date(entry.at).toLocaleTimeString('fr-CA')}</td>
-                    <td>{entry.source === 'wake' ? '« Cornelius »' : 'demande'}</td>
-                    <td>{entry.profileId ? name(entry.profileId) : 'personne'}</td>
-                    <td>{name(entry.closestProfileId)}</td>
-                    <td>{entry.score.toFixed(2)}</td>
-                    <td>{entry.second.toFixed(2)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {(voice.ready || enrolled.size > 0) && (
+          <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
+            <div className="space-y-1">
+              <Label htmlFor="voice-camera-confirms">La voix ouvre, la caméra confirme</Label>
+              <p className="text-xs text-muted-foreground" id="voice-camera-confirms-detail">
+                Par défaut, une voix reconnue donne accès au profil et aux rappels. Un
+                enregistrement peut imiter la personne. Activez cette option pour attendre son
+                visage avant de partager ses données personnelles. Sur le miroir, les souvenirs
+                exigent toujours un seul visage reconnu.{' '}
+                {isSessionActive(state)
+                  ? 'Terminez la conversation pour modifier cette option.'
+                  : 'Ce choix s’applique dès la prochaine conversation.'}
+              </p>
+            </div>
+            <Switch
+              id="voice-camera-confirms"
+              aria-describedby="voice-camera-confirms-detail"
+              checked={voice.cameraConfirms}
+              disabled={isSessionActive(state)}
+              onCheckedChange={(cameraConfirms) =>
+                void run(
+                  cameraConfirms
+                    ? 'La caméra confirmera le visage avant les données personnelles.'
+                    : 'La voix seule suffit de nouveau.',
+                  () => api.setVoiceSettings(voice.threshold, voice.margin, cameraConfirms),
+                )
+              }
+            />
           </div>
         )}
 
-        <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
-          <div className="space-y-1">
-            <Label htmlFor="voice-camera-confirms">La voix ouvre, la caméra confirme</Label>
-            <p className="text-xs text-muted-foreground" id="voice-camera-confirms-detail">
-              Par défaut, la voix seule suffit à reconnaître la personne, données personnelles
-              comprises (mémoire, rappels, courriels). C’est le plus simple, mais un enregistrement
-              de la voix peut tromper ce mode. Activez cette option pour qu’une conversation ouverte
-              à la voix reste au niveau du foyer tant que la caméra n’a pas confirmé le visage ;
-              sans caméra, elle reste au foyer.
-            </p>
-          </div>
-          <Switch
-            id="voice-camera-confirms"
-            aria-describedby="voice-camera-confirms-detail"
-            checked={voice.cameraConfirms}
-            onCheckedChange={(cameraConfirms) =>
-              void run(
-                cameraConfirms
-                  ? 'La caméra confirmera le visage avant les données personnelles.'
-                  : 'La voix seule suffit de nouveau.',
-                () => api.setVoiceSettings(voice.threshold, voice.margin, cameraConfirms),
-              )
-            }
-          />
-        </div>
+        {voice.ready && (
+          <Fold summary="Réglages avancés" hint="Scores et seuils de reconnaissance">
+            {voice.history.length > 0 && (
+              <div className="space-y-2 overflow-x-auto">
+                <p className="text-sm font-medium">Dernières identifications</p>
+                <table className="w-full text-sm">
+                  <thead className="text-left text-muted-foreground">
+                    <tr>
+                      <th className="font-normal">Quand</th>
+                      <th className="font-normal">Sur</th>
+                      <th className="font-normal">Reconnu</th>
+                      <th className="font-normal">Plus proche</th>
+                      <th className="font-normal">Score</th>
+                      <th className="font-normal">Second</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {voice.history.map((entry) => (
+                      <tr key={entry.at + entry.source}>
+                        <td>{new Date(entry.at).toLocaleTimeString('fr-CA')}</td>
+                        <td>{entry.source === 'wake' ? '« Cornelius »' : 'demande'}</td>
+                        <td>{entry.profileId ? name(entry.profileId) : 'personne'}</td>
+                        <td>{name(entry.closestProfileId)}</td>
+                        <td>{entry.score.toFixed(2)}</td>
+                        <td>{entry.second.toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
-        <form
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run('Seuil de la voix enregistré.', () =>
-              api.setVoiceSettings(Number(threshold), Number(margin), voice.cameraConfirms),
-            );
-          }}
-        >
-          <div className="space-y-1">
-            <Label htmlFor="voice-threshold">Seuil (0,20 à 0,90 ; − 0,10 sur « Cornelius »)</Label>
-            <Input
-              id="voice-threshold"
-              className="w-28"
-              inputMode="decimal"
-              value={threshold}
-              onChange={(event) => setThreshold(event.target.value.replace(',', '.'))}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="voice-margin">Écart avec le second</Label>
-            <Input
-              id="voice-margin"
-              className="w-28"
-              inputMode="decimal"
-              value={margin}
-              onChange={(event) => setMargin(event.target.value.replace(',', '.'))}
-            />
-          </div>
-          <Button size="sm" variant="outline" type="submit">
-            Enregistrer
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (valid)
+                  void run('Seuil de la voix enregistré.', () =>
+                    api.setVoiceSettings(score, gap, voice.cameraConfirms),
+                  );
+              }}
+            >
+              <div className="space-y-1">
+                <Label htmlFor="voice-threshold">
+                  Seuil (0,20 à 0,90 ; − 0,10 sur « Cornelius »)
+                </Label>
+                <Input
+                  id="voice-threshold"
+                  className="w-28"
+                  inputMode="decimal"
+                  value={threshold}
+                  onChange={(event) => setThreshold(event.target.value.replace(',', '.'))}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="voice-margin">Écart avec le second</Label>
+                <Input
+                  id="voice-margin"
+                  className="w-28"
+                  inputMode="decimal"
+                  value={margin}
+                  onChange={(event) => setMargin(event.target.value.replace(',', '.'))}
+                />
+              </div>
+              <Button size="sm" variant="outline" type="submit" disabled={!valid}>
+                Enregistrer
+              </Button>
+            </form>
+            {!valid && (
+              <p className="text-sm text-warning">
+                Indiquez un seuil de 0,20 à 0,90 et un écart de 0 à 0,50.
+              </p>
+            )}
+          </Fold>
+        )}
+      </div>
+    </CollapsibleSection>
   );
 }

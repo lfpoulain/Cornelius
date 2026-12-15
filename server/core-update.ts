@@ -1,6 +1,6 @@
-import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs';
+import { join, posix, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { DiagnosticLog } from './logs.js';
 import type { CoreUpdateView } from '../shared/module-store.js';
@@ -22,6 +22,54 @@ import type { CoreUpdateView } from '../shared/module-store.js';
 const run = promisify(execFile);
 const shaPattern = /^[0-9a-f]{40}$/u;
 
+/** L'unité de mise à jour doit survivre à l'arrêt de cornelius.service. */
+export function linuxUpdateCommand(
+  root: string,
+  target: string,
+  systemd: boolean,
+  executable = process.execPath,
+  searchPath = process.env.PATH,
+): { command: string; args: string[]; path?: string } {
+  const script = posix.join(root, 'scripts', 'update.sh');
+  const args = ['--target', target, '--from-server'];
+  if (!systemd) return { command: script, args };
+
+  // Avec fnm ou nvm, systemd connaît le chemin absolu de Node mais pas celui de npm.
+  // --setenv=PATH copie la valeur du lanceur telle quelle, sans expression $PATH.
+  const directories = new Set([posix.dirname(executable)]);
+  for (const directory of (searchPath || '/usr/local/bin:/usr/bin:/bin').split(':')) {
+    if (directory) directories.add(directory.replace(/\/+$/u, '') || '/');
+  }
+  return {
+    command: 'systemd-run',
+    args: [
+      '--user',
+      '--collect',
+      '--quiet',
+      '--wait',
+      '--setenv=PATH',
+      `--working-directory=${root}`,
+      script,
+      ...args,
+    ],
+    path: [...directories].join(':'),
+  };
+}
+
+interface UpdateReceipt {
+  stamp: string;
+  seconds: boolean;
+  result: NonNullable<CoreUpdateView['lastRun']>;
+}
+
+interface PendingUpdate {
+  startedAt: number;
+  target: string;
+  previous?: string;
+  /** Sous Windows, seul le lanceur PowerShell est un enfant direct du serveur. */
+  pid?: number;
+}
+
 export interface CoreUpdaterOptions {
   root: string;
   version: string;
@@ -37,8 +85,9 @@ export interface CoreUpdaterOptions {
 }
 
 export class CoreUpdater {
-  private view: CoreUpdateView;
+  private view: Omit<CoreUpdateView, 'running' | 'checking'>;
   private checking: Promise<void> | null = null;
+  private pending: PendingUpdate | null = null;
 
   constructor(private readonly options: CoreUpdaterOptions) {
     this.view = {
@@ -49,12 +98,10 @@ export class CoreUpdater {
       branch: null,
       channel: null,
       dirty: false,
-      checking: false,
       checkedAt: null,
       error: null,
       target: null,
-      running: false,
-      lastRun: this.readLastRun(),
+      lastRun: null,
     };
     if (options.externallyManaged)
       this.view.reason = 'Cornelius est mis à jour par Home Assistant, avec son application.';
@@ -84,29 +131,67 @@ export class CoreUpdater {
     return join(this.options.root, 'data', 'run', 'update-result.json');
   }
 
-  private readLastRun(): CoreUpdateView['lastRun'] {
+  private readLastRun(): UpdateReceipt | null {
     try {
-      const parsed = JSON.parse(readFileSync(this.resultFile(), 'utf8').replace(/^﻿/u, ''));
+      const file = this.resultFile();
+      const { mtimeMs } = statSync(file);
+      const raw = readFileSync(file, 'utf8');
+      const parsed = JSON.parse(raw.replace(/^\uFEFF/u, ''));
       if (typeof parsed?.ok !== 'boolean' || typeof parsed?.message !== 'string') return null;
+      const at = Number(parsed.at);
+      if (!Number.isSafeInteger(at) || at <= 0 || Number.isNaN(new Date(at).getTime())) return null;
+      const seconds = at < 1e12;
       return {
-        ok: parsed.ok,
-        message: parsed.message.slice(0, 300),
-        at: Number(parsed.at) * (Number(parsed.at) < 1e12 ? 1000 : 1) || 0,
-        from: typeof parsed.from === 'string' ? parsed.from : undefined,
-        to: typeof parsed.to === 'string' ? parsed.to : undefined,
+        stamp: `${mtimeMs}:${raw}`,
+        seconds,
+        result: {
+          ok: parsed.ok,
+          message: parsed.message.slice(0, 300),
+          at: seconds ? at * 1000 : at,
+          from: typeof parsed.from === 'string' ? parsed.from : undefined,
+          to: typeof parsed.to === 'string' ? parsed.to : undefined,
+        },
       };
     } catch {
       return null;
     }
   }
 
+  /** Le script peut échouer avant l’arrêt, ou finir après le démarrage du nouveau serveur. */
+  private refreshResult(): void {
+    const file = this.readLastRun();
+    if (!file) return; // Une écriture incomplète sera relue au prochain passage.
+    const { result } = file;
+    if (this.pending) {
+      const { previous, startedAt, target } = this.pending;
+      // Les deux scripts datent à la seconde. La date seule ne suffit pas pour une relance
+      // immédiate, notamment pour deux échecs consécutifs vers le même commit.
+      const since = file.seconds ? Math.floor(startedAt / 1000) * 1000 : startedAt;
+      if (file.stamp === previous || result.at < since || (result.to && result.to !== target))
+        return;
+      this.pending = null;
+      this.view.target = null;
+      this.view.checkedAt = null;
+      this.view.error = result.ok ? null : result.message;
+    } else if (this.view.lastRun && result.at < this.view.lastRun.at) return;
+    this.view.lastRun = result;
+  }
+
   status(): CoreUpdateView {
-    return { ...this.view, checking: this.checking !== null };
+    if (this.pending?.pid) {
+      try {
+        process.kill(this.pending.pid, 0); // Sonde d’existence, aucun signal envoyé.
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ESRCH') this.finished();
+      }
+    }
+    this.refreshResult();
+    return { ...this.view, running: this.pending !== null, checking: this.checking !== null };
   }
 
   /** Lit l'état local, puis interroge le dépôt distant (`git fetch`). */
   async check(): Promise<CoreUpdateView> {
-    if (!this.view.supported) return this.status();
+    if (!this.view.supported || this.pending) return this.status();
     this.checking ??= this.refresh().finally(() => {
       this.checking = null;
     });
@@ -128,11 +213,12 @@ export class CoreUpdater {
           await this.git([
             'for-each-ref',
             '--sort=-v:refname',
-            '--count=1',
             '--format=%(refname:short)',
             'refs/tags/v*',
           ])
-        ).trim();
+        )
+          .split(/\r?\n/u)
+          .find((name) => /^v\d+\.\d+\.\d+$/u.test(name));
         if (!tag) throw new Error('Aucune version publiée (tag vX.Y.Z) dans le dépôt.');
         ref = tag;
       } else {
@@ -187,6 +273,7 @@ export class CoreUpdater {
       }
       this.view.error = null;
     } catch (error) {
+      this.view.target = null;
       const message =
         (error as { stderr?: string; message?: string }).stderr?.trim() ||
         (error as Error).message ||
@@ -203,8 +290,10 @@ export class CoreUpdater {
   /** Lance la mise à jour vers le commit vérifié ; le serveur s'arrêtera pendant l'opération. */
   async start(expected: string): Promise<void> {
     if (!this.view.supported) throw new Error(this.view.reason ?? 'Mise à jour indisponible.');
-    if (this.view.running) throw new Error('Mise à jour déjà en cours.');
+    if (this.status().running) throw new Error('Mise à jour déjà en cours.');
     await this.check();
+    // Deux administrateurs peuvent avoir partagé la même vérification en parallèle.
+    if (this.pending) throw new Error('Mise à jour déjà en cours.');
     const target = this.view.target;
     if (this.view.error) throw new Error(this.view.error);
     if (!target || !shaPattern.test(target.commit)) throw new Error('Cornelius est déjà à jour.');
@@ -214,13 +303,22 @@ export class CoreUpdater {
       throw new Error(
         'Des fichiers de Cornelius ont été modifiés à la main : la mise à jour les écraserait.',
       );
-    this.view.running = true;
+    this.pending = {
+      previous: this.readLastRun()?.stamp,
+      startedAt: this.now(),
+      target: target.commit,
+    };
     this.options.logs?.write('info', 'local', 'Mise à jour de Cornelius lancée', {
       from: this.view.commit,
       to: target.commit,
       version: target.version,
     });
-    (this.options.launch ?? ((commit) => this.launch(commit)))(target.commit);
+    try {
+      (this.options.launch ?? ((commit) => this.launch(commit)))(target.commit);
+    } catch (error) {
+      this.failed(error instanceof Error ? error : new Error(String(error)));
+      throw error;
+    }
   }
 
   /** Script détaché : il survit à l'arrêt du serveur qu'il provoque. */
@@ -228,46 +326,73 @@ export class CoreUpdater {
     const root = resolve(this.options.root);
     const logs = join(root, 'data', 'run', 'logs');
     mkdirSync(logs, { recursive: true });
-    const output = openSync(join(logs, 'update.log'), 'a');
     if (process.platform === 'win32') {
       // Start-Process détache le script de l'arbre du serveur, que stop.ps1 arrête en entier.
       const script = join(root, 'scripts', 'update.ps1').replace(/'/gu, "''");
-      spawn(
+      const child = spawn(
         'powershell.exe',
         [
           '-NoProfile',
           '-ExecutionPolicy',
           'Bypass',
           '-Command',
-          `Start-Process -WindowStyle Hidden -FilePath powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','"${script}"','-Target','${target}','-FromServer'`,
+          `(Start-Process -WindowStyle Hidden -PassThru -ErrorAction Stop -FilePath powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','"${script}"','-Target','${target}','-FromServer').Id`,
         ],
-        { cwd: root, detached: true, windowsHide: true, stdio: 'ignore' },
-      )
-        .on('error', (error) => this.failed(error))
-        .unref();
+        { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+      this.watch(child, true);
       return;
     }
-    const script = join(root, 'scripts', 'update.sh');
-    const args = ['--target', target, '--from-server'];
-    // Sous systemd, arrêter cornelius.service tuerait aussi le script lancé depuis son groupe.
-    const [command, commandArgs] = this.options.systemd
-      ? [
-          'systemd-run',
-          ['--user', '--collect', '--quiet', `--working-directory=${root}`, script, ...args],
-        ]
-      : [script, args];
-    spawn(command, commandArgs as string[], {
-      cwd: root,
-      detached: true,
-      stdio: ['ignore', output, output],
-    })
-      .on('error', (error) => this.failed(error))
-      .unref();
+    const { command, args, path } = linuxUpdateCommand(root, target, this.options.systemd);
+    const output = openSync(join(logs, 'update.log'), 'a');
+    try {
+      const child = spawn(command, args, {
+        cwd: root,
+        env: path ? { ...process.env, PATH: path } : undefined,
+        detached: true,
+        stdio: ['ignore', output, output],
+      });
+      this.watch(child, false);
+    } finally {
+      closeSync(output);
+    }
   }
 
-  private failed(error: Error): void {
-    this.view.running = false;
-    this.view.error = `Lancement de la mise à jour impossible : ${error.message}`;
-    this.options.logs?.write('error', 'local', 'Mise à jour de Cornelius non lancée', { error });
+  private watch(child: ChildProcess, reportsPid: boolean): void {
+    const pending = this.pending;
+    let output = '';
+    if (reportsPid)
+      child.stdout?.on('data', (data) => {
+        output += data;
+      });
+    child.once('error', (error) => {
+      if (pending === this.pending) this.failed(error);
+    });
+    child.once('close', (code) => {
+      if (!pending || pending !== this.pending) return;
+      // Laisser le lanceur PowerShell se terminer pour que stop.ps1 ne tue pas le script.
+      const pid = Number(output);
+      if (reportsPid && code === 0 && Number.isSafeInteger(pid) && pid > 0) {
+        pending.pid = pid;
+        return;
+      }
+      this.finished();
+    });
+    child.unref();
+  }
+
+  private finished(): void {
+    this.refreshResult();
+    if (this.pending)
+      this.failed(new Error('Installation interrompue. Consultez data/run/logs/update.log.'), true);
+  }
+
+  private failed(error: Error, interrupted = false): void {
+    this.pending = null;
+    this.view.target = null;
+    this.view.error = interrupted
+      ? error.message
+      : `Lancement de la mise à jour impossible : ${error.message}`;
+    this.options.logs?.write('error', 'local', 'Échec de la mise à jour de Cornelius', { error });
   }
 }

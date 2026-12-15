@@ -12,17 +12,19 @@ Cette page définit les mots employés dans l’administration, la documentation
 
 **Commande HTTP.** Action configurée dans **Modules → Commandes HTTP** (ouvrir un portail, lancer une scène), que Cornelius exécute en appelant une adresse web. Voir [Les modules](../modules/README.md).
 
-**Conversation, ou session.** Période pendant laquelle Cornelius écoute et répond, entre son ouverture et sa fermeture. La voix ne part chez OpenAI que pendant une conversation.
+**Conversation, ou session.** Période pendant laquelle Cornelius écoute et répond, entre son ouverture et sa fermeture. Le fournisseur vocal reçoit le son une fois la conversation ouverte.
 
-**Délégation.** Second modèle d’OpenAI, à qui le modèle vocal confie les recherches, les cartes et les commandes. Son mode se règle dans **Voix et modèles → Délégation : recherches et actions**.
+**Délégation.** Modèle auquel le service Live confie les recherches, les cartes et les commandes. Son mode se règle dans **Voix et modèles → Réglages avancés**.
+
+**Empreinte vocale.** Suite de nombres enregistrée localement pour reconnaître la personne qui dit « Cornelius ». Facultative pour entendre le mot d’appel, elle ne choisit pas la voix de la réponse. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
 
 **Foyer.** L’ensemble des personnes enregistrées dans **Le foyer et les visages**. Une source « du foyer » sert à tout le monde, même à une personne inconnue.
 
-**GPT-Live.** Le modèle vocal d’OpenAI (`gpt-live-1`) qui écoute et parle pendant la conversation.
+**GPT-Live.** Le modèle vocal d’OpenAI (`gpt-live-1.1`) qui écoute et parle pendant la conversation.
 
 **Information permanente.** Information d’une source (heure, météo, passages) affichée sur le miroir sans demande vocale, quand **Afficher en permanence sur le miroir** est coché.
 
-**Jeton.** Code d’accès personnel à un service (Météo Concept, PRIM, Home Assistant, Hermes). Les jetons des modules se placent dans `.env`. Voir [Configuration](configuration.md).
+**Jeton.** Code d’accès personnel à un service (Météo Concept, PRIM, Home Assistant, Hermes). Les jetons des modules se renseignent directement dans le module, sous **Clés et accès** ou dans `.env`. Voir [Les jetons des fournisseurs](../modules/README.md#les-jetons-des-fournisseurs).
 
 **LFM2.5-VL.** Modèle de vision de Liquid AI qui décrit la scène sur l’ordinateur, en trois tailles (450M, 1,6B et 3B). Voir [La vision locale](../fonctionnalites/vision-locale.md).
 
@@ -38,7 +40,7 @@ Cette page définit les mots employés dans l’administration, la documentation
 
 **Orbe.** La sphère animée au centre du miroir. Sa couleur et son mouvement indiquent si Cornelius attend, écoute, réfléchit ou parle. Voir [Le miroir](../utilisation/miroir.md).
 
-**Perception.** Programme Python local (`perception/worker.py`) qui lit la caméra, reconnaît les visages, détecte la voix, entend le mot d’appel et fait tourner la vision. L’interface l’appelle « service caméra ».
+**Perception.** Service local (`perception/worker.py`) qui gère l’écoute et la caméra. Il peut entendre le mot « Cornelius » même caméra éteinte. L’installation et le démarrage habituels le lancent avec le serveur.
 
 **Présence.** Une personne est « présente » quand la caméra la voit de façon stable devant le miroir. La présence peut ouvrir la conversation. Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 

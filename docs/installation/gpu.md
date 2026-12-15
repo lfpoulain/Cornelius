@@ -7,7 +7,7 @@ Cornelius fonctionne sans carte graphique. Deux fonctions facultatives en profit
 - **La vision locale** (modèle LFM2.5-VL, calculé par ONNX Runtime) : Cornelius décrit plus vite ce qu’il voit, et les versions 1,6B et 3B deviennent utilisables.
 - **La génération d’images** (calculée par PyTorch) : sans GPU, une image prend beaucoup de temps, surtout avec les gros modèles.
 
-Le reste tourne toujours sur le processeur : la détection et la reconnaissance des visages, la détection de la voix et le mot d’appel. La conversation et la mémoire passent par OpenAI.
+Le processeur assure la détection et la reconnaissance des visages, la détection de la parole et le mot d’appel. La [conversation](../fonctionnalites/fournisseur-vocal.md) et l’[extraction des souvenirs](../fonctionnalites/memoire.md) utilisent les services choisis séparément dans l’administration.
 
 ## Quel matériel pour quoi
 
@@ -29,7 +29,7 @@ Le NPU des processeurs Ryzen AI n’est pas utilisé par Cornelius.
 
 L’option `--gpu` de `scripts/install-linux.sh` choisit le moteur ONNX Runtime :
 
-- `auto` (par défaut) : moteur NVIDIA si `nvidia-smi` répond, sinon processeur ;
+- `auto` (par défaut) conserve un moteur GPU déjà installé. À la première installation, il choisit NVIDIA si `nvidia-smi` répond, sinon le processeur.
 - `nvidia` : `onnxruntime-gpu`, avec les bibliothèques CUDA fournies par pip (`perception/requirements-gpu.txt`) ;
 - `amd` : `onnxruntime-migraphx` publié par AMD pour ROCm 7.2.1. ROCm doit être installé avant (dossier `/opt/rocm`). Réservé aux Radeon dédiées : sur un Ryzen AI, gardez `--gpu cpu` ;
 - `cpu` : le moteur pour processeur seul.

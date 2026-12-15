@@ -15,11 +15,11 @@ La carte **Quand il écoute → Ouverture de la conversation** pose deux questio
 **Qui peut l’ouvrir :**
 
 - **Tout le monde** : un membre du foyer ou un visiteur.
-- **Les membres du foyer** : seulement une personne reconnue par la caméra. Avec « Cornelius », il faut être reconnu devant le miroir au moment où on le dit.
+- **Les membres du foyer** demande une personne reconnue. La présence et le regard utilisent le visage. Avec « Cornelius », une voix mémorisée peut également servir.
 
 Au premier démarrage, Cornelius s’ouvre au **regard**, pour **tout le monde**.
 
-Chaque choix est enregistré dès le clic. Sous les deux questions, un résumé dit en une phrase ce que fera Cornelius et si la caméra reste allumée en veille. Un avertissement apparaît quand le choix ne peut pas fonctionner pour l’instant : service caméra (perception) arrêté, mot « Cornelius » pas encore prêt, ou aucun visage mémorisé alors que l’ouverture est réservée aux membres du foyer.
+Chaque choix est enregistré dès le clic. Sous les deux questions, un résumé dit en une phrase ce que fera Cornelius et si la caméra reste allumée en veille. Un avertissement apparaît quand le choix ne peut pas fonctionner pour l’instant : service caméra (perception) arrêté, mot « Cornelius » pas encore prêt, ou aucune personne reconnaissable avec les options choisies.
 
 ## Les six combinaisons
 
@@ -30,19 +30,21 @@ Chaque choix est enregistré dès le clic. Sous les deux questions, un résumé 
 | Le regard | Tout le monde | Il répond quand quelqu’un regarde le miroir. | Allumée |
 | Le regard | Les membres du foyer | Il répond quand un membre du foyer reconnu regarde le miroir. | Allumée |
 | « Cornelius » | Tout le monde | Le mot ouvre la conversation pour toute personne. | Éteinte, ou allumée avec la reconnaissance |
-| « Cornelius » | Les membres du foyer | Le mot ouvre la conversation seulement si un membre du foyer est reconnu devant le miroir. | Allumée |
+| « Cornelius » | Les membres du foyer | Par défaut, il faut une personne devant la caméra et un visage ou une voix reconnus. | Allumée par défaut |
 
-« Cornelius » réservé aux membres du foyer garde la caméra allumée en veille : c’est le seul moyen de savoir qui parle avant d’ouvrir la conversation.
+### Garder la caméra éteinte en veille
 
-Avec « Cornelius » pour tout le monde, la caméra reste éteinte en veille, sauf si la reconnaissance est cochée (voir la section suivante) : elle reste alors allumée pour reconnaître la personne sans délai. Sans reconnaissance, elle ne s’allume que pendant la conversation, et seulement pour la vision locale (voir [La vision locale](vision-locale.md)).
+Pour simplement dire « Cornelius », choisissez **Tout le monde** et laissez la reconnaissance par caméra décochée. Aucune empreinte vocale à fournir. La caméra peut encore servir pendant la conversation pour la [vision locale](vision-locale.md) ou pour confirmer une voix.
 
-Avec « Cornelius », l’option **Allumer la caméra seulement quand Cornelius entend son nom** (rubrique **Caméra et reconnaissance**) garde la caméra éteinte en veille dans tous les cas, membres du foyer compris : la voix dit qui parle. Voir [La reconnaissance de la voix](reconnaissance-de-la-voix.md#caméra-seulement-au-mot-dappel).
+Avec le mot d’appel, **Caméra et reconnaissance → Caméra du miroir → Allumer la caméra seulement quand Cornelius entend son nom** donne la priorité à la veille caméra éteinte, même avec la reconnaissance cochée. La caméra démarre alors à l’appel. Si l’ouverture est réservée aux membres, une voix reconnue peut ouvrir immédiatement. Sinon, le miroir cherche un visage du foyer pendant six secondes. Sans identification il retourne en veille.
+
+Avec **La voix ouvre, la caméra confirme**, le prénom peut servir à l’accueil. Les données personnelles restent indisponibles jusqu’à la reconnaissance du visage. Voir [La reconnaissance de la voix](reconnaissance-de-la-voix.md#les-deux-modes).
 
 ## Reconnaître la personne pendant la conversation
 
 Avec « Cornelius » pour tout le monde, une case supplémentaire apparaît : **Reconnaître la personne pendant la conversation**. Elle est décochée au départ.
 
-Cochée, la caméra reste allumée en veille, comme avec les autres ouvertures : les images restent sur cet ordinateur, et la personne est reconnue dès « Cornelius », sans attendre que la caméra démarre. Si une seule personne enregistrée est face à elle dans les 8 secondes, ses informations rejoignent la conversation sans la rouvrir : ses sources, sa mémoire, ses agents et Home Assistant quand il est réservé aux personnes reconnues. Sinon, la conversation reste celle du foyer. À la fin de la conversation, le profil est retiré.
+Sauf avec le démarrage de la caméra au mot d’appel, cocher cette case laisse la caméra allumée en veille. Les images restent sur cet ordinateur, et la personne est reconnue dès « Cornelius », sans attendre que la caméra démarre. Si une seule personne enregistrée est face à elle dans les 8 secondes, ses informations rejoignent la conversation sans la rouvrir : ses sources, sa mémoire, ses agents et Home Assistant quand il est réservé aux personnes reconnues. Sinon, la conversation reste celle du foyer. À la fin de la conversation, le profil est retiré.
 
 Avec la présence pour tout le monde, la reconnaissance se fait aussi en cours de route : la conversation s’ouvre pour une personne inconnue, puis les informations de la personne s’ajoutent dès qu’elle est reconnue, sans rouvrir la conversation.
 
@@ -56,7 +58,7 @@ Selon ce qui l’a ouverte :
 
 - **La présence** : la conversation reste ouverte tant que la personne est là, même sans regarder le miroir. Elle se ferme quand le départ est confirmé.
 - **Le regard** : la conversation se ferme aussi quand la personne ne regarde plus le miroir pendant le délai **Terminer après la perte du regard**. Une réponse de Cornelius en cours repousse cette fin, pour ne pas le couper au milieu d’une phrase ; la parole de la personne, elle, ne la repousse pas : parler à quelqu’un d’autre en détournant les yeux, ou de loin, laisse la conversation se fermer. La personne reste reconnue ; un nouveau regard confirmé rouvre la conversation.
-- **« Cornelius » pour les membres du foyer** : comme pour la présence, la conversation se ferme au départ confirmé.
+- **« Cornelius » pour les membres du foyer** : avec la caméra en veille allumée, la conversation se ferme au départ confirmé. Avec la caméra démarrée au mot d’appel, elle suit la fin sur silence.
 - **« Cornelius » pour tout le monde** : la caméra ne sert pas à voir la personne partir, même allumée pour la reconnaissance. Seul un silence termine la conversation (voir « Fin de parole » plus bas). L’écoute du mot « Cornelius » reprend aussitôt pour la prochaine demande.
 
 Dans tous les cas avec caméra, la conversation se ferme aussi sans attendre ces délais quand la caméra tombe en panne plus d’une seconde, ou quand une deuxième personne arrive en mode vie privée.

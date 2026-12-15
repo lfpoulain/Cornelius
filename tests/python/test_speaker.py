@@ -1,4 +1,6 @@
+import os
 import sys
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -181,6 +183,15 @@ class UnavailableTests(unittest.TestCase):
         self.assertFalse(recognizer.ready())
         self.assertIn("download_models.py --voice", recognizer.detail)
         self.assertLessEqual(len(recognizer.detail), 200)
+
+
+
+class SpeakerConfigurationTests(unittest.TestCase):
+    def test_bad_optional_voice_settings_do_not_break_startup(self):
+        for invalid in ["", "abc", "nan", "-1", "1.5"]:
+            with patch.dict(os.environ, {"CORNELIUS_VOICE_THRESHOLD": invalid, "CORNELIUS_VOICE_MARGIN": "0,12"}):
+                recognizer = SpeakerRecognizer(Path("."))
+                self.assertEqual((recognizer.threshold, recognizer.margin), (0.45, 0.12))
 
 
 if __name__ == "__main__":

@@ -39,7 +39,7 @@ test('l’ouverture se règle en deux questions, avec une seule écriture par ca
     await expect(summary).toContainText('sans caméra');
     await recognize.click();
     await expect(recognize).toBeChecked();
-    await expect(summary).toContainText('la caméra reconnaît ensuite la personne');
+    await expect(summary).toContainText('La caméra cherche qui parle.');
     // Le choix s’affiche aussitôt : attendre qu’il soit enregistré avant de recharger.
     await expect
       .poll(async () => (await (await page.request.get('/api/state')).json()).state.opening)
@@ -121,10 +121,14 @@ test('la délégation permet Luna normal, Luna rapide et Astra ultra rapide, ave
   await login(page, '/admin#assistant');
   // Le choix du modèle vit dans « Voix et modèles », avec le fournisseur et la voix.
   await expect(page.getByRole('heading', { level: 1, name: 'Voix et modèles' })).toBeVisible();
+  const advanced = page.locator('summary').filter({ hasText: 'Réglages avancés' });
+  await expect(page.getByLabel('Serveur Live', { exact: true })).toBeHidden();
+  await advanced.click();
   const options = page.getByRole('group', { name: 'Mode de délégation', exact: true });
   // Les noms de modèles restent : c’est le choix proposé. Le reste est dit en français courant.
   await expect(options.getByText('GPT-6 Luna', { exact: true })).toHaveCount(2);
   await expect(options.getByText('GPT-6 Astra', { exact: true })).toHaveCount(1);
+  await expect(options.getByText(/En cas de refus, essayez le mode Normal/)).toBeVisible();
   await expect(options.getByText('GPT-5.6 Luna', { exact: true })).toHaveCount(0);
   const card = page.locator('[data-slot="card"]').filter({ has: options });
   for (const label of ['Normal', 'Ultra rapide', 'Rapide']) {
@@ -133,6 +137,7 @@ test('la délégation permet Luna normal, Luna rapide et Astra ultra rapide, ave
     await expect(choice).toBeChecked();
     await expect(page.getByText('Mode de délégation enregistré.', { exact: true })).toBeVisible();
     await page.reload();
+    await advanced.click();
     await expect(choice).toBeChecked();
     if (label === 'Ultra rapide') {
       await expect(card.getByText(/garde ses données en Europe/)).toBeVisible();

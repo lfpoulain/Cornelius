@@ -76,7 +76,7 @@ test('un état manqué déclenche une seule resynchronisation puis le flux repre
     });
   });
   await login(page, '/admin');
-  await page.getByRole('button', { name: 'Le foyer' }).click();
+  await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
   dropNext = true;
   // Use HTTP directly so the UI can only discover this change through the event stream.
   await page.request.post('/api/admin/profiles', {

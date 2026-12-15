@@ -149,10 +149,13 @@ test('image : choisir ne télécharge rien, installer se confirme, progresse, é
     0,
   );
   // Rien n’est installé : les réglages de l’étape 3 attendent.
-  await expect(enabled).toBeDisabled();
+  await expect(
+    module.getByText('Disponible une fois le modèle installé, à l’étape 2.'),
+  ).toBeVisible();
+  await expect(enabled).toBeHidden();
   await expect(
     module.getByRole('switch', { name: 'Charger le modèle dès le démarrage' }),
-  ).toBeDisabled();
+  ).toBeHidden();
   await expect(module.getByRole('radio', { name: 'Précis', exact: true })).toBeChecked();
   // Le modèle prévu n’est pas encore « Utilisé » tant qu’il n’est pas installé.
   await expect(module.getByText('Actuel', { exact: true })).toBeVisible();
@@ -195,7 +198,8 @@ test('image : choisir ne télécharge rien, installer se confirme, progresse, é
   ).not.toHaveAttribute('aria-valuenow');
   await expect(module.getByRole('radio', { name: 'Léger', exact: true })).toBeChecked();
   await expect(module.getByRole('radio', { name: 'Précis', exact: true })).toBeDisabled();
-  await expect(enabled).toBeDisabled();
+  await expect(module.getByText('Disponible à la fin de l’installation.')).toBeVisible();
+  await expect(enabled).toBeHidden();
 
   const output =
     'Traceback (most recent call last):\n  File "install.py", line 239\nOSError: [Errno 28] No space left on device';
@@ -342,6 +346,27 @@ test('image avec OpenAI : rien à installer, la clé est signalée, modèle et q
     await expect(panel.getByRole('radio', { name: 'Avec OpenAI' })).toBeChecked();
     await expect(panel.getByLabel('Modèle OpenAI')).toHaveValue('gpt-image-2.5-sunburst');
     await expect(panel.getByLabel('Qualité')).toHaveValue('medium');
+    const keyLink = panel.getByRole('link', { name: 'Vérifier la clé OpenAI dans Clés et accès' });
+    await expect(keyLink).toHaveAttribute('href', '#access/openai');
+    try {
+      await page.request.post('/api/admin/openai', {
+        headers: { origin },
+        data: { blocked: true },
+      });
+      await expect(panel.getByRole('link', { name: 'Quand il écoute' })).toHaveAttribute(
+        'href',
+        '#voice',
+      );
+      await expect(keyLink).toHaveCount(0);
+    } finally {
+      await page.request.post('/api/admin/openai', {
+        headers: { origin },
+        data: { blocked: false },
+      });
+    }
+    await keyLink.click();
+    await expect(page.getByLabel('Service à configurer')).toHaveValue('OPENAI_API_KEY');
+    await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeVisible();
   } finally {
     await page.request.patch('/api/admin/image-generation', {
       headers: { origin },

@@ -94,7 +94,8 @@
   }
   .admin-session[data-compact='true'] .admin-session-top {
     flex-wrap: wrap;
-    padding: 14px 16px;
+    gap: 6px 12px;
+    padding: 12px;
   }
   .admin-session[data-compact='true'] .admin-session-halo {
     margin-top: 0;

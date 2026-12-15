@@ -63,9 +63,9 @@ async function mirrorFixture(page: Page, change: (state: StateEvent['state']) =>
       for (const socket of sockets) socket.send(JSON.stringify(snapshot));
     },
     /** Le serveur ne répond plus : socket fermé, /api/state en erreur. */
-    disconnect() {
+    disconnect(code = 1011) {
       online = false;
-      for (const socket of sockets.splice(0)) void socket.close({ code: 1011 });
+      for (const socket of sockets.splice(0)) void socket.close({ code });
     },
     reconnect() {
       online = true;
@@ -240,6 +240,135 @@ test('un miroir ouvert dans un autre onglet le dit et ne reprend la main qu’à
   }
 });
 
+test('un onglet remplacé libère le micro et les lectures sans signaler un faux échec', async ({
+  page,
+}) => {
+  const fixture = await mirrorFixture(page, () => {});
+  const reports: unknown[] = [];
+  let build = 'initial';
+  let checked = '';
+  let loads = 0;
+  page.on('request', (request) => {
+    if (request.url() === origin + '/') loads++;
+  });
+  await page.route('**/api/health', (route) => {
+    checked = build;
+    return route.fulfill({ json: { webBuild: build } });
+  });
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const { stream } = new AudioContext().createMediaStreamDestination();
+      Object.assign(window, { testMic: stream.getAudioTracks()[0] });
+      return stream;
+    };
+  });
+  // Les sons attendent encore leurs premiers octets au moment du changement d’onglet.
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const media: string[] = [];
+  await page.route(/\/api\/(player|announce)\/[^/]+\/(stream|audio)$/u, async (route) => {
+    media.push(route.request().url());
+    await pending;
+    await route.abort();
+  });
+  await page.route(/\/api\/(player|announce)\/status$/u, (route) => {
+    reports.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Activer la voix' }).click();
+    await expect(page.locator('.mirror-hint')).toHaveCount(0);
+    const trackState = () =>
+      page.evaluate(() => (window as Window & { testMic?: MediaStreamTrack }).testMic?.readyState);
+    expect(await trackState()).toBe('live');
+    fixture.publish((state) => {
+      state.player = {
+        id: 'radio',
+        kind: 'live',
+        status: 'playing',
+        title: 'Radio Démo',
+        subtitle: null,
+        format: 'direct',
+        image: false,
+        volume: 5,
+      };
+      state.announcement = { id: 'portail' };
+    });
+    await expect.poll(() => media.length).toBe(2);
+    const band = page.getByRole('complementary', { name: 'En cours de lecture' });
+    await expect(band).toContainText('Son coupé');
+    // Changement de version pendant la lecture. L’onglet perd la main avant de pouvoir
+    // recharger la page : il ne doit pas revenir tout seul malgré la mise à jour en attente.
+    await expect.poll(() => checked).toBe('initial');
+    build = 'suivant';
+    fixture.snapshot.bootId = 'nouveau-serveur';
+    fixture.publish(() => {});
+    await expect.poll(() => checked).toBe('suivant');
+    fixture.disconnect(1008);
+    await expect(page.getByRole('button', { name: 'Afficher ici' })).toBeVisible();
+    await expect(page.locator('.mirror-player-audio, .mirror-announce-audio')).toHaveCount(0);
+    await expect.poll(trackState).toBe('ended');
+    expect(loads).toBe(1);
+    release();
+    fixture.publish((state) => {
+      state.player = null;
+      state.announcement = null;
+    });
+    fixture.reconnect();
+    await page.getByRole('button', { name: 'Afficher ici' }).click();
+    await expect.poll(() => loads).toBe(2);
+    await expect(page.getByRole('button', { name: 'Activer la voix' })).toBeVisible();
+    expect(reports).toEqual([]);
+  } finally {
+    release();
+    fixture.close();
+  }
+});
+
+test('une alarme locale reste audible quand la conversation est indisponible', async ({ page }) => {
+  const fixture = await mirrorFixture(page, () => {});
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () =>
+      new AudioContext().createMediaStreamDestination().stream;
+    const original = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      document.body.dataset.rang = 'yes';
+      return original.call(this);
+    };
+  });
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Activer la voix' }).click();
+    await expect(page.locator('.mirror-hint')).toHaveCount(0);
+    fixture.publish((state) => {
+      state.session.phase = 'blocked';
+      state.alarms = {
+        ringing: [
+          {
+            id: 'a',
+            title: 'Minuteur',
+            text: null,
+            kind: 'timer',
+            firedAt: Date.now(),
+            soft: false,
+          },
+        ],
+        timers: [],
+        nextAlarm: null,
+        today: [],
+        sound: 'bips',
+      };
+    });
+    await expect(page.locator('body')).toHaveAttribute('data-rang', 'yes');
+    await expect(page.getByRole('alert')).toContainText('Alarmes et rappels');
+  } finally {
+    fixture.close();
+  }
+});
+
 test('une seule ligne d’état dit en clair ce qui empêche Cornelius de répondre', async ({
   page,
 }) => {
@@ -308,7 +437,18 @@ test('l’activation de la voix dit quoi faire et signale l’absence de micro a
   page,
 }) => {
   await page.addInitScript(() => {
+    let attempts = 0;
+    Object.defineProperty(navigator, 'permissions', {
+      value: {
+        query: async () => ({
+          get state() {
+            return attempts ? 'granted' : 'prompt';
+          },
+        }),
+      },
+    });
     navigator.mediaDevices.getUserMedia = async () => {
+      document.body.dataset.attempts = String(++attempts);
       throw new DOMException('aucun micro', 'NotFoundError');
     };
   });
@@ -321,7 +461,7 @@ test('l’activation de la voix dit quoi faire et signale l’absence de micro a
     const message = hint.getByRole('status');
     const activate = page.getByRole('button', { name: 'Activer la voix' });
     await expect(message).toHaveText(
-      'Touchez pour autoriser le micro et le son. À refaire après un redémarrage du navigateur.',
+      'Touchez pour autoriser le micro et le son sur ce navigateur.',
     );
     const below = await message.boundingBox();
     expect(below!.y).toBeGreaterThanOrEqual((await activate.boundingBox())!.y);
@@ -339,6 +479,9 @@ test('l’activation de la voix dit quoi faire et signale l’absence de micro a
 
     await activate.click();
     await expect(message).toHaveText('Aucun micro détecté. Branchez-en un, puis réessayez.');
+    // L’autorisation existe mais le micro manque. La prochaine tentative attend cinq secondes.
+    await page.waitForTimeout(300);
+    await expect(page.locator('body')).toHaveAttribute('data-attempts', '1');
     // Un seul paragraphe annoncé, en ambre, avec une icône, au-dessus du bouton.
     await expect(hint.locator('[role="status"]')).toHaveCount(1);
     await expect(message).toHaveCSS('color', 'rgb(224, 194, 140)');

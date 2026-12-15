@@ -10,9 +10,9 @@ export const secretsMigration = `CREATE TABLE IF NOT EXISTS secrets (
 export type SecretSource = 'admin' | 'env';
 
 /**
- * Clé OpenAI et jetons des modules, nommés par leur variable du fichier .env. Une valeur saisie
- * dans l’administration (base locale) passe avant celle de .env ; l’effacer fait revenir celle
- * de .env. Aucune valeur ne quitte le serveur : l’administration n’en voit que la fin.
+ * Les clés des fournisseurs et jetons des modules portent le nom de leur variable dans .env.
+ * La saisie dans l’administration prime sur .env. L’effacer rétablit la valeur de cette seule
+ * variable. L’administration n’en voit que la fin.
  */
 export class SecretStore {
   private readonly listeners = new Set<(name: string) => void>();
@@ -87,12 +87,4 @@ export function sourceSecretKey(instanceId: string, secretName: string): string 
   return `${sourceSecretPrefix(instanceId)}${secretName}`;
 }
 
-/** Valeur acceptée : une ligne, sans espace, de 8 à 512 caractères. */
-export function secretValueError(value: unknown): string | null {
-  if (typeof value !== 'string') return 'Valeur invalide.';
-  const text = value.trim();
-  if (text.length < 8) return 'Trop court : collez la clé complète.';
-  if (text.length > 512) return 'Trop long : 512 caractères au plus.';
-  if (/\s/.test(text)) return 'La clé ne doit contenir ni espace ni retour à la ligne.';
-  return null;
-}
+export { secretValueError } from '../shared/secrets.js';

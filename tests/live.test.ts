@@ -12,6 +12,8 @@ import { Alarms } from '../server/alarms.js';
 import { AlarmsRepository } from '../server/alarms-store.js';
 import { AlarmTools } from '../server/alarms-tools.js';
 import type { LiveGateway } from '../server/live/gateway.js';
+import { createVoiceGateway } from '../server/voice/live-bridge.js';
+import type { VoiceEvent } from '../server/voice/provider.js';
 import { liveConfiguration } from '../server/live/configuration.js';
 import type { DelegationMode } from '../shared/delegation.js';
 import type { ImageCard } from '../shared/types.js';
@@ -23,6 +25,7 @@ function fixture(
     delegationMode?: DelegationMode;
     integrations?: ConstructorParameters<typeof LiveTransport>[3];
     voiceRecognition?: boolean;
+    cameraConfirms?: boolean;
   } = {},
 ) {
   const db = openDatabase(':memory:');
@@ -56,6 +59,7 @@ function fixture(
     () => now,
   );
   const controller = new SessionController(profiles, live, () => now, preferences);
+  if (options.cameraConfirms) controller.setCameraConfirms(true);
   live.attach(controller);
   t.after(() => {
     live.dispose();
@@ -299,6 +303,13 @@ const closed = {
   reason: 'close_requested',
 };
 
+test('la création WebRTC conserve le modèle demandé par la passerelle compatible', async (t) => {
+  const f = fixture(t);
+  Object.assign(f.gateway, { conversationModel: 'gpt-live-1' });
+  await f.ready();
+  assert.equal(f.configs[0]?.model, 'gpt-live-1');
+});
+
 for (const [mode, model, tier, effort, budget] of [
   ['normal', 'gpt-6-luna', 'default', 'none', 512],
   ['fast', 'gpt-6-luna', 'priority', 'none', 512],
@@ -308,7 +319,7 @@ for (const [mode, model, tier, effort, budget] of [
     const f = fixture(t, { mode: 1, delegationMode: mode });
     await f.ready();
     const config = f.configs[0]!;
-    assert.equal(config.model, 'gpt-live-1');
+    assert.equal(config.model, 'gpt-live-1.1');
     if (config.delegation?.type !== 'responses') throw new Error('Délégation absente');
     const backend = config.delegation.responses;
     assert.equal(backend.model, model);
@@ -1383,6 +1394,37 @@ test('un refus HTTP explicite ferme la session sans laisser de contrôle ouvert'
   };
   await assert.rejects(f.live.offer(f.scope, 'offer'), /401/);
   assert.equal(f.controller.snapshot().state.session.phase, 'idle');
+  assert.match(f.controller.sessionState().reason ?? '', /refusée par OpenAI \(401\)/u);
+});
+
+test('un refus Localive indique le serveur et son jeton sans incriminer OpenAI', async (t) => {
+  const f = fixture(t);
+  f.gateway.provider = 'localive';
+  f.gateway.create = async () => {
+    throw Object.assign(new Error('Unauthorized'), { status: 401 });
+  };
+  await assert.rejects(f.live.offer(f.scope, 'offer'), /401/);
+  const reason = f.controller.sessionState().reason ?? '';
+  assert.match(reason, /Localive.*401.*jeton/u);
+  assert.doesNotMatch(reason, /OpenAI|quota/u);
+  const entries = f.logs.snapshot().entries;
+  for (const event of ['Offre média reçue', 'Connexion Live impossible'])
+    assert.equal(entries.find((entry) => entry.event === event)?.source, 'localive');
+});
+
+test('un serveur compatible reconnu comme Localive est identifié dans le journal de la session', async (t) => {
+  const f = fixture(t);
+  await f.ready();
+  f.emit({ type: 'session.started', session: { id: 'local', model: 'localive' } });
+  f.emit({
+    type: 'response.event',
+    delegation_id: 'delegate',
+    event: { type: 'response.completed', response: { id: 'answer', output: [] } },
+  });
+  const entries = f.logs.snapshot().entries;
+  for (const event of ['session.started', 'response.completed'])
+    assert.equal(entries.find((entry) => entry.event === event)?.source, 'localive');
+  assert.equal(f.live.provider(), 'openai');
 });
 
 test('le blocage persiste et refuse toute nouvelle offre OpenAI', (t) => {
@@ -1404,7 +1446,7 @@ test('unavailableReason distingue le blocage administrateur de la clé OpenAI ab
   const missing = new LiveTransport(null, () => false, logs);
   assert.equal(
     missing.unavailableReason(),
-    'Ajoutez la clé du fournisseur vocal choisi dans Clés et accès → Clés et jetons.',
+    'Ajoutez la clé du fournisseur vocal choisi dans « Voix et modèles ».',
   );
 });
 
@@ -1452,6 +1494,29 @@ test('une création en vol est annulée et ne peut ouvrir un contrôle après d�
   resolve({ session: { id: 'late' }, transport: { type: 'webrtc', sdp: 'answer' } });
   await assert.rejects(offer);
   assert.equal(attached, false);
+});
+
+test('une délégation refusée après ouverture ferme la session sans changer de modèle', async (t) => {
+  const f = fixture(t);
+  await f.ready();
+  f.emit({ type: 'error', error: { code: 'responses_validation_failed', message: 'invalid' } });
+  assert.equal(f.controller.sessionState().phase, 'closing');
+  assert.match(f.controller.sessionState().reason ?? '', /Voix et modèles/u);
+  assert.equal(f.creates(), 1);
+  assert.ok(!f.sent.some((item) => item.type === 'session.update'));
+});
+
+test('une perte audio isolée laisse la session ouverte et ne journalise que son code', async (t) => {
+  const f = fixture(t);
+  await f.ready();
+  f.emit({
+    type: 'voice.provider_warning',
+    error: { code: 'audio_send_failed', message: 'confidentiel' },
+  });
+  const warnings = f.logs.snapshot().entries.filter((entry) => entry.level === 'warn');
+  assert.ok(warnings.some((entry) => entry.details.code === 'audio_send_failed'));
+  assert.ok(!JSON.stringify(warnings).includes('confidentiel'));
+  assert.equal(f.controller.sessionState().phase, 'ready');
 });
 
 test('Live journalise les erreurs fournisseur sans enregistrer les transcriptions', async (t) => {
@@ -1696,6 +1761,48 @@ test('un acquittement caméra tardif ne confirme pas le contexte d’un autre pr
   assert.equal(await pending, false);
 });
 
+test('Live ne lance ni fonction incomplète ni continuation après une réponse en échec', async (t) => {
+  const f = fixture(t);
+  await f.ready();
+  const emit = (id: string, event: unknown) =>
+    f.emit({ type: 'response.event', delegation_id: id, event });
+  const call = (id: string, status: string) =>
+    emit(id, {
+      type: 'response.output_item.done',
+      response_id: id,
+      item: {
+        type: 'function_call',
+        name: 'ui__show_luna_card',
+        call_id: id,
+        status,
+        arguments: JSON.stringify({
+          schemaVersion: 1,
+          cardType: 'luna',
+          title: 'Heure',
+          primaryValue: '10 h',
+          subtitle: null,
+          description: null,
+          items: [],
+          sources: [],
+        }),
+      },
+    });
+  for (const status of ['incomplete', 'in_progress']) call(status, status);
+  assert.equal(f.controller.snapshot().state.cards.length, 0);
+  assert.equal(f.sent.filter((e) => e.type === 'response.item.create').length, 0);
+  for (const status of ['failed', 'incomplete', 'completed']) {
+    const id = 'reply-' + status;
+    emit(id, { type: 'response.created', response: { id } });
+    call(id, 'completed');
+    emit(id, { type: 'response.' + status, response: { id, status, output: [] } });
+    assert.equal(
+      f.sent.filter((e) => e.type === 'response.create').length,
+      status === 'completed' ? 1 : 0,
+    );
+  }
+  assert.equal(f.sent.filter((e) => e.type === 'response.item.create').length, 3);
+});
+
 test('la limite de 32 outils porte sur une délégation et permet une longue conversation', async (t) => {
   const f = fixture(t);
   await f.ready();
@@ -1827,6 +1934,59 @@ for (const when of ['connecting', 'ready'] as const) {
       );
     },
   );
+}
+
+for (const provider of ['mistral', 'xai'] as const) {
+  test(`${provider} reçoit les droits du profil confirmé pendant la connexion audio`, async (t) => {
+    let emit!: (event: VoiceEvent) => void;
+    let toolsChanged = 0;
+    const instructions: string[] = [];
+    const f = fixture(t, {
+      mode: 4,
+      voiceRecognition: true,
+      cameraConfirms: true,
+      integrations: {
+        personality: (id) => ({
+          household: '',
+          personal: '',
+          personalContext: id ? 'repère confidentiel' : '',
+        }),
+      },
+    });
+    const gateway = createVoiceGateway(
+      {
+        async connect(config, handler) {
+          emit = handler;
+          instructions.push(config.instructions);
+          return {
+            audio() {},
+            result() {},
+            async close() {},
+            async update(config, changed) {
+              if (changed) toolsChanged++;
+              instructions.push(config.instructions);
+            },
+          };
+        },
+      },
+      provider,
+    );
+    Object.assign(f.gateway, gateway);
+    const profile = f.profiles.create('Sacha');
+    f.live.browserAudio(f.scope, () => {});
+    f.controller.voiceIdentified(f.scope.interactionId!, profile.id);
+    assert.equal(f.controller.dataProfile(), null);
+    f.recognize(profile.id);
+    assert.equal(f.controller.dataProfile()?.id, profile.id);
+    assert.doesNotMatch(instructions.join(' '), /repère confidentiel/u);
+    emit({ type: 'connected', id: 'remote' });
+    await setImmediate();
+    assert.equal(toolsChanged, 1);
+    assert.match(instructions.at(-1)!, /repère confidentiel/u);
+    emit({ type: 'tool_call', id: 'test', name: 'ui__show_luna_card', arguments: '{}' });
+    const entries = f.logs.snapshot().entries;
+    assert.equal(entries.find((entry) => entry.event === 'response.completed')?.source, provider);
+  });
 }
 
 for (const result of ['resolve', 'reject'] as const) {

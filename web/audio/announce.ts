@@ -29,8 +29,10 @@ export function useAnnouncement(state: MirrorState | null): { startedAt: number 
     element.className = 'mirror-announce-audio';
     element.hidden = true;
     document.body.append(element);
+    let closed = false;
     const finish = (status: 'ended' | 'error', reason?: string) => {
-      if (reported.current === id) return;
+      // L’arrêt au changement d’onglet peut rejeter play() après le retrait de l’élément.
+      if (closed || reported.current === id) return;
       reported.current = id;
       setStartedAt(null);
       report(id, status, reason);
@@ -59,6 +61,7 @@ export function useAnnouncement(state: MirrorState | null): { startedAt: number 
       );
     });
     return () => {
+      closed = true;
       element.removeEventListener('playing', onPlaying);
       element.removeEventListener('ended', onEnded);
       element.removeEventListener('error', onError);

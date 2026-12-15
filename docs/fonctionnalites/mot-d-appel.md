@@ -4,7 +4,7 @@ Cette page explique comment ouvrir la conversation en disant « Cornelius » : l
 
 ## Ce que fait le mot d’appel
 
-Le mot « Cornelius » est reconnu sur l’ordinateur du miroir, par le service caméra (perception), avec le logiciel libre openWakeWord. Aucun service extérieur n’intervient pour l’entendre.
+Le service local de Cornelius (appelé **perception** dans les journaux) écoute le micro avec openWakeWord. Il reconnaît **un mot**. Pour savoir aussi **qui le dit**, vous pouvez ajouter la [reconnaissance de la voix](reconnaissance-de-la-voix.md) plus tard. Il n’y a aucune phrase à enregistrer pour commencer.
 
 Dire « Cornelius » ouvre la conversation. C’est aussi une demande explicite : si la session avait été arrêtée depuis l’administration, le mot la relance.
 
@@ -14,12 +14,12 @@ Dans l’administration, choisissez **Quand il écoute → Ouverture de la conve
 
 Choisissez ensuite **Qui peut l’ouvrir** :
 
-- **Tout le monde** : toute personne qui dit « Cornelius » ouvre la conversation. La caméra reste éteinte en veille. La case **Reconnaître la personne pendant la conversation** permet de l’allumer le temps de la conversation pour reconnaître la personne.
-- **Les membres du foyer** : il faut être reconnu devant le miroir en disant « Cornelius ». La caméra reste allumée en veille pour savoir qui parle.
+- **Tout le monde** convient pour commencer. Par défaut, la caméra dort en veille. Cocher **Reconnaître la personne pendant la conversation** la laisse allumée en veille, sauf si vous demandez de l’allumer seulement au mot d’appel.
+- **Les membres du foyer** demande une personne reconnue. Par défaut la caméra vérifie la présence. Si vous choisissez de l’allumer seulement au mot d’appel, une voix mémorisée peut ouvrir tout de suite. Sinon, le miroir attend un visage reconnu pendant six secondes.
 
 Le détail de chaque combinaison, et la fin de la conversation sur un silence, sont décrits dans [Ouverture et présence](ouverture-et-presence.md).
 
-Quand le modèle est prêt, le résumé de la carte affiche « Mot « Cornelius » prêt sur cet ordinateur. », et la rubrique **Mise en route** coche **Mot d’appel « Cornelius »** avec « Modèle local prêt. ». Tant qu’il manque, le choix peut être enregistré mais ne peut ouvrir aucune conversation : un avertissement le signale, et aucun autre mot ne le remplace.
+Vérifiez l’étape **Mot d’appel « Cornelius »** dans **Mise en route**. Tant que le modèle manque, le choix reste enregistré, mais dire le mot ne lance aucune conversation.
 
 ## Le modèle « Cornelius »
 
@@ -39,28 +39,27 @@ Pour l’utiliser, copiez le fichier obtenu à la place de `models/cornelius.onn
 
 ## Installer l’écoute du mot d’appel
 
-L’écoute demande quelques composants Python en plus de la perception. Ils ne sont pas installés par défaut.
+Choisissez la commande de votre système dans le dossier du projet. Elle installe aussi le service local et les modèles nécessaires. Les options `-Voice` et `--voice` incluent déjà le mot d’appel si vous voulez également reconnaître les personnes à la voix.
 
 ### Linux
-
-L’installateur s’en charge avec l’option `--wake` :
 
 ```sh
 scripts/install-linux.sh --wake
 ```
 
-Il installe openWakeWord dans `.venv`, télécharge ses deux modèles de prétraitement dans `models/openwakeword/` et prévient si `models/cornelius.onnx` manque. Voir [Installation sous Linux](../installation/linux.md).
+Voir [Installation sous Linux](../installation/linux.md).
 
 ### Windows
 
-Depuis la racine du dépôt, une fois la perception installée (voir [Installation sous Windows](../installation/windows.md)) :
-
 ```powershell
-.venv\Scripts\python -m pip install -r perception\requirements-wake.txt
-.venv\Scripts\python -m pip install --no-deps openwakeword==0.6.0
-.venv\Scripts\python perception\install_wake_features.py
-.venv\Scripts\python perception\worker.py --check
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Wake
 ```
+
+Voir [Installation sous Windows](../installation/windows.md).
+
+En cas d’échec du téléchargement des modèles openWakeWord, vous pouvez terminer l’installation sans l’option du mot d’appel et utiliser **Le regard** avec une caméra en attendant. Relancez la commande avec l’option quand le téléchargement est possible.
+
+### Composants installés
 
 openWakeWord est installé avec `--no-deps` : sa version publiée réclame un composant (TFLite) que Cornelius n’utilise pas. Les composants vraiment nécessaires sont dans `perception/requirements-wake.txt`.
 
@@ -94,8 +93,8 @@ Rien n’est enregistré : ni son, ni historique. Les chiffres ne sont calculés
 ## Où va le son
 
 - Après **Activer la voix** sur le miroir, le navigateur garde le micro ouvert pendant la veille.
-- Le son est envoyé à Cornelius sur l’ordinateur lui-même, puis analysé par la perception. En veille, il ne quitte pas l’ordinateur.
-- Quand « Cornelius » est reconnu et que la conversation s’ouvre, le même micro sert à la conversation, et le son part alors chez OpenAI.
+- En veille, le micro du miroir ou du satellite envoie le son au serveur Cornelius sur votre réseau. La détection du mot se fait chez vous.
+- Quand « Cornelius » est reconnu et que la conversation s’ouvre, le même micro sert à la conversation, et le son est transmis au [fournisseur vocal choisi](fournisseur-vocal.md).
 - Si la conversation ne s’ouvre pas (personne non reconnue alors que l’ouverture est réservée aux membres du foyer, par exemple), rien n’est envoyé.
 - Avec **Micro gardé prêt**, le début de la phrase dite avec « Cornelius » est gardé sur l’ordinateur puis transmis à la conversation une fois ouverte (voir [Ouverture et présence](ouverture-et-presence.md#micro-gardé-prêt-bêta)).
 

@@ -29,7 +29,7 @@ D’autres générateurs d’images en ligne peuvent s’ajouter par un [module]
 - Une **webcam USB**. Les modules caméra officiels (connecteur CSI, pilotés par libcamera) ne sont pas lus par la perception.
 - Un micro USB, ou mieux un haut-parleur de conférence USB qui supprime l’écho : le Pi n’a pas de micro.
 - Un écran Full HD de préférence : en 4K, l’orbe animée demande beaucoup au processeur graphique du Pi.
-- Une clé OpenAI d’un compte payant, comme sur un PC.
+- Un accès au [fournisseur de la conversation](../fonctionnalites/fournisseur-vocal.md), comme sur un PC. OpenAI est choisi par défaut.
 
 ## Installer
 

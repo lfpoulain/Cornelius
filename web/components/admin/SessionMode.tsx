@@ -4,6 +4,7 @@ import type { DevicesStatus, MirrorState } from '../../../shared/types';
 import {
   cameraWatchesInStandby,
   currentOpening,
+  voiceOrFaceOpening,
   type Opening,
   type OpeningAudience,
   type OpeningTrigger,
@@ -27,8 +28,7 @@ const triggers: { value: OpeningTrigger; label: string; description: string }[] 
   {
     value: 'voice',
     label: '« Cornelius »',
-    description:
-      'Seulement quand on dit « Cornelius », entendu sur cet ordinateur. Le dire relance aussi une conversation arrêtée depuis l’administration.',
+    description: 'Dites son nom. Aucune voix à enregistrer pour qu’il entende ce mot.',
   },
 ];
 
@@ -57,14 +57,22 @@ function summary(opening: Opening): string {
     return members
       ? 'Cornelius répond quand un membre du foyer reconnu regarde le miroir.'
       : 'Cornelius répond quand quelqu’un regarde le miroir.';
+  if (voiceOrFaceOpening(opening))
+    return 'Une voix mémorisée ouvre la conversation. Sinon, la caméra cherche un visage du foyer après « Cornelius ».';
   if (members)
     return '« Cornelius » ouvre la conversation seulement si un membre du foyer est reconnu devant le miroir.';
+  if (opening.cameraOnWake && !opening.recognizeVoice)
+    return '« Cornelius » ouvre la conversation pour tout le monde.';
   return opening.recognizeVoice
-    ? '« Cornelius » ouvre la conversation pour tout le monde ; la caméra reconnaît ensuite la personne.'
-    : '« Cornelius » ouvre la conversation pour tout le monde, sans caméra.';
+    ? '« Cornelius » ouvre la conversation pour tout le monde. La caméra cherche qui parle.'
+    : '« Cornelius » ouvre la conversation pour tout le monde, sans caméra en veille.';
 }
 
-function cameraLine(opening: Opening): string {
+function cameraLine(opening: Opening, confirms: boolean): string {
+  if (opening.trigger === 'voice' && opening.cameraOnWake)
+    return 'Caméra en veille : éteinte. Elle s’allume après le mot d’appel.';
+  if (!cameraWatchesInStandby(opening) && confirms)
+    return 'Caméra en veille : éteinte. Elle peut ensuite confirmer le visage ou servir à la vision locale.';
   if (cameraWatchesInStandby(opening))
     return opening.trigger === 'voice'
       ? 'Caméra en veille : allumée, pour savoir qui dit « Cornelius ».'
@@ -89,6 +97,8 @@ export function openingWarnings(
     perception: boolean | undefined;
     wakeWordReady: boolean;
     enrolledFaces: number | null;
+    voiceReady?: boolean;
+    wakeDetail?: string | null;
   },
 ): OpeningWarning[] {
   const warnings: OpeningWarning[] = [];
@@ -97,16 +107,22 @@ export function openingWarnings(
   if (context.perception === false)
     warnings.push({
       text: voice
-        ? 'Le service caméra n’est pas lancé : c’est lui qui entend « Cornelius », ce choix ne peut donc pas fonctionner pour l’instant.'
+        ? 'L’écoute locale est arrêtée. Relancez Cornelius sur l’ordinateur du miroir.'
         : 'Le service caméra n’est pas lancé : ce choix ne peut pas fonctionner pour l’instant.',
       link: start,
     });
   else if (voice && !context.wakeWordReady)
     warnings.push({
-      text: 'Le mot « Cornelius » n’est pas encore prêt sur cet ordinateur : ce choix ne peut pas fonctionner pour l’instant.',
+      text: context.wakeDetail || 'Le mot « Cornelius » n’est pas encore prêt sur cet ordinateur.',
       link: start,
     });
-  if (opening.audience === 'members' && context.enrolledFaces === 0)
+  if (voice && opening.audience === 'members') {
+    if (context.enrolledFaces === 0 && !context.voiceReady)
+      warnings.push({
+        text: 'Mémorisez une voix ou un visage pour réserver l’ouverture aux membres.',
+        link: { href: '#profiles', label: 'Configurer le foyer' },
+      });
+  } else if (opening.audience === 'members' && context.enrolledFaces === 0)
     warnings.push({
       text: 'Aucun visage n’est encore mémorisé : personne ne pourra ouvrir la conversation.',
       link: { href: '#profiles', label: 'Enregistrer un visage' },
@@ -134,7 +150,11 @@ export function SessionMode({
   }, [savedKey]);
   const opening = requested ?? saved;
   const voice = opening.trigger === 'voice';
+  const speaker = status?.perception.voice;
+  const voiceReady = !!speaker?.ready && speaker.voices.length > 0;
   const warnings = openingWarnings(opening, {
+    wakeDetail: state.wakeWord.detail,
+    voiceReady,
     perception: status?.perception.connected ?? state.setup?.perception,
     wakeWordReady: state.wakeWord.ready,
     enrolledFaces: typeof status?.enrolledFaces === 'number' ? status.enrolledFaces : null,
@@ -167,7 +187,12 @@ export function SessionMode({
           options={audiences.map((entry) => ({
             value: entry.value,
             label: entry.label,
-            description: voice ? entry.voice : entry.camera,
+            description:
+              voice && opening.cameraOnWake && entry.value === 'members'
+                ? 'Une voix mémorisée ou un visage reconnu après le mot d’appel.'
+                : voice
+                  ? entry.voice
+                  : entry.camera,
           }))}
           onValueChange={(audience) => save({ audience })}
         />
@@ -186,20 +211,35 @@ export function SessionMode({
                 <span className="admin-checkbox" aria-hidden="true" />
               </span>
               <span className="admin-mode-detail" id="opening-recognize-detail">
-                La caméra reste allumée en veille (les images ne quittent pas cet ordinateur) et
-                reconnaît la personne dès « Cornelius ». Si une seule personne enregistrée est face
-                à elle dans les 8 secondes, ses sources, sa mémoire, ses agents et Home Assistant
-                réservé rejoignent la conversation, sans la rouvrir. Sinon, la conversation reste
-                celle du foyer.
+                {opening.cameraOnWake
+                  ? 'La caméra démarre après « Cornelius ».'
+                  : 'La caméra reste allumée en veille.'}{' '}
+                Si elle reconnaît un seul visage dans les premières secondes, Cornelius utilise le
+                profil de cette personne.
               </span>
             </span>
           </label>
         )}
         <div className="admin-opening-summary" role="status">
           <strong>{summary(opening)}</strong>
-          <span>{cameraLine(opening)}</span>
+          <span>{cameraLine(opening, !!speaker?.cameraConfirms && voiceReady)}</span>
           {voice && state.wakeWord.ready && <span>Mot « Cornelius » prêt sur cet ordinateur.</span>}
         </div>
+        {voice && (
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>
+              {voiceReady
+                ? speaker?.cameraConfirms
+                  ? 'La voix propose un profil. Le visage confirme l’accès aux données personnelles.'
+                  : 'La voix peut retrouver un profil. Un enregistrement peut imiter la personne.'
+                : 'Pour un premier essai, choisissez « Tout le monde » et dites « Cornelius ». Reconnaître qui parle est facultatif.'}
+            </p>
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-primary underline underline-offset-4">
+              <a href="#audio">Vérifier le micro et le mot d’appel</a>
+              <a href="#profiles">Reconnaissance de la voix</a>
+            </div>
+          </div>
+        )}
         {warnings.length > 0 && (
           <ul className="space-y-2" aria-label="Ce qui empêche cette ouverture">
             {warnings.map((warning) => (

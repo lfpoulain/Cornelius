@@ -2,7 +2,7 @@
 
 Les modules apportent à Cornelius des informations (l’heure, la météo, les prochains passages) et des commandes (ouvrir le portail, lancer une scène). Cette page explique comment les installer et les régler dans l’administration. Elle s’adresse à la personne qui prépare le miroir pour le foyer.
 
-Les modules viennent de deux endroits :
+Le tableau distingue les modules livrés, ceux installés depuis le catalogue et les modules de développement.
 
 | | Où | Mis à jour |
 | --- | --- | --- |
@@ -17,9 +17,9 @@ Pour écrire un module, tout se passe dans [cornelius-modules](https://github.co
 - Un **module** est une capacité installée avec Cornelius. Dans le code, on l’appelle « addon » ; c’est le même objet.
 - Une **source** est un réglage d’un module pour un usage précis : « Météo à la maison », « Bus pour le travail ». Un module peut avoir plusieurs sources.
 - Chaque source a un **propriétaire** : le foyer ou une personne.
-- Quand Cornelius lit une source, il affiche une **carte** sur le miroir et dit l’essentiel à voix haute. Trois cartes au plus restent visibles.
+- Quand Cornelius lit une source, il affiche une **carte** sur le miroir et dit l’essentiel à voix haute. Par défaut, trois cartes au plus restent visibles. Dans **Modules → Cartes**, vous pouvez régler ce nombre entre 1 et 4.
 
-Tout se règle dans **Modules**, qui a deux onglets : **Informations** et **Commandes**.
+Pour un premier essai sans clé, ouvrez **Modules → Heure → Ajouter une source**. Choisissez un fuseau horaire et donnez un nom à l’horloge. Cliquez sur **Ajouter**, puis sur **Tester** pour voir l’heure. Les commandes HTTP se règlent dans la même liste, sous **Maison**.
 
 ## Le catalogue
 
@@ -31,35 +31,41 @@ La rubrique **Modules** range les modules en trois groupes.
 | Au quotidien | Météo | Prévisions d’une commune française (jeton Météo Concept) ; ailleurs, Météo libre à installer | [Fiche Météo](../../addons/weather/README.md) |
 | Au quotidien | Transports | Prochains passages en Île-de-France (jeton PRIM) | [Fiche Transports](../../addons/transit/README.md) |
 | Au quotidien | Ragator | Réponses citées tirées des vidéos des Frères Poulain (serveur Ragator) | [Fiche Ragator](../../addons/ragator/README.md) |
+| Au quotidien | Alarmes et rappels | Réveils, minuteurs et rappels | [Les alarmes et les rappels](../fonctionnalites/alarmes-et-rappels.md) |
 | Maison | Home Assistant | Appareils et capteurs de la maison | [Home Assistant](../fonctionnalites/home-assistant.md) |
 | Maison | Commandes HTTP | Les commandes HTTP, à créer, tester et valider dans le module lui-même | [plus bas](#les-commandes-http) |
 | Capacités de Cornelius | Cartes | Nombre de cartes à l’écran, durée d’affichage, cartes raccourcies au second plan | [Le miroir](../utilisation/miroir.md) |
 | Capacités de Cornelius | Web | Recherche sur Internet | [L’administration](../utilisation/administration.md#modules) |
 | Capacités de Cornelius | Vision | Description de ce que voit la caméra, calculée sur place | [La vision locale](../fonctionnalites/vision-locale.md) |
 | Capacités de Cornelius | Génération d’image | Images créées sur cet ordinateur ou avec OpenAI | [La génération d’images](../fonctionnalites/generation-d-images.md) |
+| Capacités de Cornelius | E-mail | Envoyer une image ou un message | [L’envoi par e-mail](../fonctionnalites/envoi-par-e-mail.md) |
 
 Heure, Météo, Transports, Ragator et les modules externes reçoivent des sources. Les autres se règlent une fois pour tout le miroir.
 
 Un module externe se présente comme un module livré : son nom, son icône, sa description et son groupe (« Au quotidien » ou « Maison ») viennent de lui. Sous chaque source, un aperçu reprend son dernier relevé (« 20 vélos · Mairie - Opéra »).
 
-En haut de l’onglet, « Sources de » montre les sources de tout le monde, du foyer ou d’une personne. « Rechercher un module ou une source » filtre la liste. Une étoile place un module en tête de son groupe, dans ce navigateur.
+**Tous** affiche aussi les modules à configurer. L’étoile ajoute un module aux **Favoris** sur ce navigateur. Au prochain passage, il arrivera en tête de son groupe. **Avec sources** retrouve les modules qui ont au moins une source, même désactivée. **Sur le miroir** limite la liste aux sources actives pour lesquelles l’affichage permanent est demandé.
+
+Si le foyer contient des profils, **Sources de** limite la recherche à une personne ou au foyer et propose le propriétaire des nouvelles sources. Les réglages communs restent partagés. Tapez un nom de module, de source ou un identifiant. Vous pouvez combiner les mots, par exemple « heure atelier ». Changer les filtres conserve le formulaire en cours et son propriétaire. Pour transférer la source, modifiez **Options de la source → Propriétaire**.
 
 Un module installé mais refusé au démarrage apparaît en bas, sous « Module non chargé », avec la raison.
 
 ### Installer des modules
 
-La rubrique **Installer des modules** (groupe « Ce qu’il sait faire ») liste des dépôts git de modules. Le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules) y est toujours ; son catalogue est téléchargé au premier clic sur **Vérifier ce dépôt** (ou dès la première ouverture si `CORNELIUS_UPDATE_CHECK=1`).
+Le bouton **Installer** ouvre le catalogue. Une fois la liste disponible, cherchez un module ou un dépôt et filtrez par état avec **Afficher**. **Tout afficher** efface les filtres. Les alertes et les mises à jour restent visibles. **Détails du dépôt** indique son adresse, sa branche et le commit téléchargé.
+
+La rubrique **Installer des modules** comprend toujours le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules). Cliquez sur **Vérifier ce dépôt** pour télécharger le catalogue. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait dès la première ouverture.
 
 - **Installer** ajoute un module ; **Désinstaller** le retire. Ses sources sont gardées : une réinstallation les retrouve telles quelles.
 - **Vérifier ce dépôt** ou **Rechercher des mises à jour** cherche un commit plus récent. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait aussi seul une fois par jour ; par défaut, il attend un clic. Une mise à jour prête affiche le nombre de modules modifiés ou nouveaux, et la version suivante à côté de chaque module ; **Mettre à jour le dépôt** l’applique. Un dépôt dont aucun module n’est installé avance sans rien demander.
 - **Ajouter un dépôt** prend l’adresse https d’un dépôt public (GitHub, GitLab, Gitea, Forgejo, Codeberg), et une branche si ce n’est pas celle par défaut. Le dépôt doit suivre la forme de cornelius-modules : un dossier par module, avec son `index.ts`. **Retirer le dépôt** désinstalle aussi ses modules ; le dépôt officiel ne se retire pas.
 
-Installer, désinstaller ou mettre à jour prend effet au **redémarrage** : un bandeau le rappelle en haut de la rubrique, avec le bouton **Redémarrer Cornelius**. Un module en attente porte « Actif après redémarrage », ou « 1.0.0 en service, 1.1.0 au redémarrage ».
+Installer, désinstaller ou mettre à jour prend effet au **redémarrage** : un bandeau le rappelle en haut de la rubrique, avec le bouton **Redémarrer Cornelius**. Un module en attente porte « Actif après redémarrage », « Retiré au redémarrage » ou « 1.0.0 en service, 1.1.0 au redémarrage ».
 
 Ce qu’il faut savoir :
 
 - Le catalogue est lu dans les fichiers du dépôt (titre et version de chaque module), sans exécuter son code. Le code d’un module ne s’exécute qu’une fois installé, **avec les mêmes droits que Cornelius** : il peut lire vos réglages et vos clés. N’ajoutez que des dépôts dont vous connaissez l’auteur.
-- Un module ne s’installe pas s’il porte l’identifiant d’un module livré avec Cornelius ou d’un module déjà installé depuis un autre dépôt, ni s’il demande une version de Cornelius plus récente que celle installée. Une mise à jour de dépôt est refusée pour la même raison : mettez d’abord Cornelius à jour (rubrique **État du système**).
+- Le catalogue vérifie les identifiants et la version minimale requise par chaque module. Un module ne peut pas prendre un identifiant réservé, celui d’un module livré ou celui d’un module déjà installé depuis un autre dépôt. Si la nouvelle version d’un module installé exige un cœur plus récent, mettez d’abord Cornelius à jour. [Radio](https://github.com/lfpoulain/cornelius-modules/blob/main/radio/README.md) requiert Cornelius 0.4.1 pour les flux directs et 0.5.0 pour le HLS. [Immich 1.1.0](https://github.com/lfpoulain/cornelius-modules/blob/main/immich/README.md) requiert 0.5.0 pour les clés par source.
 - Les dépôts sont copiés, à un commit précis, dans `data/modules/` (`CORNELIUS_MANAGED_MODULES_DIR` pour un autre dossier). Le dépôt entier est gardé, car ses modules partagent du code (`_lib/`). git n’est pas nécessaire : Cornelius lit le dépôt en HTTPS. Les dépôts privés ne sont pas pris.
 
 ### Dossier local
@@ -83,7 +89,7 @@ Redémarrez ensuite Cornelius : les modules ne sont lus qu’au démarrage. Un m
    - une liste déroulante (une zone scolaire, un carburant), avec « Aucun » ou « Tous » s’il est facultatif ;
    - une liste à compléter, une ligne par élément (un bac et ses jours de ramassage, par exemple) : **Ajouter** ajoute une ligne, la corbeille la retire. Une erreur s’affiche sous la case concernée.
 3. Donnez un **Nom affiché**, par exemple « Heure de Paris ». Sous le champ, l’administration indique la phrase à prononcer : « Pour l’obtenir à la voix, dites : « l’heure de Paris ». »
-4. Si besoin, ouvrez **Options** :
+4. Si besoin, ouvrez **Options de la source**.
    - **Identifiant** : le mot court qui désigne la source à la voix. Laissé vide, il est déduit du nom : accents retirés, minuscules, tirets à la place des espaces (« Heure de Paris » donne `heure-de-paris`). S’il est déjà pris pour ce module, un suffixe est ajouté (`maison-2`). Deux sources du même propriétaire ne peuvent pas avoir le même identifiant ;
    - **Propriétaire** : « Le foyer » ou une personne ;
    - **État** : « Activée » ou « Désactivée ».
@@ -91,22 +97,28 @@ Redémarrez ensuite Cornelius : les modules ne sont lus qu’au démarrage. Un m
 
 Chaque source affiche ensuite son état (« À jour », « Dernier relevé », « Pas encore de données ») et trois boutons :
 
-- **Tester** interroge tout de suite le fournisseur, sans utiliser le cache. Le résultat s’affiche sous la source (« Réponse À jour · … » ou « Échec. … ») ;
-- **Configurer** rouvre le formulaire ;
-- **Supprimer** retire la source et son dernier relevé.
+- **Tester** demande un nouveau relevé au module. Une réponse HTTP encore en cache peut être réutilisée. Certains modules, comme Radio, vérifient seulement la configuration locale. Le résultat apparaît sous la source.
+- **Configurer** rouvre le formulaire. Modifier le nom ou l’affichage seul conserve le dernier relevé.
+- La corbeille **Supprimer la source** demande confirmation avant de retirer la source et son dernier relevé.
 
-Le badge du module résume la situation : « Prêt », « À configurer », « Désactivé », « 1 source · à corriger » ou « Jeton manquant ».
+**Configuré** signifie que les réglages sont enregistrés. **Prêt** indique que les sources actives de la sélection ont des relevés encore valides. Une donnée périmée est présentée comme **Dernier relevé**. Si le module indique une erreur, ouvrez la source concernée et cliquez sur **Tester**.
 
 ## Les jetons des fournisseurs
 
-Certains modules ont besoin d’un jeton personnel, obtenu gratuitement chez le fournisseur.
+La fiche de chaque module indique comment obtenir sa clé ou son jeton et si vous pouvez vous en passer. Voici les variables utilisées par les deux modules livrés qui demandent un jeton.
 
 | Module | Variable du fichier `.env` |
 | --- | --- |
 | Météo | `CORNELIUS_METEO_CONCEPT_TOKEN` |
 | Transports | `CORNELIUS_PRIM_API_KEY` |
 
-Tant qu’un jeton manque, la carte du module dit « Ce module a besoin d’un jeton… », donne le lien d’inscription et grise « Ajouter une source ». Un jeton facultatif (le module fonctionne sans, avec moins de fonctions) est seulement proposé : « Ce module peut utiliser un jeton… », sans bloquer l’ajout d’une source. Collez le jeton dans le champ de cette carte (ou dans **Clés et accès → Clés et jetons**) : il compte tout de suite. Vous pouvez aussi l’écrire dans le fichier `.env`, puis redémarrer :
+**Jeton requis** indique qu’il manque une clé commune pour créer la première source. **Jeton manquant** indique qu’une source active en dépend. Ouvrez le module et enregistrez le jeton. **Ajouter une source** devient disponible immédiatement.
+
+Sous **Accès facultatifs**, vous pouvez ajouter une clé pour débloquer des fonctions supplémentaires. Par exemple, [Transports STM](https://github.com/lfpoulain/cornelius-modules/blob/main/stm/README.md) permet d’ajouter une source sans clé à partir de la version 1.0.1 du module et de Cornelius 0.4.1. La clé ajoute les avis et les passages en temps réel.
+
+Certains modules comme **Immich** acceptent un jeton par source. Vous pouvez définir une clé commune sous **Accès facultatifs**. Dans le formulaire de la source, choisissez « pour cette source uniquement » pour utiliser une autre clé. Si la clé est obligatoire et qu’il n’existe aucune valeur commune, le champ apparaît directement.
+
+Pour gérer les clés communes, ouvrez **Clés et accès**. Sélectionnez une clé déjà configurée ou cliquez sur **Ajouter une clé**. La saisie prend effet immédiatement. Si vous préférez le fichier `.env`, renseignez les lignes utiles puis redémarrez Cornelius.
 
 ```ini
 CORNELIUS_METEO_CONCEPT_TOKEN=votre-jeton
@@ -122,12 +134,12 @@ scripts/restart.sh                        # sans systemd
 powershell -ExecutionPolicy Bypass -File scripts\restart.ps1
 ```
 
-Les jetons restent dans `.env`. Ils ne sont jamais enregistrés dans la base ni écrits dans le journal, et l’administration voit seulement s’ils sont présents.
+Les clés saisies dans l’administration sont enregistrées dans la base locale. Cornelius utilise en priorité la clé propre à la source, puis celle du module saisie dans l’administration, puis celle du fichier `.env`. Une valeur fournie uniquement par ce fichier y reste. L’administration montre les quatre derniers caractères des clés d’au moins douze caractères. [En savoir plus sur le stockage local](../reference/confidentialite.md).
 
 ## Le foyer ou une personne
 
 - Une source **du foyer** sert à tout le monde.
-- Une source **personnelle** ne sert qu’à sa propriétaire, quand la caméra la reconnaît. Les sources des autres personnes ne sont jamais utilisées.
+- En conversation, une source **personnelle** est accessible au profil autorisé à consulter ses données. Sur le miroir, la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md#les-deux-modes) peut suffire. Si vous avez choisi **La voix ouvre, la caméra confirme**, seules les sources du foyer sont accessibles tant que le visage n’est pas reconnu. L’[affichage permanent](#laffichage-permanent) d’une source personnelle exige toujours la reconnaissance du visage.
 
 Quand on demande « la météo », Cornelius choisit la source ainsi :
 
@@ -139,7 +151,7 @@ Une source désactivée n’est jamais utilisée.
 
 ## L’affichage permanent
 
-Heure, Météo, Transports et la plupart des modules externes peuvent rester affichés sur le miroir, sans rien demander. Dans la source, activez **Afficher en permanence sur le miroir** (désactivé par défaut). La source porte alors le badge « Affichage permanent ».
+Heure, Météo, Transports et la plupart des modules externes peuvent rester affichés sur le miroir, sans rien demander. Dans la source, activez **Afficher en permanence sur le miroir** (désactivé par défaut). L’interrupteur de la ligne permet aussi de changer ce choix directement. Une source active porte alors le badge « Affichage permanent ». **Sur le miroir** liste ces sources, même si personne ne se tient devant le miroir.
 
 Ce qui s’affiche, et quand :
 
@@ -157,7 +169,7 @@ Les données se renouvellent seules, à la fin de leur durée de validité, tant
 
 ## Écouter une radio ou un podcast
 
-Un module peut aussi faire écouter quelque chose sur le miroir : une radio (« mets France Inter »), un podcast, un son. Cornelius ne connaît aucune radio de lui-même : il faut un module qui le propose, installé depuis **Installer des modules**. « Arrête la musique », « remets la radio » et « plus fort » marchent ensuite pour tous ces modules, et la lecture en cours s’arrête aussi depuis **Modules**. Voir [Le lecteur audio](../fonctionnalites/lecteur-audio.md).
+Pour écouter une station, ouvrez **Installer des modules**, installez **Radio**, puis redémarrez Cornelius. Dans **Modules → Radio**, saisissez la clé de l’annuaire et ajoutez une source. Dites « mets France Inter », « plus fort » ou « arrête la musique ». Vous pouvez aussi arrêter la lecture dans **Modules**. Le [lecteur audio](../fonctionnalites/lecteur-audio.md) utilise le miroir ou une enceinte configurée dans Home Assistant.
 
 ## Les commandes HTTP
 

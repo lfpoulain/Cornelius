@@ -14,7 +14,7 @@ Le mode de veille de Cornelius continue de décider quand une caméra est néces
 
 Les images JPEG voyagent sur un WebSocket dédié, chiffré en WSS sur le réseau local, vers le serveur Cornelius, puis vers sa perception par la boucle locale. Il n’y a ni serveur relais externe, ni port supplémentaire à ouvrir, ni clé de perception transmise au navigateur. La route exige la même origine, un appareil autorisé et le miroir actif. Une nouvelle page du miroir retire l’ancien flux ; une page d’administration ne peut pas produire d’images.
 
-Les images sont traitées en mémoire par les mêmes modèles que la caméra du serveur : présence, regard, reconnaissance, enregistrement des signatures de visage et analyse de scène selon vos réglages. Elles ne sont pas enregistrées et ne sont pas envoyées à OpenAI. Les descriptions de scène peuvent entrer dans le contexte de conversation comme avec la caméra du serveur.
+Les images sont traitées en mémoire par les mêmes modèles que la caméra du serveur : présence, regard, reconnaissance, enregistrement des signatures de visage et analyse de scène selon vos réglages. Elles ne sont pas enregistrées et ne sont pas envoyées au fournisseur vocal. Les descriptions de scène peuvent entrer dans le contexte de conversation comme avec la caméra du serveur.
 
 Le flux est limité à 10 images/s, 1920 × 1080 et 250 000 octets par image. Une seule image peut être en vol : l’image suivante attend la confirmation de décodage de la perception. Le flux caméra est séparé de l’audio et des événements. Une image vieille de plus de deux secondes est inutilisable ; une interruption de cinq secondes ferme le flux et réinitialise la capture. La reconnexion utilise un délai progressif borné. Aucun retard d’images n’est rejoué.
 

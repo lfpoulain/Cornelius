@@ -63,6 +63,7 @@ test('changer de délégation pendant une conversation demande confirmation', as
       sent.push(request.postDataJSON());
   });
   await login(page, '/admin#assistant');
+  await page.locator('summary').filter({ hasText: 'Réglages avancés' }).click();
   const options = page.getByRole('group', { name: 'Mode de délégation', exact: true });
   const fast = options.getByRole('radio', { name: 'Rapide', exact: true });
   const normal = options.getByRole('radio', { name: 'Normal', exact: true });

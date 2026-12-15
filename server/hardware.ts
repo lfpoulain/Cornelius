@@ -306,9 +306,11 @@ export function registerHardware(
     const { threshold, margin, cameraConfirms } = req.body ?? {};
     if (typeof threshold !== 'number' || typeof margin !== 'number')
       return reply.code(400).send({ error: 'Seuil de la voix invalide.' });
+    if (cameraConfirms !== undefined && typeof cameraConfirms !== 'boolean')
+      return reply.code(400).send({ error: 'Confirmation par le visage invalide.' });
     try {
-      perception.setVoiceThreshold(threshold, margin);
-      if (typeof cameraConfirms === 'boolean') perception.setCameraConfirms(cameraConfirms);
+      const conflict = perception.setVoiceSettings(threshold, margin, cameraConfirms);
+      if (conflict) return reply.code(409).send({ error: conflict });
       return { ok: true };
     } catch (error) {
       return reply.code(400).send({ error: (error as Error).message });

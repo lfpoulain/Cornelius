@@ -209,15 +209,17 @@ async function watchPermission() {
  * vérifié avant d’ouvrir le micro, pour ne pas l’allumer et l’éteindre à chaque tentative.
  */
 export async function restoreAudioPermission() {
+  const revision = generation;
   const permission = await watchPermission();
-  if (state.ready || state.busy || permission?.state !== 'granted') return;
+  if (revision !== generation || state.ready || state.busy || permission?.state !== 'granted')
+    return;
   const audio = sharedContext();
   if (audio.state !== 'running')
     await Promise.race([
       audio.resume().catch(() => {}),
       new Promise<void>((resolve) => setTimeout(resolve, 500)),
     ]);
-  if (audio.state !== 'running' || state.ready || state.busy) return;
+  if (revision !== generation || audio.state !== 'running' || state.ready || state.busy) return;
   try {
     await prepareAudio();
   } catch {

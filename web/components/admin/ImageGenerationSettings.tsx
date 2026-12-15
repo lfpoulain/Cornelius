@@ -198,10 +198,12 @@ function ProviderChoice({
 /** Mise en place avec OpenAI : la clé, le modèle et la qualité, puis l’activation. */
 function OpenAISteps({
   generation,
+  blocked,
   run,
   toggles,
 }: {
   generation: ImageGenerationStatus;
+  blocked: boolean;
   run: RunAction;
   toggles: ReactNode;
 }) {
@@ -210,14 +212,29 @@ function OpenAISteps({
   const quality = generation.openaiQuality ?? OPENAI_IMAGE_QUALITY_DEFAULT;
   return (
     <SetupSteps label="Mise en place de la génération d’image avec OpenAI">
-      <SetupStep number={1} title="Clé OpenAI" done={!unavailable}>
-        {unavailable ? (
+      <SetupStep
+        number={1}
+        title={blocked ? 'Accès à OpenAI' : 'Clé OpenAI'}
+        done={!unavailable && !blocked}
+      >
+        {blocked ? (
+          <p className="text-sm">
+            Les services IA sont bloqués. Vous pouvez les autoriser dans{' '}
+            <a href="#voice" className="text-primary underline underline-offset-4">
+              Quand il écoute
+            </a>
+            .
+          </p>
+        ) : unavailable ? (
           <p className="flex items-start gap-2 text-sm">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-300" aria-hidden="true" />
             <span>
               {unavailable}{' '}
-              <a className="font-medium text-primary underline underline-offset-4" href="#access">
-                Renseigner la clé dans Clés et accès
+              <a
+                className="font-medium text-primary underline underline-offset-4"
+                href="#access/openai"
+              >
+                Vérifier la clé OpenAI dans Clés et accès
               </a>
             </span>
           </p>
@@ -307,11 +324,13 @@ function installStep(download: ModelDownload): string {
 
 export function ImageGenerationSettings({
   status,
+  blocked,
   run,
   hidden,
   action,
 }: {
   status: DevicesStatus | null;
+  blocked: boolean;
   run: RunAction;
   hidden?: boolean;
   action?: ReactNode;
@@ -420,7 +439,11 @@ export function ImageGenerationSettings({
         generation && openai
           ? 'OpenAI · ' +
             openaiModelOptions[generation.openaiModel ?? OPENAI_IMAGE_MODEL_DEFAULT].name +
-            (generation.openaiUnavailable ? ' · clé à vérifier' : '')
+            (blocked
+              ? ' · services IA bloqués'
+              : generation.openaiUnavailable
+                ? ' · clé à vérifier'
+                : '')
           : generation
             ? 'Modèle ' +
               optionOf(current).tier.toLocaleLowerCase('fr') +
@@ -462,6 +485,7 @@ export function ImageGenerationSettings({
       )}
       {openai && generation ? (
         <OpenAISteps
+          blocked={blocked}
           generation={generation}
           run={run}
           toggles={

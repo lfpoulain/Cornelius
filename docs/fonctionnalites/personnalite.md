@@ -15,7 +15,9 @@ Changer de personne affiche ses réglages, sans rien modifier. Tant que des modi
 
 ## Le caractère par défaut
 
-Sans réglage, Cornelius parle français, avec chaleur et concision, et glisse parfois de petites interjections (« mmh, je vois », « ah oui »). Pendant qu’il attend un résultat (météo, recherche, commande), il ne se contente jamais d’un « un instant » ou d’un « je recherche » sec : il peut dire qu’il cherche, mais il réfléchit à voix haute, avec des tournures à rallonge comme « bien sûr, c’est une très bonne question, évidemment, je pense tout de suite à… », jusqu’à l’arrivée du résultat, sans annoncer de fait avant lui. Il parle toujours en français de France (heures, dates et nombres dits à la française) et ne change de langue que si on le lui demande clairement. Sa voix se choisit dans **Personnaliser Cornelius → Voix de Cornelius** (Cedar par défaut ; Brise et Sillage proposées pour le français). Le style du foyer et celui de chaque personne s’ajoutent à ce caractère.
+Par défaut, Cornelius parle français avec chaleur et concision. Il peut ponctuer l’échange d’un « mmh » ou d’un « d’accord ». Si une recherche prend du temps, il peut l’annoncer brièvement puis attendre en silence. Il doit recevoir le résultat avant de donner un chiffre ou de confirmer une action.
+
+Cornelius prononce les heures, les dates et les nombres à la française. Il change de langue si vous le lui demandez clairement. Choisissez sa voix dans **Voix et modèles → Voix de Cornelius**. Avec OpenAI, la voix par défaut est Cedar. Brise et Sillage sont proposées pour le français.
 
 ## Le style du foyer
 
@@ -70,13 +72,13 @@ La carte **Ce que Cornelius reçoit** montre, pour les réglages enregistrés, l
 - **Conversation**, pour les réponses orales ;
 - **Recherches et actions**, pour les demandes qui utilisent des outils.
 
-Vos réglages y apparaissent surlignés, à la fin. Cornelius ne prononce jamais ces textes. « Luna » y désigne le modèle chargé des recherches et des actions, réglé dans **Voix et modèles → Délégation : recherches et actions**.
+Vos réglages y apparaissent surlignés, à la fin. Cornelius ne prononce jamais ces textes. « Luna » y désigne le modèle chargé des recherches et des actions, réglé dans **Voix et modèles → Réglages avancés**.
 
 Les fichiers qui construisent ces textes sont décrits dans [Les prompts](../developpement/prompts.md).
 
 ## Conservation
 
-Le style et les repères sont conservés sur l’ordinateur du miroir, dans la base de Cornelius, et transmis à OpenAI pour la conversation. Supprimer une personne dans **Le foyer et les visages** efface aussi son style et ses repères.
+Le style et les repères sont conservés sur l’ordinateur du miroir, dans la base de Cornelius, et transmis au fournisseur vocal choisi pour la conversation. Supprimer une personne dans **Le foyer et les visages** efface aussi son style et ses repères.
 
 Les repères sont distincts de la mémoire. Vous les écrivez vous-même et ils restent tels quels. La mémoire, elle, est retenue après les conversations (voir [La mémoire](memoire.md)).
 

@@ -31,8 +31,10 @@ export default defineConfig(({ mode }) => {
       // (web/api.ts, web/audio/*), a plain prefix would swallow them.
       proxy: {
         '^/api/': server,
-        '^/events(\\?|$)': { target: server.replace('http', 'ws'), ws: true },
-        '^/audio(\\?|$)': { target: server.replace('http', 'ws'), ws: true },
+        '^/(events|audio|wake-audio|voice-audio|camera-stream)(\\?|$)': {
+          target: server.replace('http', 'ws'),
+          ws: true,
+        },
       },
     },
   };

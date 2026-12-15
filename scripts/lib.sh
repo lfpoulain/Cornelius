@@ -14,6 +14,8 @@ init_dirs() {
 # signe égal, guillemets facultatifs, « export » et commentaire de fin de ligne admis ; la
 # dernière ligne l’emporte. Sans cela, PORT="3100" faisait attendre le serveur sur 3000.
 env_number() {
+  local inherited="${!1:-}"
+  if [[ "$inherited" =~ ^[0-9]+$ ]]; then echo "$inherited"; return 0; fi
   [ -f "$ROOT/.env" ] || return 0
   sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$1[[:space:]]*=[[:space:]]*[\"']\{0,1\}\([0-9][0-9]*\)[\"']\{0,1\}[[:space:]]*\(#.*\)\{0,1\}\$/\2/p" "$ROOT/.env" | tail -n 1
 }
@@ -58,7 +60,31 @@ perception_python() {
 }
 
 pid_alive() {
-  [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null
+  [[ "${1:-}" =~ ^[1-9][0-9]*$ ]] && [ "$1" -gt 1 ] && kill -0 "$1" 2>/dev/null
+}
+
+# Un port occupé ou un PID réutilisé après un redémarrage ne prouve rien. Vérifier la
+# commande et le chemin du programme avant de le réutiliser ou de l'arrêter.
+service_matches() {
+  local pid="$1" service="$2" script runtime
+  local -a args=()
+  pid_alive "$pid" || return 1
+  mapfile -d '' -t args 2>/dev/null <"/proc/$pid/cmdline" || return 1
+  [ "${#args[@]}" -ge 2 ] || return 1
+  runtime="${args[0]##*/}"
+  case "$service:$runtime" in
+    backend:node | backend:nodejs) script=server/index.ts ;;
+    frontend:node | frontend:nodejs) script=node_modules/vite/bin/vite.js ;;
+    perception:python*) script=perception/worker.py ;;
+    image:python*) script=image_generation/worker.py ;;
+    *) return 1 ;;
+  esac
+  local arg="${args[1]}"
+  if [ "$service" = backend ]; then
+    if [ "${#args[@]}" -lt 4 ] || [ "${args[-3]}" != --import ] || [ "${args[-2]}" != tsx ]; then return 1; fi
+    arg="${args[-1]}"
+  fi
+  [ "$arg" = "$ROOT/$script" ] || { [ "$arg" = "$script" ] && [ "/proc/$pid/cwd" -ef "$ROOT" ]; }
 }
 
 read_pid() {
@@ -102,23 +128,22 @@ port_owner() {
   echo "$pid"
 }
 
-# Processus d’un script Python de CETTE installation : le chemin absolu est dans la ligne de
-# commande, une autre copie de Cornelius sur la même machine n’est jamais touchée.
+# Processus Python de cette installation, même après un redémarrage du serveur.
 worker_pids() {
+  local pid entry
   if command -v pgrep >/dev/null 2>&1; then
-    pgrep -f -- "$ROOT/$1" 2>/dev/null || true
+    while read -r pid; do
+      if service_matches "$pid" "$1"; then echo "$pid"; fi
+    done < <(pgrep -f -- 'worker[.]py' 2>/dev/null)
   else
-    local entry
-    for entry in /proc/[0-9]*/cmdline; do
-      if tr '\0' ' ' <"$entry" 2>/dev/null | grep -qF -- "$ROOT/$1"; then
-        entry="${entry#/proc/}"
-        echo "${entry%/cmdline}"
-      fi
+    for entry in /proc/[0-9]*; do
+      pid="${entry##*/}"
+      if service_matches "$pid" "$1"; then echo "$pid"; fi
     done
   fi
 }
 
-# Attend une réponse HTTP (quel que soit son statut) ; Node suffit, sans curl ni wget.
+# Attend l’état du serveur Cornelius ou la réponse de l’interface de développement.
 # Avec un PID en troisième argument, renonce dès que ce processus s’arrête.
 wait_http() {
   node "$ROOT/scripts/wait-server.mjs" "$1" "${2:-60}" "${3:-}"
@@ -186,7 +211,11 @@ launch_server() {
   local owner
   SERVER_PID=""
   owner="$(port_owner "$1")"
-  if pid_alive "$owner"; then
+  if [ -n "$owner" ]; then
+    service_matches "$owner" backend || {
+      echo "Port $1 déjà occupé (PID $owner). Choisissez un autre PORT dans .env." >&2
+      return 1
+    }
     echo "Serveur déjà actif sur le port $1 (PID $owner)."
   else
     start_service backend node --env-file-if-exists=.env --import tsx server/index.ts
@@ -200,8 +229,8 @@ launch_perception() {
   python="$(perception_python)"
   if [ -z "$python" ]; then
     echo "Python de perception introuvable (.venv). Lancez scripts/install-linux.sh." >&2
-  elif [ -n "$(worker_pids 'perception/worker.py')" ]; then
-    echo "Perception déjà active (PID $(worker_pids 'perception/worker.py' | tr '\n' ' '))."
+  elif [ -n "$(worker_pids perception)" ]; then
+    echo "Perception déjà active (PID $(worker_pids perception | tr '\n' ' '))."
   else
     start_service perception "$python" "$ROOT/perception/worker.py"
   fi

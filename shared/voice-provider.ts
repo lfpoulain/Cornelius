@@ -1,23 +1,25 @@
-export const VOICE_PROVIDERS = ['openai', 'mistral', 'xai'] as const;
+export const VOICE_PROVIDERS = ['openai', 'mistral', 'xai', 'localive'] as const;
 export type VoiceProvider = (typeof VOICE_PROVIDERS)[number];
-export const voiceProviderLabel = (provider: VoiceProvider) =>
-  provider === 'mistral'
-    ? 'Mistral · Voxtral 3'
-    : provider === 'xai'
-      ? 'xAI · Grok Voice'
-      : 'OpenAI · GPT Live';
+
+const providers = {
+  openai: { name: 'OpenAI', label: 'OpenAI · GPT Live', key: 'OPENAI_API_KEY' },
+  mistral: { name: 'Mistral', label: 'Mistral · Voxtral 3', key: 'MISTRAL_API_KEY' },
+  xai: { name: 'xAI', label: 'xAI · Grok Voice', key: 'XAI_API_KEY' },
+  localive: { name: 'Localive', label: 'Localive', key: 'LOCALIVE_API_KEY' },
+} as const satisfies Record<VoiceProvider, { name: string; label: string; key: string }>;
+
+export const voiceProviderLabel = (provider: VoiceProvider) => providers[provider].label;
 /** Nom court du fournisseur, pour les messages (« Clé xAI absente »). */
-export const voiceProviderName = (provider: VoiceProvider) =>
-  provider === 'mistral' ? 'Mistral' : provider === 'xai' ? 'xAI' : 'OpenAI';
+export const voiceProviderName = (provider: VoiceProvider) => providers[provider].name;
 /** Variable de la clé du fournisseur vocal. */
-export const voiceProviderKey = (provider: VoiceProvider) =>
-  provider === 'mistral'
-    ? 'MISTRAL_API_KEY'
-    : provider === 'xai'
-      ? 'XAI_API_KEY'
-      : 'OPENAI_API_KEY';
+export const voiceProviderKey = (provider: VoiceProvider) => providers[provider].key;
+export const voiceProviderRequiresKey = (provider: VoiceProvider) => provider !== 'localive';
+/** Le miroir parle en WebRTC aux serveurs Live et en PCM au relais Mistral ou xAI. */
+export const usesLiveProtocol = (provider: VoiceProvider) =>
+  provider === 'openai' || provider === 'localive';
+
 export function isVoiceProvider(value: unknown): value is VoiceProvider {
-  return value === 'openai' || value === 'mistral' || value === 'xai';
+  return VOICE_PROVIDERS.some((provider) => provider === value);
 }
 
 /** Voix de Grok Voice (xAI) proposées dans l'administration, avec leur style annoncé par xAI. */

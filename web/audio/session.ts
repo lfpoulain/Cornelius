@@ -108,7 +108,7 @@ export function createAudioSession(
       body: JSON.stringify({ scope, type }),
       signal: abort.signal,
     });
-  // The advanced buffer replays the opening speech once OpenAI has started the session.
+  // The advanced buffer replays the opening speech once the Live session has started.
   const replayBuffer = () => {
     if (enabled && advancedBuffer && !closing && !disposed) connection.playAudio();
   };
@@ -208,25 +208,26 @@ export function createAudioSession(
         started = true;
         replayBuffer();
         measure('audio_demarrage', performance.now() - beganAt);
+        // Nom historique de la mesure WebRTC, conservé pour scripts/mesures.ts.
         if (remoteBeganAt !== null) measure('audio_openai', performance.now() - remoteBeganAt);
         reportDiagnostic(
           'connected',
-          'session OpenAI démarrée',
+          'session Live démarrée',
           undefined,
           scope.interactionId ?? undefined,
         );
         // Secours si le canal de contrôle du serveur n’a pas déjà confirmé le démarrage.
         void status('started').catch(fail);
       }
-      if (event.type === 'error') fail(new Error(event.error?.message ?? 'Erreur du canal OpenAI'));
+      if (event.type === 'error') fail(new Error(event.error?.message ?? 'Erreur du canal Live'));
       if (event.type === 'session.closed') silence();
     } catch (error) {
       fail(error);
     }
   };
-  events.onclose = () => fail(new Error('Canal de données OpenAI fermé'));
+  events.onclose = () => fail(new Error('Canal de données Live fermé'));
 
-  /** Micro, compteur d’entrée et flux VAD local, en parallèle de la négociation OpenAI. */
+  /** Micro, compteur d’entrée et flux VAD local, en parallèle de la négociation WebRTC. */
   async function capture() {
     const microphoneAt = performance.now();
     const stream = await connection.microphone();
@@ -307,7 +308,7 @@ export function createAudioSession(
       const sdp = await connection.offer();
       if (disposed || closing) return;
       measure('audio_preparation_locale', performance.now() - beganAt);
-      stage = 'création de session OpenAI via le serveur';
+      stage = 'création de session Live via le serveur';
       report('start');
       remoteBeganAt = performance.now();
       const answer = await request<{ transport: { sdp: string } }>('/api/media/offer', {
@@ -316,7 +317,7 @@ export function createAudioSession(
         signal: abort.signal,
       });
       measure('audio_reponse_serveur', performance.now() - remoteBeganAt);
-      stage = 'application de la réponse WebRTC OpenAI';
+      stage = 'application de la réponse WebRTC du serveur Live';
       if (!disposed && !closing)
         await peer.setRemoteDescription({ type: 'answer', sdp: answer.transport.sdp });
     } catch (error) {
@@ -333,7 +334,7 @@ export function createAudioSession(
   }
   return {
     silence,
-    /** Le serveur annonce l’écoute : OpenAI a démarré, le tampon avancé peut être rejoué. */
+    /** Le serveur annonce l’écoute : la session Live a démarré, le tampon avancé peut être rejoué. */
     ready() {
       serverReady = true;
       replayBuffer();

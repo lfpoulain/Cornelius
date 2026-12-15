@@ -48,11 +48,43 @@ function Test-CorneliusProcess {
   return [bool](Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)
 }
 
+# Un port occupé ou un PID réutilisé après un redémarrage ne prouve rien. Vérifier la
+# commande et le chemin du programme avant de le réutiliser ou de l'arrêter.
+function Test-CorneliusCommand {
+  param($Process, [string]$Name, [switch]$Tracked)
+  if (-not $Process -or -not $Process.CommandLine) { return $false }
+  $command = $Process.CommandLine.Replace('/', '\')
+  switch ("$Name/$($Process.Name)") {
+    'backend/node.exe' { $scriptPath = 'server\index.ts' }
+    'frontend/node.exe' { $scriptPath = 'node_modules\vite\bin\vite.js' }
+    'perception/python.exe' { $scriptPath = 'perception\worker.py' }
+    'image/python.exe' { $scriptPath = 'image_generation\worker.py' }
+    default { return $false }
+  }
+  $path = [regex]::Escape((Join-Path $Root $scriptPath))
+  if ($Name -eq 'backend' -and $command -notmatch '\s--import tsx\s') { return $false }
+  if ($command -match ('\s"?' + $path + '"?(?:\s|$)')) { return $true }
+  # Anciennes versions : les deux commandes Node avaient un chemin relatif. Accepter
+  # uniquement la commande exacte et le PID enregistré par cette installation.
+  if (-not $Tracked) { return $false }
+  if ($Name -eq 'backend') {
+    return $command -match '\s--env-file-if-exists=\.env --import tsx server\\index\.ts$'
+  }
+  return $Name -eq 'frontend' -and $command -match '\snode_modules\\vite\\bin\\vite\.js --host 127\.0\.0\.1$'
+}
+
+function Test-CorneliusService {
+  param([int]$ProcessId, [string]$Name, [switch]$Tracked)
+  if ($ProcessId -le 0) { return $false }
+  $process = Get-CimInstance Win32_Process -Filter "ProcessId = $ProcessId" -ErrorAction SilentlyContinue
+  return Test-CorneliusCommand -Process $process -Name $Name -Tracked:$Tracked
+}
+
 function Stop-CorneliusTree {
-  param([int]$ProcessId)
-  if (-not (Test-CorneliusProcess -ProcessId $ProcessId)) { return $false }
+  param([int]$ProcessId, [string]$Name, [switch]$Tracked)
+  if (-not (Test-CorneliusService -ProcessId $ProcessId -Name $Name -Tracked:$Tracked)) { return $false }
   & taskkill.exe /PID $ProcessId /T /F 2>&1 | Out-Null
-  return $true
+  return $LASTEXITCODE -eq 0
 }
 
 function Get-CorneliusPortOwner {
@@ -64,22 +96,11 @@ function Get-CorneliusPortOwner {
 }
 
 function Get-CorneliusWorkerPids {
+  param([string]$Name = 'perception')
   $workerPids = @()
   $processes = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue
   foreach ($process in $processes) {
-    # Chemin absolu de CETTE installation : une autre copie de Cornelius n'est jamais touchée.
-    if ($process.CommandLine -and $process.CommandLine -like "*$(Join-Path $Root 'perception\worker.py')*") {
-      $workerPids += [int]$process.ProcessId
-    }
-  }
-  return $workerPids
-}
-
-function Get-CorneliusImageWorkerPids {
-  $workerPids = @()
-  $processes = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue
-  foreach ($process in $processes) {
-    if ($process.CommandLine -and $process.CommandLine.Replace('/', '\') -like "*$(Join-Path $Root 'image_generation\worker.py')*") {
+    if (Test-CorneliusCommand -Process $process -Name $Name) {
       $workerPids += [int]$process.ProcessId
     }
   }
@@ -91,6 +112,8 @@ function Get-CorneliusImageWorkerPids {
 # ligne l'emporte (le serveur écoute sur celle-là).
 function Get-CorneliusEnvNumber {
   param([string]$Name, [int]$Default)
+  $inherited = [Environment]::GetEnvironmentVariable($Name)
+  if ($inherited -match '^\d+$') { return [int]$inherited }
   $value = $Default
   $envFile = Join-Path $Root '.env'
   if (Test-Path -LiteralPath $envFile) {
@@ -276,18 +299,21 @@ function Invoke-CorneliusBuild {
 function Wait-CorneliusHttp {
   param([string]$Url, [int]$TimeoutSeconds = 60, [System.Diagnostics.Process]$Process = $null)
   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  $health = $Url.EndsWith('/api/health')
   while ((Get-Date) -lt $deadline) {
     # Un processus déjà terminé ne répondra jamais : inutile d'attendre la fin du délai.
     if ($Process -and $Process.HasExited) { return $false }
     try {
       $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 5
-      if ($response.StatusCode -gt 0) { return $true }
+      if (-not $health) { return $true }
+      $body = $response.Content | ConvertFrom-Json -ErrorAction Stop
+      if ($body.status -eq 'ok' -and $body.version -is [string]) { return $true }
     } catch {
       # Une réponse HTTP d'erreur (401…) prouve que le serveur écoute. Sous PowerShell 7,
       # un refus de connexion n'a pas de propriété Response : la lire directement échouerait
       # en mode strict.
       $response = $_.Exception.PSObject.Properties['Response']
-      if ($response -and $response.Value) { return $true }
+      if (-not $health -and $response -and $response.Value) { return $true }
     }
     Start-Sleep -Milliseconds 500
   }
@@ -327,12 +353,15 @@ function Start-CorneliusBackend {
   param([hashtable]$State, [int]$Port, [string]$Node)
   $backendPid = Get-CorneliusPortOwner -Port $Port
   if ($backendPid -gt 0 -and (Test-CorneliusProcess -ProcessId $backendPid)) {
+    if (-not (Test-CorneliusService -ProcessId $backendPid -Name 'backend' -Tracked:($State['backend'] -eq $backendPid))) {
+      throw "Port $Port déjà occupé (PID $backendPid). Choisissez un autre PORT dans .env."
+    }
     $State['backend'] = $backendPid
     Write-Host "Backend déjà actif sur le port $Port (PID $backendPid)."
     return $null
   }
   $process = Start-CorneliusService -Name 'backend' -FilePath $Node `
-    -Arguments @('--env-file-if-exists=.env', '--import', 'tsx', 'server/index.ts') -WorkingDirectory $Root
+    -Arguments @('--env-file-if-exists=.env', '--import', 'tsx', "`"$(Join-Path $Root 'server\index.ts')`"") -WorkingDirectory $Root
   $State['backend'] = $process.Id
   Write-Host "Backend lancé (PID $($process.Id))."
   return $process

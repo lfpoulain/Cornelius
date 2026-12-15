@@ -31,7 +31,7 @@
 
 Cornelius transforme un écran, tel quel ou glissé derrière un miroir sans tain, en assistant pour toute la famille. Il reconnaît qui se présente devant lui, ouvre la conversation quand on le regarde ou qu’on l’appelle par son nom, et répond à la voix avec des cartes qui s’affichent sur le miroir : la météo, le prochain bus, la lumière du salon, un souvenir, une image…
 
-Par défaut, la caméra, les visages et l’écoute du mot d’appel restent sur le serveur Cornelius. En option, [la caméra du navigateur](docs/fonctionnalites/camera-navigateur.md) envoie ses images au serveur sur le réseau local chiffré, pour la même analyse locale. Seule la conversation passe par OpenAI, et seulement quand elle est ouverte.
+Par défaut, la caméra, les visages et l’écoute du mot d’appel restent sur le serveur Cornelius. En option, [la caméra du navigateur](docs/fonctionnalites/camera-navigateur.md) envoie ses images au serveur sur le réseau local chiffré, pour la même analyse locale. Vous choisissez le [service qui écoute et répond](docs/fonctionnalites/fournisseur-vocal.md). La mémoire, les images et les intégrations ont leurs propres destinataires.
 
 ## ✨ Ce que fait Cornelius
 
@@ -43,7 +43,7 @@ Par défaut, la caméra, les visages et l’écoute du mot d’appel restent sur
     </td>
     <td width="50%" valign="top">
       <h4>👋 Il sait quand on lui parle</h4>
-      Il ouvre la conversation quand une personne se présente, le regarde ou dit « Cornelius ». Le modèle du mot d’appel est fourni et tourne en local.
+      Il ouvre la conversation quand une personne se présente, le regarde ou dit « Cornelius ». L’écoute du mot d’appel est locale. Elle fonctionne sans mémoriser votre voix.
     </td>
   </tr>
   <tr>
@@ -93,12 +93,14 @@ Par défaut, la caméra, les visages et l’écoute du mot d’appel restent sur
 | | |
 |---|---|
 | 💻 **Ordinateur** | x86-64 ou ARM64 sous Linux (Debian, Ubuntu, Arch ou une dérivée), Windows 10 et 11, ou un [Raspberry Pi 4 ou 5](docs/installation/raspberry-pi.md) sous Raspberry Pi OS 64 bits (sans vision locale ni images locales) |
-| 🎥 **Matériel** | une webcam, un micro, des haut-parleurs et un écran (seul, ou derrière un miroir sans tain) |
+| 🎥 **Matériel** | un micro, des haut-parleurs et un écran. Une caméra pour le regard, la présence, les visages ou la vision |
 | 🛠️ **Logiciels** | Node.js 24 (24.2 ou plus récent), Python 3.12 et Git |
-| 🔑 **Clé OpenAI** | d’un compte payant : sans elle, Cornelius ne peut pas parler |
+| 🔑 **Conversation** | Localive sur votre réseau, une clé pour OpenAI (par défaut), Mistral ou xAI, ou un [serveur Live compatible](docs/fonctionnalites/fournisseur-vocal.md) |
 | ➕ **En option** | une carte graphique pour la vision et les images, un jeton [Météo Concept](https://api.meteo-concept.com/) pour la météo, un jeton [PRIM](https://prim.iledefrance-mobilites.fr/) pour les transports d’Île-de-France, des [satellites audio](docs/fonctionnalites/satellites.md) (Waveshare ESP32-S3-AUDIO-Board) pour parler à Cornelius depuis d’autres pièces |
 
 ## 🚀 Installer
+
+Les commandes ci-dessous préparent la caméra et l’écoute du mot **« Cornelius »**. Pour commencer au regard, retirez `--wake` ou `-Wake`. Pour reconnaître aussi **qui** dit « Cornelius », remplacez l’option par `--voice` ou `-Voice`. Vous pourrez le faire plus tard. [Toutes les commandes par usage](scripts/README.md).
 
 ### 🐧 Linux
 
@@ -121,14 +123,20 @@ node --version
 Lancez ensuite l’installation. Elle installe Node.js 24 avec fnm, les dépendances, la perception et ses modèles, puis crée deux services qui démarrent avec la session :
 
 ```sh
-scripts/install-linux.sh --system-deps --systemd
+scripts/install-linux.sh --system-deps --wake --systemd
 ```
 
 Sans l’option `--systemd`, démarrez ensuite avec `scripts/start.sh`. Toutes les options : [Installer sous Linux](docs/installation/linux.md).
 
 ### 🪟 Windows
 
-Il n’y a pas d’installateur : l’installation se fait en une dizaine de commandes PowerShell. Suivez [Installer sous Windows](docs/installation/windows.md).
+Une fois les [prérequis Windows](docs/installation/windows.md) installés, ouvrez PowerShell et lancez ces commandes.
+
+```powershell
+git clone https://github.com/lfpoulain/Cornelius.git
+cd Cornelius
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Wake
+```
 
 ### 🏠 Home Assistant
 
@@ -136,10 +144,10 @@ Avec Home Assistant OS, Cornelius peut tourner comme add-on sur la box, le miroi
 
 ### 🔑 Après l’installation
 
-Ouvrez l’administration et collez votre clé OpenAI dans **Clés et accès → Clés et jetons** : elle compte tout de suite.
+Démarrez Cornelius puis ouvrez l’administration. Dans **Mise en route → Choisir le fournisseur**, choisissez votre service vocal. Avec **Localive**, vérifiez son adresse et choisissez une voix. Avec OpenAI, Mistral ou xAI, enregistrez la clé du service choisi. Validez un changement avec **Utiliser…**.
 
 > [!IMPORTANT]
-> Le mot de passe de départ de l’administration est `cornelius`. Changez-le tout de suite dans **Clés et accès → Mot de passe administrateur**.
+> Si l’administration utilise encore le mot de passe de départ `cornelius`, changez-le tout de suite dans **Clés et accès → Mot de passe administrateur**.
 
 ## ▶️ Lancer
 
@@ -165,11 +173,10 @@ Ouvrez ensuite, dans un navigateur de la même machine :
 
 ## 👣 Premiers pas
 
-1. Connectez-vous à l’administration et lisez la rubrique **Mise en route**.
-2. Choisissez la caméra dans **Caméra et reconnaissance**.
-3. Cliquez sur **Activer et ouvrir le miroir** et acceptez l’accès au micro.
-4. Ajoutez les personnes du foyer et mémorisez leur visage dans **Le foyer et les visages**.
-5. Choisissez ce qui ouvre la conversation dans **Quand il écoute**, puis dites « Cornelius » !
+1. Dans **Quand il écoute**, choisissez **« Cornelius »** puis **Tout le monde**. Pour démarrer au regard, gardez le choix initial et sélectionnez une caméra dans **Caméra et reconnaissance**.
+2. Revenez dans **Mise en route**, cliquez sur **Activer et ouvrir le miroir** et autorisez le micro.
+3. Dites « Cornelius » ou regardez le miroir, attendez « Je vous écoute… » et posez votre question.
+4. Si vous souhaitez un accueil personnalisé, ajoutez ensuite une personne dans **Le foyer et les visages**.
 
 Le pas à pas complet est dans [Premier démarrage](docs/installation/premier-demarrage.md).
 
@@ -189,17 +196,17 @@ Toute la documentation part de [l’index](docs/README.md).
 ## 🔒 Confidentialité
 
 - 🎥 Les images et les signatures de visage sont analysées sur le serveur Cornelius. Avec la caméra du navigateur, les images traversent le réseau local chiffré sans être enregistrées.
-- 🎙️ Le mot « Cornelius » est reconnu en local : en veille, le son ne quitte pas l’ordinateur.
-- 💬 La voix et le texte partent chez OpenAI seulement pendant une conversation. Cornelius n’enregistre ni image, ni son, ni transcription sur le disque.
+- 🎙️ Le mot « Cornelius » est reconnu en local : en veille, le micro du miroir ou du satellite transmet le son au serveur Cornelius.
+- 💬 Pendant la conversation, votre service vocal reçoit le son et le contexte. Après la conversation, le [fournisseur mémoire](docs/fonctionnalites/memoire.md) peut recevoir les paroles transcrites des personnes qui l’autorisent. Les empreintes vocales et les signatures des visages restent sur le serveur.
 
 > [!CAUTION]
-> Le dossier `data/` (base de données, signatures des visages, souvenirs) et le fichier `.env` ne doivent jamais être publiés.
+> Le dossier `data/` (base de données, signatures des visages, empreintes vocales, souvenirs) et le fichier `.env` ne doivent jamais être publiés.
 
 Le détail est dans [Confidentialité](docs/reference/confidentialite.md).
 
 ## 🎙️ Le mot d’appel « Cornelius »
 
-Le modèle qui reconnaît « Cornelius » est fourni dans `models/cornelius.onnx`, prêt à l’emploi. Il a été entraîné à partir de voix françaises de synthèse avec [wakeword-generator](https://github.com/lfpoulain/wakeword-generator), notre générateur de mots d’appel en français, publié à part. Vous pouvez vous en servir pour entraîner votre propre version, ou un tout autre mot.
+Le modèle qui reconnaît « Cornelius » est fourni dans `models/cornelius.onnx`, à utiliser avec l’option d’installation `--wake` ou `-Wake`. Il a été entraîné à partir de voix françaises de synthèse avec [wakeword-generator](https://github.com/lfpoulain/wakeword-generator), notre générateur de mots d’appel en français, publié à part. Vous pouvez vous en servir pour entraîner votre propre version, ou un tout autre mot.
 
 ## 📜 Licence
 

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { DEFAULT_ADMIN_PASSWORD } from '../server/config.js';
 
 const path = '.env';
@@ -19,21 +20,27 @@ if (!existsSync(path)) {
   );
   console.info('Configuration locale créée dans .env.');
 } else {
-  let value = readFileSync(path, 'utf8');
-  value = value.replace(/^CORNELIUS_(?:ADMIN|KIOSK)_TOKEN=.*\r?\n?/gm, '');
-  if (!/^CORNELIUS_ADMIN_PASSWORD=.+$/m.test(value))
-    value =
-      value.replace(/^CORNELIUS_ADMIN_PASSWORD=.*\r?\n?/m, '') +
-      '\nCORNELIUS_ADMIN_PASSWORD=' +
-      defaultPassword +
-      '\n';
-  if (!/^CORNELIUS_PERCEPTION_TOKEN=.+$/m.test(value))
-    value =
-      value.replace(/^CORNELIUS_PERCEPTION_TOKEN=.*\r?\n?/m, '') +
-      '\nCORNELIUS_PERCEPTION_TOKEN=' +
-      randomBytes(32).toString('base64url') +
-      '\n';
-  if (!/^OPENAI_API_KEY=/m.test(value)) value += 'OPENAI_API_KEY=\n';
-  writeFileSync(path, value, { mode: 0o600 });
-  console.info('Configuration conservée ; mot de passe et champs matériels vérifiés.');
+  const original = readFileSync(path, 'utf8');
+  let value = original
+    .replace(/^\uFEFF/, '')
+    .replace(/^CORNELIUS_(?:ADMIN|KIOSK)_TOKEN=.*\r?\n?/gm, '');
+  // Les mêmes règles que le serveur, y compris « export », espaces, guillemets et doublons.
+  const env = parseEnv(value);
+  const missing = [];
+  if (!env.CORNELIUS_ADMIN_PASSWORD) {
+    value = value.replace(/^CORNELIUS_ADMIN_PASSWORD=(?:\r?\n|$)/gm, '');
+    missing.push('CORNELIUS_ADMIN_PASSWORD=' + defaultPassword);
+  }
+  if (!env.CORNELIUS_PERCEPTION_TOKEN) {
+    value = value.replace(/^CORNELIUS_PERCEPTION_TOKEN=(?:\r?\n|$)/gm, '');
+    missing.push('CORNELIUS_PERCEPTION_TOKEN=' + randomBytes(32).toString('base64url'));
+  }
+  if (env.OPENAI_API_KEY === undefined) missing.push('OPENAI_API_KEY=');
+  if (missing.length) {
+    const newline = original.includes('\r\n') ? '\r\n' : '\n';
+    if (value && !value.endsWith('\n')) value += newline;
+    value += missing.join(newline) + newline;
+  }
+  if (value !== original) writeFileSync(path, value, { mode: 0o600 });
+  console.info('Configuration conservée. Mot de passe et champs matériels vérifiés.');
 }

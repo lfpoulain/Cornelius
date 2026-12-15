@@ -2,6 +2,7 @@ import { createProviderAudioSession } from './provider-session';
 import { reportDiagnostic } from '../diagnostics';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { MirrorState } from '../../shared/types';
+import { usesLiveProtocol } from '../../shared/voice-provider';
 import {
   invalidateAudioPreparation,
   audioPreparation,
@@ -82,10 +83,9 @@ export function useVoice(state: MirrorState | null, fresh: boolean) {
       if (existing) active.current = existing;
       else if (fresh && scope.phase === 'connecting') {
         try {
-          const create =
-            state?.voiceProvider && state.voiceProvider !== 'openai'
-              ? createProviderAudioSession
-              : createAudioSession;
+          const create = usesLiveProtocol(state?.voiceProvider ?? 'openai')
+            ? createAudioSession
+            : createProviderAudioSession;
           const audio = create(
             sessionScope,
             (kind) => {

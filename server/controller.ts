@@ -1,4 +1,5 @@
 import { cleanEndPhrases } from './live/conversation-end.js';
+import type { LocaliveSettings } from '../shared/localive.js';
 import type { VoiceProvider } from '../shared/voice-provider.js';
 import { DEFAULT_CARD_SETTINGS, type CardSettings } from '../shared/cards.js';
 import { ORB_SCALE_DEFAULT } from '../shared/display.js';
@@ -65,7 +66,7 @@ export interface SessionPreferencesStore {
   getOrbScale?(): number;
   setOrbScale?(scale: number): void;
   getVoiceProvider?(): VoiceProvider;
-  setVoiceProvider?(provider: VoiceProvider): void;
+  setVoiceProvider?(provider: VoiceProvider, settings?: LocaliveSettings): void;
   getSpeechVoice?(): LiveVoice;
   setSpeechVoice?(voice: LiveVoice): void;
   getCardSettings?(): CardSettings;
@@ -207,6 +208,10 @@ export class SessionController {
   setFaceEnrollmentProjection(project: () => boolean): void {
     this.faceEnrollmentProjection = project;
   }
+  private voiceEnrollmentProjection: (() => boolean) | null = null;
+  setVoiceEnrollmentProjection(project: () => boolean): void {
+    this.voiceEnrollmentProjection = project;
+  }
   private voice: VoiceActivity = { phase: 'idle', startedAt: 0, endsAt: null };
   private setup: MirrorSetup = { openaiKey: false, perception: false };
 
@@ -239,8 +244,10 @@ export class SessionController {
     return this.rawObservation?.observedAt ?? null;
   }
   memoryProfileId(): string | null {
+    const profile = this.dataProfile();
+    if (!profile) return null;
     // Satellite : le profil rattaché à sa pièce (choisi dans l’administration), ou personne.
-    if (this.satelliteSession()) return this.profile?.id ?? null;
+    if (this.satelliteSession()) return profile.id;
     const input = this.rawObservation;
     if (
       !input ||
@@ -248,11 +255,10 @@ export class SessionController {
       !input.presence ||
       this.now() - input.observedAt >= limits.sensorMs ||
       input.people.length !== 1 ||
-      !this.profile ||
-      input.people[0]!.profileId !== this.profile.id
+      input.people[0]!.profileId !== profile.id
     )
       return null;
-    return this.profile.id;
+    return profile.id;
   }
   private retiredProducers = new Set<string>();
   // Visage suivi qui porte le profil automatique, et dernière fois qu’il a été reconnu.
@@ -481,7 +487,22 @@ export class SessionController {
   isCameraConfirms(): boolean {
     return this.cameraConfirms;
   }
+
+  /** La caméra accompagne la voix reconnue pendant la conversation, même après confirmation. */
+  voiceNeedsCamera(): boolean {
+    return this.voiceProfileId !== null && (this.cameraConfirms || this.identityProvisional);
+  }
+
+  /** Une conversation peut déjà avoir transmis le contexte personnel au fournisseur. */
+  cameraConfirmationConflict(enabled: boolean): string | null {
+    return enabled !== this.cameraConfirms && !['idle', 'blocked'].includes(this.session.phase)
+      ? 'Terminez la conversation avant de changer la confirmation par le visage.'
+      : null;
+  }
+
   setCameraConfirms(enabled: boolean): void {
+    const conflict = this.cameraConfirmationConflict(enabled);
+    if (conflict) throw new Error(conflict);
     this.cameraConfirms = enabled;
   }
 
@@ -554,6 +575,7 @@ export class SessionController {
       setup: { ...this.setup },
       openaiBlocked: this.isOpenAIBlocked(),
       privacyMode: this.privacyMode,
+      privacyBlocked: this.crowdedPrivacy(),
       advancedAudioBuffer: this.advancedAudioBuffer,
       orbScale: this.orbScale,
       screensaver: {
@@ -638,6 +660,7 @@ export class SessionController {
     if (this.playerProjection) state.player = this.playerProjection() ?? null;
     if (this.announceProjection) state.announcement = this.announceProjection() ?? null;
     if (this.faceEnrollmentProjection) state.faceEnrollment = this.faceEnrollmentProjection();
+    if (this.voiceEnrollmentProjection) state.voiceEnrollment = this.voiceEnrollmentProjection();
     return structuredClone({
       schemaVersion: 1,
       type: 'state',
@@ -829,7 +852,10 @@ export class SessionController {
       this.close('Mode vie privée : plusieurs personnes.');
     }
     if (this.absenceExpired(now)) this.departure();
-    else if (this.selection !== 'explicit') this.selectProfile(people, stable, now);
+    else if (this.selection !== 'explicit') {
+      this.selectProfile(people, stable, now);
+      this.confirmVoiceProfile(input.people);
+    }
     if (
       input.people.length > 0 &&
       this.session.phase === 'idle' &&
@@ -862,7 +888,7 @@ export class SessionController {
     const running = ['connecting', 'ready'].includes(this.session.phase);
     const people = input.health === 'ok' ? input.people : [];
     // Mot d’appel en attente : un membre du foyer reconnu par la caméra ouvre la conversation.
-    if (this.isWakeCheckPending() && this.session.phase === 'idle') {
+    if (this.isWakeCheckPending() && this.isWakeListening() && !this.crowdedPrivacy()) {
       const member = people
         .map((person) => (person.profileId ? this.profiles.get(person.profileId) : undefined))
         .find((profile) => profile);
@@ -909,23 +935,13 @@ export class SessionController {
         this.changeProfile(profile, 'automatic');
       }
     }
-    // La voix a reconnu la personne et la caméra voit une seule personne, encore inconnue : c’est
-    // elle. Le miroir affiche son prénom et la mémoire lui attribue la conversation.
     // Caméra seulement au mot d’appel : hors conversation, ses dernières images (le temps qu’elle
     // s’éteigne) ne montrent personne, au lieu d’une « Personne inconnue » sans profil.
     if (this.cameraOnWake && this.session.phase === 'idle' && this.observation)
       this.observation = { ...this.observation, presence: false, people: [] };
-    // La caméra confirme le visage de la personne reconnue à la voix : on lève la retenue et
-    // la session gagne ses données personnelles, sans redémarrer (chemin identify existant).
-    if (
-      this.identityProvisional &&
-      this.profile !== null &&
-      ['connecting', 'ready'].includes(this.session.phase) &&
-      people.some((person) => person.profileId === this.profile!.id)
-    ) {
-      this.identityProvisional = false;
-      this.transport.identify?.(this.scope());
-    }
+    this.confirmVoiceProfile(people);
+    // Le prénom peut apparaître sur le miroir sans que la caméra ait confirmé le visage.
+    // La mémoire se fie à l’observation brute, jamais à cette projection pour l’affichage.
     const only = this.observation?.people.length === 1 ? this.observation.people[0]! : null;
     if (
       ['connecting', 'ready', 'closing'].includes(this.session.phase) &&
@@ -937,6 +953,19 @@ export class SessionController {
     )
       only.profileId = this.voiceProfileId;
     this.publish();
+  }
+
+  private confirmVoiceProfile(people: PerceptionObservation['people']): void {
+    if (
+      this.identityProvisional &&
+      this.profile !== null &&
+      ['connecting', 'ready'].includes(this.session.phase) &&
+      !this.crowdedPrivacy() &&
+      people.some((person) => person.profileId === this.profile!.id)
+    ) {
+      this.identityProvisional = false;
+      this.transport.identify?.(this.scope());
+    }
   }
 
   /** Profil automatique : la personne reconnue, en tolérant un nouveau suivi du même visage. */
@@ -1042,6 +1071,10 @@ export class SessionController {
     restart = true,
   ): void {
     this.selection = selection;
+    if (profile?.id !== this.voiceProfileId) {
+      this.voiceProfileId = null;
+      this.identityProvisional = false;
+    }
     if (this.profile?.id === profile?.id) return;
     this.profileTrackId = null;
     this.profileSeenAt = null;
@@ -1185,8 +1218,8 @@ export class SessionController {
     this.publish();
   }
 
-  setVoiceProvider(provider: VoiceProvider): void {
-    this.preferences?.setVoiceProvider?.(provider);
+  setVoiceProvider(provider: VoiceProvider, settings?: LocaliveSettings): void {
+    this.preferences?.setVoiceProvider?.(provider, settings);
     this.voiceProvider = provider;
     this.publish();
   }
@@ -1266,9 +1299,8 @@ export class SessionController {
     if (this.diagnostic === unknownPersonDiagnostic) this.diagnostic = null;
     if (
       enabled &&
-      this.session.mode !== 4 &&
       ['connecting', 'ready'].includes(this.session.phase) &&
-      !this.knownPersonPresent()
+      (this.session.mode === 4 ? this.profile === null : !this.knownPersonPresent())
     ) {
       this.reopenAfterClose = null;
       this.close('Ouverture réservée aux personnes reconnues.');
@@ -1424,7 +1456,7 @@ export class SessionController {
   /**
    * Reconnaissance du locuteur : la voix qui a dit « Cornelius » choisit le profil
    * avant l’ouverture. Un choix explicite et un visage reconnu devant le miroir l’emportent.
-   * La voix personnalise seulement (mémoire, sources) : elle ne prouve pas l’identité.
+   * La voix seule ne suffit jamais à alimenter la mémoire du miroir.
    */
   private applyVoiceSpeaker(speaker: { profileId: string | null } | undefined): void {
     if (!speaker?.profileId || this.selection === 'explicit') return;
@@ -1432,12 +1464,15 @@ export class SessionController {
     if (this.session.mode !== 4 && this.observation?.people.some((person) => person.profileId))
       return;
     const profile = this.profiles.get(speaker.profileId);
-    if (profile) {
-      this.changeProfile(profile, 'automatic', false);
-      this.voiceProfileId = profile.id;
-      // La voix seule ouvre en provisoire quand le foyer veut que la caméra confirme le visage.
-      this.identityProvisional = this.cameraConfirms;
-    }
+    if (profile) this.selectVoiceProfile(profile);
+  }
+
+  private selectVoiceProfile(profile: Profile): void {
+    // changeProfile peut transmettre le contexte au fournisseur immédiatement. Le choix de
+    // confidentialité doit déjà s’appliquer quand le transport consulte dataProfile().
+    this.voiceProfileId = profile.id;
+    this.identityProvisional = this.cameraConfirms;
+    this.changeProfile(profile, 'automatic', false);
   }
 
   /**
@@ -1446,13 +1481,12 @@ export class SessionController {
    */
   voiceIdentified(interactionId: string, profileId: string | null): void {
     if (!profileId || interactionId !== this.session.interactionId) return;
-    if (this.profile !== null || this.selection === 'explicit') return;
+    if (this.satelliteSession() || !['connecting', 'ready'].includes(this.session.phase)) return;
+    if (this.profile !== null || this.selection === 'explicit' || this.crowdedPrivacy()) return;
     if (this.session.mode !== 1 && this.session.mode !== 4) return;
     const profile = this.profiles.get(profileId);
     if (!profile) return;
-    this.changeProfile(profile, 'automatic');
-    this.voiceProfileId = profile.id;
-    this.identityProvisional = this.cameraConfirms;
+    this.selectVoiceProfile(profile);
     this.publish();
   }
 
@@ -1489,9 +1523,22 @@ export class SessionController {
       } catch {
         // A lost browser notification must not block the accepted session.
       }
-    } else this.startupWakeAt = previousWakeAt;
+    } else {
+      this.startupWakeAt = previousWakeAt;
+      this.clearUnadmittedSpeaker();
+    }
     this.publish();
     return accepted;
+  }
+
+  /** Une identité proposée pour un mot d’appel refusé ne vaut pas pour le suivant. */
+  private clearUnadmittedSpeaker(): void {
+    if (
+      this.session.interactionId === null &&
+      this.selection === 'automatic' &&
+      (this.session.mode === 4 || this.voiceProfileId !== null)
+    )
+      this.changeProfile(null, 'household', false);
   }
 
   /**
@@ -1572,10 +1619,12 @@ export class SessionController {
 
   /** Plusieurs personnes devant la caméra alors que le mode vie privée l’interdit. */
   private crowdedPrivacy(): boolean {
-    // La voix seule ne dispose pas d'une observation vidéo pour compter les personnes.
-    return (
-      this.session.mode !== 4 && this.privacyMode && (this.observation?.people.length ?? 0) > 1
-    );
+    if (!this.privacyMode) return false;
+    // Au mot d’appel, l’image peut être masquée à l’écran en veille. Une image de groupe
+    // récente bloque l’accès dès la première détection, sans attendre la fermeture de session.
+    if (this.session.mode === 4)
+      return this.sensorHealthy() && (this.rawObservation?.people.length ?? 0) > 1;
+    return (this.observation?.people.length ?? 0) > 1;
   }
 
   /**
@@ -1601,6 +1650,12 @@ export class SessionController {
     if (this.wakeWordEnabled && source === 'automatic') return;
     if (this.crowdedPrivacy()) {
       this.diagnostic = privacyDiagnostic;
+      return;
+    }
+    // Le bouton Démarrer et le déclencheur externe suivent le même public que le mot.
+    // Le mot d’appel, lui, peut déjà avoir sélectionné un membre par la voix ou le visage.
+    if (this.session.mode === 4 && this.knownPeopleOnly && !this.profile) {
+      this.diagnostic = unknownPersonDiagnostic;
       return;
     }
     const trigger = this.triggerKey(source);
@@ -1818,22 +1873,23 @@ export class SessionController {
     this.webSearchActive = false;
     this.closingAt = null;
     this.voiceIdentityUntil = null;
-    this.voiceProfileId = null;
-    this.identityProvisional = false;
     // Une conversation de satellite ne se rouvre pas d’elle-même : « Cornelius » suffit.
     const reopen = released ? null : this.reopenAfterClose;
     this.reopenAfterClose = null;
-    // Mode voix : sans caméra en veille, rien ne prouve que la personne est encore là, sauf
-    // quand la même conversation reprend avec un contexte à jour.
+    // Une reprise conserve l’identité et ses restrictions. À la fin de la conversation, une
+    // identité vocale provisoire ne doit jamais se transformer en profil confirmé.
     // Le profil d’un satellite rattaché ne vaut que pour sa conversation.
     if (
       released ||
-      (this.session.mode === 4 && this.selection === 'automatic' && reopen !== 'resume')
+      (reopen !== 'resume' &&
+        (this.identityProvisional || (this.session.mode === 4 && this.selection === 'automatic')))
     )
       this.changeProfile(null, 'household', false);
+    if (reopen !== 'resume') this.voiceProfileId = null;
     if (reopen) {
       this.consumedTrigger = null;
       this.maybeOpen(reopen);
+      if (reopen === 'resume') this.clearUnadmittedSpeaker();
     }
   }
 

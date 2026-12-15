@@ -17,14 +17,14 @@ Le module a besoin d’un jeton PRIM d’Île-de-France Mobilités (gratuit), à
 CORNELIUS_PRIM_API_KEY=votre-jeton
 ```
 
-Tant qu’il manque, la carte du module affiche « Jeton manquant » et le bouton « Ajouter une source » reste grisé.
+Sans ce jeton, le module indique « Jeton requis » avant la première source ou « Jeton manquant » si une source active en dépend. **Ajouter une source** devient disponible dès que vous enregistrez le jeton dans le module.
 
 ## Réglages d’une source
 
 Dans **Modules → Transports → Ajouter une source**, rien ne se tape à la main : deux recherches proposent des choix.
 
 1. **Arrêt** : tapez au moins trois lettres du nom de l’arrêt ou de la rue, puis Entrée ou **Chercher**. Huit propositions au plus.
-2. **Direction** : disponible après le choix de l’arrêt. La liste montre les lignes et leurs destinations ; un mot tapé la filtre. « Toutes les directions » efface ce choix pour suivre toutes les lignes de l’arrêt.
+2. **Direction** : disponible après le choix de l’arrêt. Lancez une recherche vide pour lister les destinations ou tapez un mot pour les filtrer. Validez un résultat ou effacez votre saisie avant d’enregistrer. « Toutes les directions » efface ce choix pour suivre toutes les lignes de l’arrêt.
 
 ## Limites
 

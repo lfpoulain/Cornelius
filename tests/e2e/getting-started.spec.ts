@@ -81,7 +81,7 @@ function devices(selectedId: string | null): DevicesStatus {
 }
 
 /** Le navigateur reçoit un état simulé ; le serveur de test n’est pas modifié. */
-async function simulate(page: Page, status: DevicesStatus) {
+async function simulate(page: Page, status: DevicesStatus, state: MirrorState = ready) {
   const snapshot: StateEvent = {
     schemaVersion: 1,
     type: 'state',
@@ -91,7 +91,7 @@ async function simulate(page: Page, status: DevicesStatus) {
     interactionId: null,
     profileEpoch: 0,
     contextVersion: 0,
-    state: ready,
+    state,
   };
   await page.routeWebSocket('**/events?role=admin', (route) => {
     route.send(JSON.stringify(snapshot));
@@ -100,17 +100,18 @@ async function simulate(page: Page, status: DevicesStatus) {
   await page.route('**/api/state', (route) => route.fulfill({ json: snapshot }));
 }
 
-test('sans clé OpenAI, l’administration s’ouvre sur la mise en route', async ({ page }) => {
+test('sans clé vocale, la mise en route laisse le choix du fournisseur', async ({ page }) => {
   await login(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Mise en route' })).toBeVisible();
   await expect(page).toHaveURL(/#start$/);
   await expect(page).toHaveTitle('Mise en route · Administration Cornelius');
   const steps = page.getByRole('list', { name: 'Étapes de la mise en route' });
-  const key = steps.getByRole('listitem').filter({ hasText: 'Clé OpenAI' });
+  const key = steps.getByRole('listitem').filter({ hasText: 'Fournisseur vocal' });
   // L’état est écrit en toutes lettres, pas seulement par une couleur.
   await expect(key).toContainText('À faire');
-  await expect(key).toContainText('Clés et jetons');
-  await expect(key.getByRole('button', { name: 'Saisir la clé' })).toBeVisible();
+  await expect(steps.getByText('Clé OpenAI', { exact: true })).toHaveCount(0);
+  await expect(key).toContainText('Voix et modèles');
+  await expect(key.getByRole('button', { name: 'Choisir le fournisseur' })).toBeVisible();
   // La mise en route ne porte que les étapes : les clés et les accès ont leur rubrique.
   await expect(page.locator('.admin-settings [data-slot="card-title"]')).toHaveCount(1);
   await expect(page.getByText('Tout est prêt', { exact: true })).toHaveCount(0);
@@ -120,7 +121,7 @@ test('sans clé OpenAI, l’administration s’ouvre sur la mise en route', asyn
     'data-compact',
     'true',
   );
-  await expect(page.getByText(/Collez-la dans « Clés et accès »/)).toHaveCount(1);
+  await expect(page.getByText(/Une seule suffit pour parler/)).toHaveCount(1);
   await expect(page.getByText('OPENAI_API_KEY', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /ouvrir le miroir/i })).toHaveCount(1);
   await expect(
@@ -137,7 +138,7 @@ test('sans clé OpenAI, l’administration s’ouvre sur la mise en route', asyn
   expect((await steps.boundingBox())!.y).toBeLessThan(844);
 });
 
-test('l’accès à OpenAI bloqué s’autorise depuis son étape', async ({ page }) => {
+test('l’accès aux services IA bloqué s’autorise depuis son étape', async ({ page }) => {
   await login(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Mise en route' })).toBeVisible();
   const blocked = await page.request.post('/api/admin/openai', {
@@ -150,7 +151,7 @@ test('l’accès à OpenAI bloqué s’autorise depuis son étape', async ({ pag
       .getByRole('list', { name: 'Étapes de la mise en route' })
       .getByRole('listitem')
       .filter({ hasText: 'Accès aux services IA' });
-    await step.getByRole('button', { name: 'Autoriser OpenAI', exact: true }).click();
+    await step.getByRole('button', { name: 'Autoriser les services IA', exact: true }).click();
     await expect(step).toContainText('Fait');
     await expect
       .poll(async () => (await (await page.request.get('/api/state')).json()).state.openaiBlocked)
@@ -183,16 +184,20 @@ test('une étape à faire mène à la bonne rubrique', async ({ page }) => {
   ).toBeVisible();
 });
 
-test('la clé et le mot de passe se règlent dans « Clés et accès », depuis leur étape', async ({
+test('la voix se configure dès la première étape et les clés restent accessibles', async ({
   page,
 }) => {
   await login(page);
   const steps = page.getByRole('list', { name: 'Étapes de la mise en route' });
   await steps
     .getByRole('listitem')
-    .filter({ hasText: 'Clé OpenAI' })
-    .getByRole('button', { name: 'Saisir la clé' })
+    .filter({ hasText: 'Fournisseur vocal' })
+    .getByRole('button', { name: 'Choisir le fournisseur' })
     .click();
+  await expect(page).toHaveURL(/#assistant$/);
+  await expect(page.getByLabel('Fournisseur de la conversation')).toHaveValue('openai');
+  await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Clés et accès', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Clés et accès' })).toBeVisible();
   await expect(page).toHaveURL(/#access$/);
   const titles = page.locator('.admin-settings [data-slot="card-title"]');
@@ -211,4 +216,64 @@ test('quand tout est prêt, l’arrivée reste « Quand il écoute »', async ({
     .getByRole('button', { name: 'Mise en route', exact: true })
     .click();
   await expect(page.getByText('Tout est prêt', { exact: true })).toBeVisible();
+});
+
+test('un mot d’appel fonctionnel ne demande pas l’empreinte vocale facultative', async ({
+  page,
+}) => {
+  const local = devices(null);
+  local.perception.voice = {
+    ready: false,
+    detail: 'Reconnaissance non installée. Option --voice.',
+    threshold: 0.45,
+    margin: 0.08,
+    cameraConfirms: false,
+    voices: [],
+    enrollment: null,
+    result: null,
+    history: [],
+  };
+  const state: MirrorState = {
+    ...ready,
+    session: { ...ready.session, mode: 4 },
+    opening: { trigger: 'voice', audience: 'everyone', recognizeVoice: false },
+    wakeWord: { ready: true, enabled: true, detail: null },
+  };
+  await simulate(page, local, state);
+  await login(page, '/admin#start');
+  await expect(page.getByText('Tout est prêt', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Aucune empreinte vocale à enregistrer/)).toBeVisible();
+  await page.getByRole('button', { name: 'Quand il écoute', exact: true }).click();
+  await expect(page.getByText(/Reconnaître qui parle est facultatif/)).toBeVisible();
+  await page.getByRole('link', { name: 'Reconnaissance de la voix', exact: true }).click();
+  const link = page.getByRole('heading', { name: 'Reconnaissance de la voix', exact: true });
+  await expect(link).toBeVisible();
+  await expect(page.getByText(/Option --voice/)).toBeHidden();
+  await link.click();
+  await expect(page.getByText(/Option --voice/)).toBeVisible();
+  await expect(page.getByLabel('Écart avec le second')).toBeHidden();
+});
+
+test('la mémorisation de la voix attend le mot d’appel et le micro', async ({ page }) => {
+  const local = devices('cam');
+  local.perception.voice = {
+    ready: true,
+    detail: null,
+    threshold: 0.45,
+    margin: 0.08,
+    cameraConfirms: false,
+    voices: [],
+    enrollment: null,
+    result: null,
+    history: [],
+  };
+  const state = { ...ready, profiles: [{ id: 'p1', name: 'Camille', createdAt: 1 }] };
+  await simulate(page, local, state);
+  await login(page, '/admin#profiles');
+  await page.getByRole('heading', { name: 'Reconnaissance de la voix', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Mémoriser la voix de Camille' })).toBeDisabled();
+  await expect(page.getByText(/pour que le micro écoute le mot/)).toBeVisible();
+  await expect(page.getByLabel('Écart avec le second')).toBeHidden();
+  await page.locator('#voice-enrollment summary').click();
+  await expect(page.getByLabel('Écart avec le second')).toBeVisible();
 });

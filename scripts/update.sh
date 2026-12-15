@@ -53,17 +53,19 @@ fail() {
 
 command -v git >/dev/null 2>&1 || fail "git est introuvable."
 [ -d .git ] || fail "Ce dossier n’est pas un dépôt git : réinstallez avec git clone."
-old="$(git rev-parse HEAD)"
-[ -z "$(git status --porcelain --untracked-files=no)" ] ||
+old="$(git rev-parse HEAD)" || fail "Version locale introuvable."
+status="$(git status --porcelain --untracked-files=no)" || fail "Vérification des fichiers impossible."
+[ -z "$status" ] ||
   fail "Des fichiers de Cornelius ont été modifiés à la main : mise à jour annulée (git status)."
 
 git fetch --quiet --tags --force origin || fail "Dépôt de Cornelius injoignable."
 branch="$(git symbolic-ref --short -q HEAD || true)"
 if [ -z "$target" ]; then
   if [ -z "$branch" ] || [ "$branch" = main ]; then
-    tag="$(git for-each-ref --sort=-v:refname --count=1 --format='%(refname:short)' 'refs/tags/v*')"
+    tag="$(git for-each-ref --sort=-v:refname --format='%(refname:short)' 'refs/tags/v*' |
+      awk '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && !found {print; found=1}')" || fail "Lecture des versions impossible."
     [ -n "$tag" ] || fail "Aucune version publiée (tag vX.Y.Z)."
-    target="$(git rev-parse "$tag^{commit}")"
+    target="$(git rev-parse "$tag^{commit}")" || fail "Version $tag introuvable."
   else
     target="$(git rev-parse '@{u}' 2>/dev/null)" ||
       fail "La branche « $branch » ne suit aucune branche distante."
@@ -84,38 +86,62 @@ echo "Mise à jour : $(git describe --tags --always "$old") → ${version:-?} ($
 git log --format='  %h %s' -n 15 "$old..$target"
 [ "$check" = 0 ] || exit 0
 
-changed="$(git diff --name-only "$old" "$target")"
-uses_systemd() {
-  command -v systemctl >/dev/null 2>&1 && systemctl --user is-enabled --quiet cornelius.service 2>/dev/null
+changed="$(git diff --name-only "$old" "$target")" || fail "Comparaison des versions impossible."
+configured_service() {
+  systemctl --user is-enabled --quiet "$1" 2>/dev/null ||
+    systemctl --user is-active --quiet "$1" 2>/dev/null
 }
+
+# Garder le même jeu de services pour le retour arrière, même si l’un d’eux tombe en
+# panne pendant la mise à jour. La perception peut être absente de cette installation.
+services=()
+if command -v systemctl >/dev/null 2>&1 && configured_service cornelius.service; then
+  services=(cornelius.service)
+  if configured_service cornelius-perception.service; then services+=(cornelius-perception.service); fi
+fi
 
 # Relance Cornelius tel qu’il est installé : services systemd, ou scripts/start.sh.
 relaunch() {
-  if uses_systemd; then
+  if [ "${#services[@]}" -gt 0 ]; then
+    local service
     if ! dependencies_ready; then npm ci || return 1; fi
     npm run build || return 1
-    systemctl --user restart cornelius.service || return 1
-    systemctl --user try-restart cornelius-perception.service || true
+    systemctl --user restart "${services[@]}" || return 1
+    wait_server "$(server_port)" 60 || return 1
+    # La réponse HTTP du serveur ne garantit pas que la perception a survécu au démarrage.
+    for service in "${services[@]}"; do
+      systemctl --user is-active --quiet "$service" || {
+        echo "$service n’a pas redémarré. Consultez journalctl --user -u $service." >&2
+        return 1
+      }
+    done
   else
     "$ROOT/scripts/restart.sh" --build || return 1
   fi
 }
 
+# Ne pas tenter de retour arrière si Git a refusé l'avance (par exemple à cause d'un
+# fichier non suivi). Le serveur et le dépôt restent dans leur état initial.
+if [ -n "$branch" ]; then
+  git merge --ff-only --quiet "$target" || fail "Git a refusé la mise à jour. Vérifiez git status."
+else
+  git checkout --quiet --detach "$target" || fail "Git a refusé la mise à jour. Vérifiez git status."
+fi
+
+# Appelée dans un « if », cette fonction ne bénéficie pas de set -e. Propager chaque
+# erreur bloquante, même si le serveur arriverait à démarrer avec l'ancienne perception.
 apply() {
-  if [ -n "$branch" ]; then git merge --ff-only --quiet "$target"; else git checkout --quiet --detach "$target"; fi
   python="$(perception_python)"
-  if [ -n "$python" ] && printf '%s\n' "$changed" | grep -q '^perception/requirements.txt$'; then
+  if [ -n "$python" ] && grep -Fxq 'perception/requirements.txt' <<<"$changed"; then
     echo "Dépendances Python modifiées : installation…"
-    requirements="$(mktemp)"
+    requirements=perception/requirements.txt
     # Une variante GPU d’ONNX Runtime installée reste en place : la version processeur de
     # requirements.txt l’abîmerait (docs/installation/gpu.md).
-    if "$python" -m pip show --quiet onnxruntime >/dev/null 2>&1; then
-      cp perception/requirements.txt "$requirements"
-    else
-      grep -v '^onnxruntime==' perception/requirements.txt >"$requirements"
+    if "$python" -m pip show --quiet onnxruntime-gpu onnxruntime-migraphx >/dev/null 2>&1; then
+      requirements="$RUN_DIR/update-requirements.txt"
+      grep -v '^onnxruntime==' perception/requirements.txt >"$requirements" || return 1
     fi
-    "$python" -m pip install --disable-pip-version-check --quiet -r "$requirements"
-    rm -f "$requirements"
+    "$python" -m pip install --disable-pip-version-check --quiet -r "$requirements" || return 1
   fi
   # Modèles de base manquants (visages, voix, angle de la tête…) : une mise à jour les installe,
   # sans quoi l’installation resterait sur un calcul de secours. download_models.py vérifie les
@@ -127,9 +153,9 @@ apply() {
   # Reconnaissance de la voix déjà installée (install-linux.sh --voice) : son paquet et son
   # modèle suivent la mise à jour. Absente, elle le reste : elle s’installe à part, sur demande.
   if [ -n "$python" ] && "$python" -m pip show --quiet sherpa-onnx >/dev/null 2>&1; then
-    if printf '%s\n' "$changed" | grep -q '^perception/requirements-voice.txt$'; then
+    if grep -Fxq 'perception/requirements-voice.txt' <<<"$changed"; then
       echo "Reconnaissance de la voix modifiée : installation…"
-      "$python" -m pip install --disable-pip-version-check --quiet -r perception/requirements-voice.txt
+      "$python" -m pip install --disable-pip-version-check --quiet -r perception/requirements-voice.txt || return 1
     fi
     "$python" perception/download_models.py --voice ||
       echo "Modèle de la voix : téléchargement à refaire plus tard (réseau indisponible ?)."
@@ -144,8 +170,12 @@ if apply; then
 fi
 
 echo "Échec : retour au commit de départ…" >&2
-if [ -n "$branch" ]; then git reset --keep --quiet "$old"; else git checkout --quiet --detach "$old"; fi
-relaunch || true
+if [ -n "$branch" ]; then
+  git reset --keep --quiet "$old" || fail "Retour au commit $old impossible. Vérifiez git status."
+else
+  git checkout --quiet --detach "$old" || fail "Retour au commit $old impossible. Vérifiez git status."
+fi
+relaunch || fail "Code précédent restauré, mais redémarrage impossible. Consultez data/run/logs/."
 fail "La mise à jour a échoué, Cornelius est revenu à la version précédente (voir data/run/logs/update.log)."
 }
 

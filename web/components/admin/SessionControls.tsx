@@ -204,8 +204,12 @@ export function SessionControls({
           { label: 'Devant le miroir', value: 'caméra en veille', ready: false, wide: false },
           {
             label: 'Mot d’appel',
-            value: state.wakeWord.ready ? 'à l’écoute' : 'indisponible',
-            ready: state.wakeWord.ready,
+            value: !state.wakeWord.ready
+              ? 'indisponible'
+              : state.openaiBlocked || !microphone.ready
+                ? 'en pause'
+                : 'à l’écoute',
+            ready: state.wakeWord.ready && !state.openaiBlocked && microphone.ready,
             wide: false,
           },
           microphone,

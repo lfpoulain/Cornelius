@@ -35,11 +35,11 @@ const statuses: Record<ReadinessStatus, { label: string; icon: LucideIcon; tone:
 // Libellés d’action propres à chaque étape : jamais le nom d’une rubrique, que la navigation
 // porte déjà.
 const sectionActions: Partial<Record<ReadinessId, string>> = {
-  'openai-key': 'Saisir la clé',
+  'openai-key': 'Choisir le fournisseur',
   'admin-password': 'Changer le mot de passe',
   perception: 'Ouvrir le diagnostic',
   camera: 'Choisir la caméra',
-  faces: 'Enregistrer un visage',
+  faces: 'Configurer le foyer',
 };
 const docActions: Partial<Record<ReadinessId, string>> = {
   'wake-word': 'Guide du mot d’appel',
@@ -89,6 +89,20 @@ export function GettingStarted({
         </CardDescription>
       </CardHeader>
       <CardContent>
+        {!complete &&
+          items.some((item) => item.id === 'wake-word' && item.status === 'optional') && (
+            <p className="mb-4 text-sm text-muted-foreground">
+              Pour parler au miroir sans lui apprendre votre voix, regardez-le ou{' '}
+              <button
+                type="button"
+                className="text-primary underline underline-offset-4"
+                onClick={() => onGo('voice')}
+              >
+                choisissez le mot d’appel
+              </button>
+              .
+            </p>
+          )}
         <ol className="divide-y" aria-label="Étapes de la mise en route">
           {items.map((item) => {
             const status = statuses[item.status];
@@ -96,7 +110,7 @@ export function GettingStarted({
             // Une étape facultative ne propose d’agir que si cela apporte quelque chose.
             const showAction =
               item.status === 'todo' || (item.status === 'optional' && item.id === 'faces');
-            // Le panneau de session reste compact ici : l’autorisation d’OpenAI se donne à
+            // Le panneau de session reste compact ici : l’autorisation des services IA se donne à
             // l’étape même.
             const allowOpenAI = item.id === 'openai-blocked' && item.status === 'todo';
             return (
@@ -177,7 +191,7 @@ export function GettingStarted({
                       onClick={onAllowOpenAI}
                     >
                       <ShieldCheck aria-hidden="true" />
-                      Autoriser OpenAI
+                      Autoriser les services IA
                     </Button>
                   </div>
                 )}

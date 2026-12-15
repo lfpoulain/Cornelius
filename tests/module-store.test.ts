@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { loadAddons } from '../server/addons/registry.js';
-import { CoreUpdater } from '../server/core-update.js';
+import { CoreUpdater, linuxUpdateCommand } from '../server/core-update.js';
 import {
   normalizeRepositoryUrl,
   parseRefAdvertisement,
@@ -256,6 +257,48 @@ test('un module livré, incompatible ou déjà installé ailleurs ne s’install
   await assert.rejects(store.removeRepository(store.view().repositories[0]!.id), /officiel/u);
 });
 
+test('un retrait en attente reste visible uniquement sur le dépôt chargé au démarrage', async (t) => {
+  const one = 'https://forge.example/a/modules';
+  const two = 'https://forge.example/b/modules';
+  const { fetcher } = forge({
+    [one]: {
+      branches: { main: shaA },
+      archives: { [shaA]: tarGz(moduleFiles('horloge', '1.0.0')) },
+    },
+    [two]: {
+      branches: { main: shaB },
+      archives: { [shaB]: tarGz(moduleFiles('horloge', '2.0.0')) },
+    },
+  });
+  const store = new ModuleStore({
+    directory: temporary(t),
+    coreVersion: '1.0.0',
+    reservedIds: () => new Set(),
+    fetch: fetcher,
+  });
+  const a = await store.addRepository({ url: one });
+  const b = await store.addRepository({ url: two });
+  const moduleAt = (id: string) =>
+    store.view().repositories.find((repo) => repo.id === id)!.modules[0]!;
+  await store.install(a, 'horloge');
+  store.setLoaded({
+    loaded: new Map([['horloge', { version: '1.0.0', origin: 'repository' }]]),
+    rejected: [],
+    local: [],
+    localDirectory: null,
+  });
+  await store.uninstall('horloge');
+  assert.equal(store.view().pendingRestart, true);
+  assert.equal(moduleAt(a).installed, false);
+  assert.equal(moduleAt(a).loaded, true);
+  assert.equal(moduleAt(b).loaded, false);
+  await store.install(b, 'horloge');
+  assert.equal(moduleAt(a).loaded, true);
+  assert.equal(moduleAt(b).installed, true);
+  assert.equal(moduleAt(b).loaded, false);
+  assert.equal(moduleAt(b).loadedVersion, null);
+});
+
 test('une mise à jour se télécharge, puis s’applique au redémarrage', async (t) => {
   const directory = temporary(t);
   const url = 'https://forge.example/nom/modules';
@@ -342,7 +385,7 @@ test('Cornelius sur main propose la dernière version publiée, en avance rapide
       'rev-parse HEAD': shaA,
       'symbolic-ref': 'main',
       'status --porcelain': '',
-      'for-each-ref': 'v0.4.0',
+      'for-each-ref': 'v1.0.0-beta.2\nv1.0.0-rc.1\nv0.4.0\nv0.3.0',
       'rev-parse v0.4.0^{commit}': shaB,
       [`merge-base --is-ancestor ${shaB} ${shaA}`]: new Error('non'),
       [`merge-base --is-ancestor ${shaA} ${shaB}`]: '',
@@ -361,7 +404,9 @@ test('Cornelius sur main propose la dernière version publiée, en avance rapide
   );
   assert.equal(view.target?.commits[0]?.subject, 'Alarmes');
   await assert.rejects(updater.start(shaA), /plus récente/u);
-  await updater.start(shaB);
+  const first = updater.start(shaB);
+  await assert.rejects(updater.start(shaB), /déjà en cours/u);
+  await first;
   assert.deepEqual(launched, [shaB]);
   assert.equal(updater.status().running, true);
 });
@@ -397,4 +442,173 @@ test('des fichiers modifiés ou une branche sans suivi bloquent la mise à jour'
   });
   assert.equal(managed.status().supported, false);
   assert.match(managed.status().reason ?? '', /Home Assistant/u);
+});
+
+function updateFixture(root: string) {
+  const directory = join(root, 'data', 'run');
+  mkdirSync(directory, { recursive: true });
+  const file = join(directory, 'update-result.json');
+  const now = 1_798_000_000_450;
+  const options = {
+    root,
+    version: '0.3.0',
+    externallyManaged: false,
+    systemd: false,
+    now: () => now,
+    git: fakeGit({
+      'rev-parse HEAD': shaA,
+      'symbolic-ref': 'beta',
+      'rev-parse --abbrev-ref': 'origin/beta',
+      'rev-parse origin/beta^{commit}': shaB,
+      [`merge-base --is-ancestor ${shaB} ${shaA}`]: new Error('non'),
+      'rev-list --count': '1',
+    }),
+    launch: () => {},
+  };
+  const result = {
+    ok: false,
+    message: 'Dépôt injoignable.',
+    at: Math.floor(now / 1000),
+    from: shaA,
+    to: shaB,
+  };
+  return {
+    options,
+    file,
+    result,
+    write(patch: Partial<typeof result> = {}) {
+      writeFileSync(file, '\uFEFF' + JSON.stringify({ ...result, ...patch }));
+    },
+  };
+}
+
+test('une installation refusée avant redémarrage libère le suivi, jamais un résultat antérieur', async (t) => {
+  const f = updateFixture(temporary(t));
+  // Les scripts écrivent à la seconde près. Un ancien essai dans la même seconde reste ancien.
+  f.write({ message: 'Erreur précédente.' });
+  const updater = new CoreUpdater(f.options);
+  await updater.start(shaB);
+  assert.equal(updater.status().running, true);
+  writeFileSync(f.file, '{"ok":');
+  assert.equal(updater.status().running, true);
+  f.write({ at: f.result.at - 1 });
+  assert.equal(updater.status().running, true);
+  f.write({ to: 'c'.repeat(40) });
+  assert.equal(updater.status().running, true);
+  f.write();
+  const failed = updater.status();
+  assert.equal(failed.running, false);
+  assert.equal(failed.lastRun?.message, 'Dépôt injoignable.');
+  assert.equal(failed.lastRun?.at, f.result.at * 1000);
+  assert.equal(failed.target, null);
+  await updater.start(shaB);
+  assert.equal(updater.status().running, true);
+  f.write({ ok: true, at: f.options.now() + 500, message: 'Installation réussie.' });
+  assert.equal(updater.status().running, false);
+  assert.equal(updater.status().lastRun?.ok, true);
+  assert.equal(updater.status().error, null);
+});
+
+test('le nouveau serveur voit aussi le résultat écrit après son démarrage', (t) => {
+  const f = updateFixture(temporary(t));
+  f.write({ at: f.result.at - 60 });
+  const updater = new CoreUpdater(f.options);
+  assert.equal(updater.status().lastRun?.ok, false);
+  f.write({ ok: true, message: 'Version installée.' });
+  assert.equal(updater.status().lastRun?.message, 'Version installée.');
+  f.write({ at: f.result.at - 1 });
+  assert.equal(updater.status().lastRun?.message, 'Version installée.');
+  writeFileSync(f.file, 'incomplet');
+  assert.equal(updater.status().lastRun?.message, 'Version installée.');
+});
+
+test('un lanceur indisponible ne laisse pas la mise à jour en cours', async (t) => {
+  const f = updateFixture(temporary(t));
+  const updater = new CoreUpdater({
+    ...f.options,
+    launch: () => {
+      throw new Error('Lanceur indisponible.');
+    },
+  });
+  await assert.rejects(updater.start(shaB), /Lanceur indisponible/u);
+  assert.equal(updater.status().running, false);
+  assert.match(updater.status().error ?? '', /Lanceur indisponible/u);
+  assert.equal(updater.status().target, null);
+});
+
+test('systemd transmet une seule fois le PATH du Node actif sans expansion ni doublons', () => {
+  const root = '/home/mon compte/Cornelius';
+  const bin = '/home/mon compte/fnm/node-24/bin';
+  const inherited = `/usr/bin:${bin}/:/opt/$USER/%h:/usr/bin::/bin:${bin}`;
+  const update = linuxUpdateCommand(root, shaB, true, bin + '/node', inherited);
+  assert.equal(update.command, 'systemd-run');
+  assert.deepEqual(
+    update.args.filter((arg) => arg.startsWith('--setenv')),
+    ['--setenv=PATH'],
+  );
+  assert.equal(update.path, `${bin}:/usr/bin:/opt/$USER/%h:/bin`);
+  assert.deepEqual(update.args.slice(-5), [
+    '--working-directory=' + root,
+    root + '/scripts/update.sh',
+    '--target',
+    shaB,
+    '--from-server',
+  ]);
+  assert.equal(
+    linuxUpdateCommand(root, shaB, true, bin + '/node', '').path,
+    bin + ':/usr/local/bin:/usr/bin:/bin',
+  );
+  assert.deepEqual(linuxUpdateCommand(root, shaB, false, bin + '/node', inherited), {
+    command: root + '/scripts/update.sh',
+    args: ['--target', shaB, '--from-server'],
+  });
+});
+
+test('un script interrompu sans résultat ne laisse pas la mise à jour en attente', async (t) => {
+  const root = join(temporary(t), "dossier d'essai");
+  const f = updateFixture(root);
+  f.write({ message: 'Ancien résultat.' });
+  // Aucun dépôt ni installateur réel. Ce script factice confirme son lancement puis s'arrête.
+  mkdirSync(join(root, 'scripts'));
+  if (process.platform === 'win32') {
+    writeFileSync(
+      join(root, 'scripts', 'update.ps1'),
+      "'test' | Set-Content ./lance.txt\nexit 1\n",
+    );
+  } else {
+    writeFileSync(
+      join(root, 'scripts', 'update.sh'),
+      '#!/bin/sh\necho test > lance.txt\nexit 1\n',
+      {
+        mode: 0o700,
+      },
+    );
+  }
+  const updater = new CoreUpdater({ ...f.options, launch: undefined });
+  await updater.start(shaB);
+  const deadline = Date.now() + 10_000;
+  while (updater.status().running && Date.now() < deadline) await delay(50);
+  assert.ok(existsSync(join(root, 'lance.txt')));
+  const view = updater.status();
+  assert.equal(view.running, false);
+  assert.match(view.error ?? '', /interrompue/u);
+  assert.equal(view.lastRun?.message, 'Ancien résultat.');
+  assert.equal(view.target, null);
+});
+
+test('une nouvelle vérification en échec retire la proposition précédente', async (t) => {
+  const f = updateFixture(temporary(t));
+  let online = true;
+  const updater = new CoreUpdater({
+    ...f.options,
+    git: async (args) => {
+      if (!online && args[0] === 'fetch') throw new Error('Could not resolve host.');
+      return f.options.git(args);
+    },
+  });
+  assert.equal((await updater.check()).target?.commit, shaB);
+  online = false;
+  const view = await updater.check();
+  assert.match(view.error ?? '', /injoignable/u);
+  assert.equal(view.target, null);
 });

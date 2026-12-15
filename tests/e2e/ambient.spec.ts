@@ -61,6 +61,7 @@ test('les informations restent affichées sans conversation et suivent la reconn
       openaiBlocked: true,
       browserConnected: true,
       activeProfile: alice,
+      dataProfileId: alice.id,
       selection: 'automatic',
       profiles: [alice, bob],
       privacyMode: false,
@@ -158,6 +159,14 @@ test('les informations restent affichées sans conversation et suivent la reconn
     await expect(permanent).toBeVisible();
     await expect(permanent.getByText('12 / 21 °C')).toBeVisible();
     await expect(permanent.getByText('4 min', { exact: true })).toBeVisible();
+    // Un prénom reconnu à la voix ne donne pas les cartes si le visage reste à confirmer.
+    snapshot.state.dataProfileId = null;
+    publish();
+    await expect(permanent.getByText('4 min', { exact: true })).toHaveCount(0);
+    await expect(permanent.getByText('12 / 21 °C')).toBeVisible();
+    snapshot.state.dataProfileId = alice.id;
+    publish();
+    await expect(permanent.getByText('4 min', { exact: true })).toBeVisible();
     // Un seul en-tête par module : le nom de la source, sans le titre générique en double.
     const weather = permanent.getByRole('region', { name: 'Météo maison' });
     await expect(weather.getByRole('heading')).toHaveText('Météo maison');
@@ -195,6 +204,7 @@ test('les informations restent affichées sans conversation et suivent la reconn
     await expect(stale).toHaveCSS('color', 'rgb(224, 194, 140)');
     await page.screenshot({ path: `${screenshots}/ambient-stale-mobile.png` });
     snapshot.state.activeProfile = bob;
+    snapshot.state.dataProfileId = bob.id;
     snapshot.state.presence.people = [{ trackId: 'one', profileId: bob.id, engaged: false }];
     publish();
     await expect(page.getByText('Trajet de Sacha')).toHaveCount(0);

@@ -17,6 +17,12 @@ $state = Get-CorneliusState
 $port = Get-CorneliusPort
 $webPort = Get-CorneliusDevPort
 $frontendProcess = $null
+if (-not $NoFrontend) {
+  $frontendPid = Get-CorneliusPortOwner -Port $webPort
+  if ($frontendPid -gt 0 -and -not (Test-CorneliusService -ProcessId $frontendPid -Name 'frontend' -Tracked:($state['frontend'] -eq $frontendPid))) {
+    throw "Port $webPort déjà occupé (PID $frontendPid). Choisissez un autre CORNELIUS_DEV_PORT dans .env."
+  }
+}
 
 # --- Backend (Fastify, port de .env) ----------------------------------------------
 $backendProcess = Start-CorneliusBackend -State $state -Port $port -Node $node
@@ -25,13 +31,12 @@ $backendProcess = Start-CorneliusBackend -State $state -Port $port -Node $node
 if ($NoFrontend) {
   Write-Host 'Frontend ignoré (-NoFrontend).'
 } else {
-  $frontendPid = Get-CorneliusPortOwner -Port $webPort
   if ($frontendPid -gt 0 -and (Test-CorneliusProcess -ProcessId $frontendPid)) {
     $state['frontend'] = $frontendPid
     Write-Host "Frontend déjà actif sur le port $webPort (PID $frontendPid)."
   } else {
     $frontendProcess = Start-CorneliusService -Name 'frontend' -FilePath $node `
-      -Arguments @('node_modules/vite/bin/vite.js', '--host', '127.0.0.1') -WorkingDirectory $Root
+      -Arguments @("`"$(Join-Path $Root 'node_modules\vite\bin\vite.js')`"", '--host', '127.0.0.1') -WorkingDirectory $Root
     $state['frontend'] = $frontendProcess.Id
     Write-Host "Frontend lancé (PID $($frontendProcess.Id))."
   }

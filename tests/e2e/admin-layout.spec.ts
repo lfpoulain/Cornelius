@@ -82,9 +82,7 @@ test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile
         await expect(heading).toBeFocused();
         // Une seule liste : les commandes HTTP sont un module comme les autres.
         await expect(page.getByRole('group', { name: 'Types de modules' })).toHaveCount(0);
-        await expect(
-          page.getByPlaceholder('Heure, web, vision, météo, arrêt de bus…'),
-        ).toBeVisible();
+        await expect(page.getByPlaceholder('Heure, météo, arrêt de bus…')).toBeVisible();
         await page.locator('#module-commands > summary').click();
         await expect(page.getByRole('button', { name: 'Nouvelle commande' })).toBeVisible();
       }
@@ -164,7 +162,8 @@ test('« Pour qui ? » : le même choix de la personne en tête des quatre rubri
       await open(page, section);
       const picker = page.locator('[data-person-picker]');
       await expect(picker).toHaveCount(1);
-      await expect(picker.getByRole('heading', { level: 2 })).toHaveText('Pour qui ?');
+      if (section === 'Modules') await expect(picker.locator('#module-owner')).toBeVisible();
+      else await expect(picker.getByRole('heading', { level: 2 })).toHaveText('Pour qui ?');
       // Le libellé dit ce qui change avec la personne et nomme la liste.
       await expect(picker.getByRole('combobox', { name: label, exact: true })).toBeVisible();
       await expect(

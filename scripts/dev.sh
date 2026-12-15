@@ -32,13 +32,19 @@ check_prerequisites
 sync_dependencies
 port="$(server_port)"
 web_port="$(dev_port)"
+if [ "$frontend" = 1 ]; then
+  owner="$(port_owner "$web_port")"
+  if [ -n "$owner" ] && ! service_matches "$owner" frontend; then
+    echo "Port $web_port déjà occupé (PID $owner). Choisissez un autre CORNELIUS_DEV_PORT dans .env." >&2
+    exit 1
+  fi
+fi
 
 # --- Serveur (Fastify, port de .env) -------------------------------------------------
 launch_server "$port"
 
 # --- Interface de développement (Vite, port CORNELIUS_DEV_PORT) ----------------------
 if [ "$frontend" = 1 ]; then
-  owner="$(port_owner "$web_port")"
   if pid_alive "$owner"; then
     echo "Interface Vite déjà active sur le port $web_port (PID $owner)."
   else

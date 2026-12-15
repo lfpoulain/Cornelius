@@ -42,7 +42,13 @@ test('l’ouverture signale ce qui l’empêche de fonctionner', () => {
   // Service arrêté : un seul motif pour le mot d’appel, celui du service.
   const down = openingWarnings(voice, { ...ready, perception: false, wakeWordReady: false });
   assert.equal(down.length, 1);
-  assert.match(down[0]!.text, /c’est lui qui entend « Cornelius »/);
+  assert.match(down[0]!.text, /écoute locale/);
+  const onWake = { ...voice, cameraOnWake: true, audience: 'members' } as const;
+  assert.deepEqual(openingWarnings(onWake, { ...ready, enrolledFaces: 0, voiceReady: true }), []);
+  assert.match(
+    openingWarnings(onWake, { ...ready, enrolledFaces: 0 })[0]!.text,
+    /une voix ou un visage/,
+  );
   for (const warning of [...stopped, ...faces, ...down]) assert.doesNotMatch(warning.text, /[—–]/);
 });
 

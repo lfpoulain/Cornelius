@@ -74,8 +74,16 @@ class SpeakerRecognizer:
         self.extractor = None
         self.detail = None
         self.profiles = []            # [(profile_id, matrice des empreintes normalisées)]
-        self.threshold = float(os.getenv("CORNELIUS_VOICE_THRESHOLD", DEFAULT_THRESHOLD))
-        self.margin = float(os.getenv("CORNELIUS_VOICE_MARGIN", DEFAULT_MARGIN))
+        # Un réglage facultatif invalide ne doit pas arrêter la caméra ni le mot d'appel.
+        self.threshold = DEFAULT_THRESHOLD
+        self.margin = DEFAULT_MARGIN
+        for field in ("threshold", "margin"):
+            value = os.getenv("CORNELIUS_VOICE_" + field.upper())
+            if value:
+                try:
+                    self.configure(**{field: float(value.replace(",", "."))})
+                except ValueError:
+                    pass
 
     def ready(self):
         if self.extractor is not None:

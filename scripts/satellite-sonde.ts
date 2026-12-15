@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import OpenAI from 'openai';
 import { LiveWS } from 'openai/resources/live/ws';
+import { liveConversationModel } from '../shared/live-endpoint.js';
 
 const RATE = 16000;
 const FRAME_BYTES = 2560; // 80 ms : la trame de veille de Cornelius et d'openWakeWord
@@ -100,7 +101,8 @@ function audible(pcm: Buffer): boolean {
   return count > 0 && energy / count >= rms * rms;
 }
 
-const live = new LiveWS(new OpenAI({ apiKey }));
+const client = new OpenAI({ apiKey });
+const live = new LiveWS(client);
 
 function finish(code: number, reason: string) {
   if (finished) return;
@@ -204,7 +206,8 @@ live.on('close', (code, reason) =>
 live.send({
   type: 'session.start',
   session: {
-    model: 'gpt-live-1',
+    model: liveConversationModel(client.baseURL),
+    store: false,
     instructions:
       'Tu es Cornelius, l’assistant vocal de la maison. Parle français, avec chaleur et concision. Il n’y a pas d’écran : dis la réponse à voix haute.',
     audio: { format: { type: 'audio/pcm', rate: RATE }, output: { voice: 'cedar' } },

@@ -669,6 +669,37 @@ test('un déclencheur externe démarre la conversation avec son jeton, sans cook
   assert.equal(f.controller.snapshot().state.session.phase, 'connecting');
 });
 
+test('le démarrage externe respecte aussi les membres du foyer avec caméra au mot d’appel', async (t) => {
+  const f = await fixture(t, { lan: true });
+  const mirror = await f.connect('kiosk', await f.kiosk());
+  mirror.socket.send(JSON.stringify({ type: 'media_ready', ready: true }));
+  await setImmediate();
+  f.controller.setOpening({
+    trigger: 'voice',
+    audience: 'members',
+    cameraOnWake: true,
+    recognizeVoice: false,
+  });
+  const call = () =>
+    f.app.inject({
+      method: 'POST',
+      url: '/api/trigger/start',
+      remoteAddress: '192.168.1.40',
+      headers: { host: '192.168.1.20:3443' },
+    });
+  const response = await call();
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().started, false);
+  assert.match(response.json().reason, /non reconnue/);
+  f.controller.setOpening({
+    trigger: 'voice',
+    audience: 'everyone',
+    cameraOnWake: true,
+    recognizeVoice: false,
+  });
+  assert.equal((await call()).json().started, true);
+});
+
 test('an expired WebSocket session is revoked before processing its next message', async (t) => {
   const f = await fixture(t);
   const cookie = await f.login();
@@ -1711,6 +1742,56 @@ test('mode voix : caméra éteinte sans reconnaissance, allumée en permanence a
   });
   await setImmediate();
   assert.equal(toggles.at(-1), false, 'sans reconnaissance, caméra éteinte en veille');
+
+  // La confirmation du locuteur est indépendante de la reconnaissance en veille et de la vision.
+  const alice = f.profiles.create('Alice');
+  f.controller.setCameraConfirms(true);
+  f.controller.setWakeWordAvailability(true, null);
+  f.controller.heartbeat();
+  assert.equal(f.controller.wakeDetected(), true);
+  await setImmediate();
+  assert.equal(toggles.at(-1), false, 'sans identité vocale, la caméra reste éteinte');
+  f.controller.voiceIdentified(f.controller.scope().interactionId!, alice.id);
+  await setImmediate();
+  assert.equal(toggles.at(-1), true, 'la caméra doit pouvoir confirmer le visage');
+  assert.equal(f.controller.dataProfile(), null);
+  f.controller.close('Fin de la vérification.');
+  f.controller.sessionClosed(f.controller.scope().interactionId!);
+  await setImmediate();
+  assert.equal(toggles.at(-1), false, 'la caméra s’éteint au retour en veille');
+});
+
+test('la confirmation du visage attend la fin de la conversation, même par HTTP', async (t) => {
+  const f = await fixture(t);
+  const headers = { origin, cookie: await f.login() };
+  const settings = async () =>
+    (await f.app.inject({ url: '/api/admin/devices', headers })).json().perception.voice;
+  const save = (cameraConfirms: boolean) =>
+    f.app.inject({
+      method: 'PUT',
+      url: '/api/admin/voice-recognition',
+      headers,
+      payload: { threshold: 0.62, margin: 0.14, cameraConfirms },
+    });
+  const before = await settings();
+  const alice = f.profiles.create('Alice');
+  f.controller.setSessionMode(4);
+  f.controller.setBrowserAudioReady(true);
+  f.controller.setWakeWordAvailability(true, null);
+  f.controller.heartbeat();
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: alice.id }), true);
+  const response = await save(true);
+  assert.equal(response.statusCode, 409);
+  assert.match(response.json().error, /conversation/u);
+  assert.deepEqual(await settings(), before, 'aucune écriture partielle des seuils');
+  assert.equal(f.controller.isCameraConfirms(), false);
+  assert.equal((await save(false)).statusCode, 200, 'les seuils restent réglables');
+  f.controller.close('Fin de test.');
+  f.controller.sessionClosed(f.controller.scope().interactionId!);
+  assert.equal((await save(true)).statusCode, 200);
+  assert.equal((await settings()).cameraConfirms, true);
+  assert.equal(f.controller.wakeDetected(undefined, { profileId: alice.id }), true);
+  assert.equal(f.controller.dataProfile(), null);
 });
 
 test('browser camera is opt-in, admin configured, same-origin and reserved to the active mirror', async (t) => {

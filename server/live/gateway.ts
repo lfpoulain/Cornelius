@@ -1,4 +1,6 @@
-import { DEFAULT_LIVE_BASE_URL } from '../../shared/live-endpoint.js';
+import type { VoiceProvider } from '../../shared/voice-provider.js';
+import type { LocaliveVoice } from '../../shared/localive.js';
+import { DEFAULT_LIVE_BASE_URL, liveConversationModel } from '../../shared/live-endpoint.js';
 import type { DiagnosticLog } from '../logs.js';
 import OpenAI from 'openai';
 import WebSocket from 'ws';
@@ -24,7 +26,9 @@ export interface LiveHandlers {
   failure(): void;
 }
 export interface LiveGateway {
-  provider?: 'openai' | 'mistral' | 'xai';
+  readonly conversationModel?: string;
+  provider?: VoiceProvider;
+  readonly localiveVoice?: LocaliveVoice;
   serverAudio?: boolean;
   hangup?(id: string): Promise<void>;
   /** Ouvre la connexion HTTPS que réutilisera la création de session, sans rien créer. */
@@ -49,31 +53,30 @@ export function liveSocketUrl(baseUrl: string, path: string): string {
   return baseUrl.replace(/\/+$/u, '').replace(/^http/u, 'ws') + path;
 }
 
-/**
- * Identifiants des modèles du serveur Live (GET /models), triés ; au plus 500. `localive` :
- * le serveur s’annonce comme Localive (owned_by), qui choisit lui-même voix et cerveau.
- */
-export async function listLiveModels(
-  apiKey: string,
-  baseUrl: string = DEFAULT_LIVE_BASE_URL,
-): Promise<{ models: string[]; localive: boolean }> {
-  const client = new OpenAI({ apiKey, baseURL: baseUrl, timeout: 10_000, maxRetries: 0 });
-  const ids = new Set<string>();
-  let localive = false;
-  for await (const model of client.models.list()) {
-    if (typeof model.id === 'string' && model.id) ids.add(model.id);
-    if (model.owned_by === 'localive') localive = true;
-    if (ids.size >= 500) break;
-  }
-  return { models: [...ids].sort((a, b) => a.localeCompare(b)), localive };
-}
-
 export function createLiveGateway(
-  apiKey: string,
+  apiKey: string | undefined,
   logs?: DiagnosticLog,
   baseUrl: string = DEFAULT_LIVE_BASE_URL,
+  localiveVoice?: LocaliveVoice,
 ): LiveGateway {
-  const client = new OpenAI({ apiKey, baseURL: baseUrl, timeout: 4000, maxRetries: 0 });
+  const conversationModel = liveConversationModel(baseUrl);
+  if (!apiKey && !localiveVoice) throw new Error('Clé Live absente.');
+  const source = localiveVoice ? 'localive' : 'openai';
+  // Le SDK exige une valeur à la construction. Le transport Localive reconstruit les
+  // en-têtes pour exclure même les variables OpenAI héritées du processus.
+  const client = new OpenAI({
+    apiKey: apiKey ?? 'localive',
+    baseURL: baseUrl,
+    timeout: 4000,
+    maxRetries: 0,
+    ...(localiveVoice && {
+      fetch: (url, options) => {
+        const headers = new Headers({ 'Content-Type': 'application/json' });
+        if (apiKey) headers.set('Authorization', 'Bearer ' + apiKey);
+        return fetch(url, { ...options, headers, redirect: 'error' });
+      },
+    }),
+  });
   /** WebSocket Live authentifié : canal de contrôle d’une session WebRTC, ou session complète. */
   function socketConnection(
     url: string,
@@ -82,7 +85,7 @@ export function createLiveGateway(
     handlers: LiveHandlers,
   ) {
     const socket = new WebSocket(url, {
-      headers: { Authorization: 'Bearer ' + apiKey },
+      headers: apiKey ? { Authorization: 'Bearer ' + apiKey } : {},
       handshakeTimeout: 4000,
       maxPayload: 1024 * 1024,
     });
@@ -91,7 +94,7 @@ export function createLiveGateway(
       try {
         handlers.event(JSON.parse(data.toString()) as ConnectServerEvent);
       } catch (error) {
-        logs?.write('error', 'openai', 'Traitement du message de contrôle échoué', {
+        logs?.write('error', source, 'Traitement du message de contrôle échoué', {
           remoteId,
           error,
         });
@@ -99,11 +102,11 @@ export function createLiveGateway(
       }
     });
     socket.on('error', (error) => {
-      logs?.write('error', 'openai', 'Erreur réseau du canal de contrôle', { remoteId, error });
+      logs?.write('error', source, 'Erreur réseau du canal de contrôle', { remoteId, error });
       handlers.failure();
     });
     socket.on('close', (code) => {
-      logs?.write('warn', 'openai', 'Canal de contrôle fermé', { remoteId, code });
+      logs?.write('warn', source, 'Canal de contrôle fermé', { remoteId, code });
       handlers.failure();
     });
     return {
@@ -120,20 +123,22 @@ export function createLiveGateway(
     };
   }
   return {
+    conversationModel,
+    ...(localiveVoice && { provider: 'localive', localiveVoice }),
     hangup: (id) => client.live.sessions.hangup(id),
     // Lecture gratuite : le handshake TLS est fait avant l’admission, pas pendant la création.
     prewarm: async () => {
-      await client.models.retrieve('gpt-live-1').catch(() => {});
+      await client.models.retrieve(conversationModel).catch(() => {});
     },
     create: (session, sdp, signal) =>
       client.live.create({ session, transport: { type: 'webrtc', sdp } }, { signal }),
     attach(id, handlers) {
-      logs?.write('info', 'openai', 'Connexion du canal de contrôle', { remoteId: id });
+      logs?.write('info', source, 'Connexion du canal de contrôle', { remoteId: id });
       const { send, dispose } = socketConnection(
         liveSocketUrl(baseUrl, '/live/sessions/' + encodeURIComponent(id) + '/attach'),
         id,
         () => {
-          logs?.write('info', 'openai', 'Canal de contrôle connecté', { remoteId: id });
+          logs?.write('info', source, 'Canal de contrôle connecté', { remoteId: id });
           handlers.open();
         },
         handlers,
@@ -141,12 +146,12 @@ export function createLiveGateway(
       return { send, dispose };
     },
     connect(session, handlers) {
-      logs?.write('info', 'openai', 'Connexion de la session Live du satellite');
+      logs?.write('info', source, 'Connexion de la session Live du satellite');
       const { socket, send, dispose } = socketConnection(
         liveSocketUrl(baseUrl, '/live/sessions'),
         undefined,
         (opened) => {
-          logs?.write('info', 'openai', 'Session Live du satellite connectée');
+          logs?.write('info', source, 'Session Live du satellite connectée');
           opened.send(JSON.stringify({ type: 'session.start', session }));
           handlers.open();
         },

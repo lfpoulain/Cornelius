@@ -68,6 +68,7 @@ export function searchSources(result: string | null | undefined): { url: string;
 export const MISTRAL_LLM_MODEL = 'mistral-small-2603';
 export const MISTRAL_GREETING_TIMEOUT_MS = 2_000;
 export const MISTRAL_MAX_SESSION_MS = 15 * 60_000;
+const MAX_CONSECUTIVE_AUDIO_FAILURES = 3;
 
 export const MISTRAL_STT_MODEL = 'voxtral-mini-transcribe-realtime-3';
 export const MISTRAL_TTS_MODEL = 'voxtral-mini-tts-3';
@@ -81,7 +82,8 @@ export function createMistralVoiceAdapter(
   client = new Mistral({ apiKey, timeoutMs: 15_000 }),
 ): VoiceProviderAdapter {
   return {
-    async connect(configuration, emit) {
+    async connect(configuration, emit, signal) {
+      signal?.throwIfAborted();
       let closed = false;
       const pending = new Map<
         string,
@@ -128,7 +130,7 @@ export function createMistralVoiceAdapter(
                 ],
                 maxTokens: 100,
               },
-              { timeoutMs: MISTRAL_GREETING_TIMEOUT_MS },
+              { timeoutMs: MISTRAL_GREETING_TIMEOUT_MS, signal },
             ),
             new Promise<never>((_, reject) => {
               timer = setTimeout(
@@ -146,15 +148,20 @@ export function createMistralVoiceAdapter(
           clearTimeout(timer);
         }
       }
-      const session = await client.audio.sessions.init({
-        llm: { model: MISTRAL_LLM_MODEL },
-        stt: { model: MISTRAL_STT_MODEL, language: 'fr' },
-        tts: { model: MISTRAL_TTS_MODEL, voiceId: 'fr_marie_neutral' },
-        turn: { allowInterruptions: true },
-        instructions: configuration.instructions,
-        welcomeMessage,
-        tools: tools(configuration),
-      });
+      // An aborted optional greeting must never fall back to creating another request.
+      signal?.throwIfAborted();
+      const session = await client.audio.sessions.init(
+        {
+          llm: { model: MISTRAL_LLM_MODEL },
+          stt: { model: MISTRAL_STT_MODEL, language: 'fr' },
+          tts: { model: MISTRAL_TTS_MODEL, voiceId: 'fr_marie_neutral' },
+          turn: { allowInterruptions: true },
+          instructions: configuration.instructions,
+          welcomeMessage,
+          tools: tools(configuration),
+        },
+        { signal },
+      );
       const downsample = pcmDownsampler();
       const started = Date.now();
       const transcripts = new Map<string, string>();
@@ -236,7 +243,10 @@ export function createMistralVoiceAdapter(
         void close().catch(() => {});
       });
       try {
+        // A late init already owns a remote session. Release it without joining.
+        signal?.throwIfAborted();
         await session.connect();
+        signal?.throwIfAborted();
       } catch (error) {
         await close().catch(() => {});
         throw error;
@@ -248,13 +258,35 @@ export function createMistralVoiceAdapter(
       }, MISTRAL_MAX_SESSION_MS);
       maximumDuration.unref();
       let sending = false;
+      let consecutiveFailures = 0;
+      let warned = false;
       const pump = async () => {
         if (sending) return;
         sending = true;
         try {
-          while (!closed && queue.length) await session.sendAudio(queue.shift()!);
-        } catch {
-          notify({ type: 'error', code: 'audio_send_failed' });
+          while (!closed && queue.length) {
+            try {
+              await session.sendAudio(queue.shift()!);
+              consecutiveFailures = 0;
+            } catch {
+              // The SDK also emits a non-fatal error for this rejection. Count it only
+              // here and drop the stale frame instead of replaying speech out of time.
+              if (closed) return;
+              if (++consecutiveFailures >= MAX_CONSECUTIVE_AUDIO_FAILURES) {
+                notify({
+                  type: 'error',
+                  code: 'audio_send_failed',
+                  message: 'Échecs répétés de l’envoi audio. Vérifiez la connexion.',
+                });
+                await close().catch(() => {});
+                return;
+              }
+              if (!warned) {
+                warned = true;
+                notify({ type: 'warning', code: 'audio_send_failed' });
+              }
+            }
+          }
         } finally {
           sending = false;
         }

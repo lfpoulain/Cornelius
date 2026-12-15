@@ -8,8 +8,9 @@ Cette page explique comment installer Cornelius sur un ordinateur Windows 10 ou 
 - [Node.js](https://nodejs.org/) 24, version 24.2 ou plus récente dans la version 24 (celle du fichier `.nvmrc`). Si le site propose une version plus récente, choisissez la 24. Vérifiez avec `node --version`.
 - [Python](https://www.python.org/downloads/windows/) 3.12, installé depuis python.org avec le lanceur `py` (proposé par l’installateur). Dans la liste, prenez une version 3.12 qui propose un « Windows installer (64-bit) ». Vérifiez avec `py -3.12 --version`. C’est la version validée pour Cornelius, et la seule pour laquelle AMD publie PyTorch sous Windows.
 - [Git pour Windows](https://git-scm.com/download/win).
-- Une webcam, un micro, des haut-parleurs et un navigateur récent (Google Chrome ou Microsoft Edge).
-- Une clé OpenAI d’un compte payant : sans elle, Cornelius ne peut pas parler.
+- Un micro, des haut-parleurs et un navigateur récent (Google Chrome ou Microsoft Edge).
+- Une caméra pour le regard, la présence, les visages ou la vision. Elle est facultative pour le mot d’appel ouvert à tous.
+- Un accès au [fournisseur de la conversation](../fonctionnalites/fournisseur-vocal.md). OpenAI est choisi par défaut. Localive, Mistral, xAI ou un serveur compatible peuvent aussi assurer la conversation.
 - En option : une carte graphique (voir [GPU](gpu.md)), un jeton Météo Concept et un jeton PRIM pour les modules Météo et Transports.
 
 Node.js, Python et Git s’installent aussi avec `winget`, fourni avec Windows :
@@ -24,13 +25,24 @@ Ouvrez PowerShell après avoir installé ces logiciels, pour qu’il les trouve.
 
 ## Installer avec le script
 
+Pour pouvoir dire **« Cornelius »** au miroir, utilisez cette commande d’installation. Elle prépare aussi la caméra et la détection de la parole.
+
 ```powershell
 git clone https://github.com/lfpoulain/Cornelius.git
 cd Cornelius
-powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Wake
 ```
 
-Le script :
+**Pour commencer au regard**, retirez `-Wake`. **Pour identifier qui parle**, remplacez `-Wake` par `-Voice` seul. Vous pourrez aussi relancer l’installateur avec cette option plus tard.
+
+Choisissez le mot de passe de l’administration quand le script le propose, puis [démarrez Cornelius](#démarrer). Dans **Quand il écoute → Ouverture de la conversation**, choisissez **« Cornelius »** puis **Tout le monde** pour un premier essai. Vérifiez que le mot est indiqué comme prêt. Sur une installation neuve, **Le regard** reste sélectionné jusqu’à ce changement.
+
+Avec `-Voice`, ouvrez ensuite le miroir et [mémorisez une voix](../fonctionnalites/reconnaissance-de-la-voix.md#mémoriser-une-voix). Pour choisir la voix de **réponse**, ouvrez **Voix et modèles**.
+
+<details>
+<summary>Étapes de l’installateur et autres options</summary>
+
+Le script effectue les opérations suivantes.
 
 1. vérifie Node.js (la version demandée par `package.json`), Python 3.12 et Git, et s’arrête en disant comment installer ce qui manque ;
 2. installe les dépendances Node (`npm ci`), crée le fichier `.env` s’il manque (`npm run setup`, détaillé plus bas) et compile l’interface ;
@@ -42,14 +54,18 @@ Options :
 
 - `-Vision` télécharge aussi le modèle de vision locale (version 450M). Sans elle, la vision s’installe ensuite depuis l’administration.
 - `-Gpu nvidia` ou `-Gpu directml` installe le moteur ONNX d’une carte NVIDIA, ou d’une carte AMD ou Intel (DirectML) ; `-Gpu cpu` revient au processeur. Par défaut (`auto`), le script garde le moteur déjà installé et, avec `-Vision`, choisit NVIDIA si une carte NVIDIA répond. Voir [GPU](gpu.md).
-- `-Wake` installe le mot d’appel « Cornelius ».
-- `-Voice` installe aussi la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md), à part des modèles de base. Elle comprend `-Wake`.
-- `-NoModels` ne télécharge aucun modèle, `-NoBuild` ne compile pas l’interface (`start.ps1` le fera).
+- `-Wake` permet d’ouvrir une conversation en disant « Cornelius ».
+- `-Voice` ajoute la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md) pour identifier **qui** dit « Cornelius ». Elle comprend `-Wake`. La voix de réponse se choisit dans l’administration.
+- `-NoModels` ne télécharge aucun modèle, y compris avec `-Wake` ou `-Voice`. Les paquets sont installés. Relancez la commande sans `-NoModels` pour récupérer les modèles manquants.
+- `-NoBuild` laisse `start.ps1` compiler l’interface.
 - `-Help` affiche l’aide.
 
-Le script se relance sans risque : il garde `.env`, `.venv` et les modèles déjà vérifiés, et ne réinstalle les dépendances Node que si elles manquent ou ont changé. Il ne touche ni au pare-feu ni au démarrage avec Windows (voir [Démarrer](#démarrer)).
+Le script garde `.env`, `.venv` et les modèles déjà vérifiés, et ne réinstalle les dépendances Node que si elles manquent ou ont changé. Il ne touche ni au pare-feu ni au démarrage avec Windows.
 
-Renseignez ensuite la clé OpenAI dans `.env` (`OPENAI_API_KEY=`) ou dans l’administration, puis passez à [Démarrer](#démarrer). Les deux sections suivantes décrivent les mêmes étapes à la main, en alternative au script.
+</details>
+
+<details>
+<summary>Installer à la main sans le script</summary>
 
 ## Récupérer le code et préparer le serveur
 
@@ -62,8 +78,8 @@ notepad .env
 ```
 
 - `npm ci` installe les dépendances exactes du projet.
-- `npm run setup` crée le fichier `.env` : le port (`PORT=3000`), la base de données, le mot de passe de l’administration (`cornelius` au départ), un jeton privé pour la perception et une ligne `OPENAI_API_KEY=` vide. Sur un `.env` existant, il ne change rien et complète seulement les lignes manquantes.
-- Dans le Bloc-notes, choisissez un autre mot de passe dans `CORNELIUS_ADMIN_PASSWORD` (4 caractères au moins), puis enregistrez. La clé OpenAI peut se coller ici après `OPENAI_API_KEY=`, ou plus tard dans l’administration (**Clés et accès → Clés et jetons**), sans redémarrage.
+- `npm run setup` crée le fichier `.env` avec le port (`PORT=3000`), le chemin de la base de données, le mot de passe de départ (`cornelius`), un jeton privé pour la perception et une ligne `OPENAI_API_KEY=` vide. Sur un fichier existant, il conserve vos valeurs, complète le mot de passe et le jeton s’ils manquent et retire les anciens jetons d’administration et de kiosque.
+- Dans le Bloc-notes, choisissez un autre mot de passe dans `CORNELIUS_ADMIN_PASSWORD` (4 caractères au moins), puis enregistrez. La clé OpenAI peut se coller ici après `OPENAI_API_KEY=`, ou plus tard dans l’administration (**Voix et modèles** si vous choisissez OpenAI), sans redémarrage.
 
 Les autres réglages possibles de `.env` (jetons des modules, caméra, vision, images) sont décrits dans [Configuration](../reference/configuration.md) et commentés dans `.env.example`.
 
@@ -114,10 +130,18 @@ La dernière commande télécharge la version de la vision adaptée au GPU. Les 
 .venv\Scripts\python -m pip install -r perception\requirements-wake.txt
 .venv\Scripts\python -m pip install --no-deps openwakeword==0.6.0
 .venv\Scripts\python perception\install_wake_features.py
-.venv\Scripts\python -m pip install -r perception\requirements-voice.txt
 ```
 
-Le modèle du mot « Cornelius » est fourni dans le dépôt, dans `models\cornelius.onnx`. Voir [Mot d’appel](../fonctionnalites/mot-d-appel.md). La dernière ligne ajoute la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md) (qui dit « Cornelius »).
+Le modèle du mot « Cornelius » est fourni dans le dépôt, dans `models\cornelius.onnx`. Voir [Mot d’appel](../fonctionnalites/mot-d-appel.md).
+
+Pour identifier aussi la personne qui prononce le mot, installez en plus le paquet et le modèle de [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
+
+```powershell
+.venv\Scripts\python -m pip install -r perception\requirements-voice.txt
+.venv\Scripts\python perception\download_models.py --voice
+```
+
+</details>
 
 ## Démarrer
 
@@ -156,7 +180,7 @@ powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
 powershell -ExecutionPolicy Bypass -File scripts\restart.ps1
 ```
 
-`stop.ps1` arrête le serveur, la perception et le générateur d’images. Il arrête aussi tout programme qui écoute sur le port de Cornelius (3000 par défaut) ou sur le port de l’interface de développement (5173, ou `CORNELIUS_DEV_PORT`) : si une autre application utilise le port 3000, choisissez un autre `PORT` dans `.env` (de 1024 à 65535). `restart.ps1` enchaîne `stop.ps1` et `start.ps1`, avec les mêmes options que ce dernier. Redémarrez après chaque modification de `.env`.
+`stop.ps1` vérifie les processus de cette installation avant d’arrêter le serveur, la perception, le générateur d’images et l’interface de développement. Si une autre application occupe le port, elle reste active. Choisissez un autre `PORT` (3000 par défaut) ou `CORNELIUS_DEV_PORT` (5173) dans `.env`, puis relancez. `restart.ps1` enchaîne `stop.ps1` et `start.ps1`, avec les mêmes options que ce dernier. Redémarrez après chaque modification de `.env`.
 
 `scripts\dev.ps1` lance en plus l’interface de développement sur le port 5173 : il sert à modifier le code, pas au miroir. Voir [Développement](../developpement/README.md).
 
@@ -174,7 +198,7 @@ Les problèmes s’affichent en jaune, précédés de « AVERTISSEMENT : » (« 
 | Node.js … détecté : Cornelius demande Node.js 24.2 ou plus récent | La version de Node.js est trop ancienne. | Installez Node.js 24.2 ou une version 24 plus récente. |
 | Dépendances absentes, incomplètes ou à mettre à jour : installation (npm ci) | `node_modules` manque, est incomplet (un `npm ci` interrompu ou gêné par un fichier ouvert) ou date d’avant un `git pull`. | Rien : le script arrête Cornelius et réinstalle tout seul. |
 | L’installation des dépendances a échoué (npm ci, code …) | `npm ci` n’a pas pu terminer, souvent parce qu’un fichier de `node_modules` est ouvert ailleurs. | Fermez l’éditeur et les autres terminaux ouverts sur le projet, supprimez le dossier `node_modules`, puis relancez `start.ps1`. |
-| Fichier .env absent : lancez « npm run setup » | La configuration n’a pas été créée. | Lancez `npm run setup`, puis renseignez la clé OpenAI. |
+| Fichier .env absent : lancez « npm run setup » | La configuration n’a pas été créée. | Lancez `npm run setup`, puis configurez la conversation dans l’administration. |
 | Cornelius ne peut pas démarrer : corrigez les points ci-dessus puis relancez. | Résumé des messages précédents. | Corrigez chaque point listé au-dessus. |
 | npm est introuvable dans le PATH. | L’interface doit être compilée, mais npm manque. | Réinstallez Node.js (npm est fourni avec). |
 | La compilation a échoué (code …). | La compilation de l’interface a rencontré une erreur. | Relancez `npm ci`, puis `start.ps1 -Build`. Le détail est affiché juste au-dessus. |
@@ -188,28 +212,32 @@ Le script ne vérifie pas que la perception reste lancée. Si elle s’arrête, 
 
 ## Mettre à jour
 
-Le plus simple : **État du système → Mettre à jour vers …** dans l’administration. Sur `main`, Cornelius suit les versions publiées (tag `vX.Y.Z`) ; sur une autre branche, la branche distante. La mise à jour lance `scripts\update.ps1`, qui arrête Cornelius, avance le dépôt, met à jour les dépendances qui ont changé puis relance `start.ps1`. Elle est refusée si des fichiers de Cornelius ont été modifiés à la main, et revient au commit de départ en cas d’échec ; le déroulé est dans `data\run\logs\update.log`. Le script se lance aussi à la main (`-Check` montre seulement la version proposée) :
+Dans l’administration, choisissez **État du système → Mettre à jour vers …**. Le journal est dans `data\run\logs\update.log`. Sur `main`, Cornelius suit les versions publiées (`vX.Y.Z`). Sur une autre branche, il suit la branche distante. Des fichiers suivis modifiés ou un historique divergent bloquent la mise à jour. Pour lancer le même script depuis le terminal, utilisez la commande ci-dessous. Ajoutez `-Check` pour voir seulement la version proposée.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\update.ps1
 ```
 
-Ou, étape par étape :
+Le script garde le moteur GPU en place. Il met à jour les modèles de base et, si la reconnaissance de la voix est déjà installée, son paquet et son modèle. En cas d’échec, il tente de restaurer le code précédent et de le relancer. Les paquets Python et les données ne sont pas restaurés par Git.
+
+Pour une mise à jour manuelle sur une installation avec le moteur pour processeur, procédez ainsi.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
 git pull
 npm ci
 .venv\Scripts\python -m pip install -r perception\requirements.txt
+.venv\Scripts\python perception\download_models.py --no-vision
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
 
 `npm ci` est facultatif ici : `start.ps1` réinstalle les dépendances quand `package-lock.json` a changé, puis recompile l’interface quand le code a changé. Au démarrage, le serveur met la base de données à jour si besoin, après en avoir fait une copie de sécurité.
 
-Si vous utilisez un moteur ONNX pour GPU, la commande `pip install -r perception\requirements.txt` réinstalle le moteur pour processeur à côté : refaites ensuite l’installation du moteur GPU comme indiqué dans [GPU](gpu.md#changer-de-moteur-onnx).
+Si vous utilisez un [GPU](gpu.md#changer-de-moteur-onnx), le mot d’appel ou la reconnaissance de la voix, remplacez les commandes `npm ci` et `.venv\Scripts\python` par l’installateur avec vos options habituelles, par exemple `powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Voice`.
 
 ## Voir aussi
 
+- [Commandes de gestion du miroir](../../scripts/README.md)
 - [Premier démarrage](premier-demarrage.md)
 - [GPU](gpu.md)
 - [Installer sous Linux](linux.md)

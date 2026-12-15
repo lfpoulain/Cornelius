@@ -535,7 +535,10 @@ function PromptPreview({ prompts }: { prompts: PersonalityView['prompts'] }) {
             Vos consignes règlent le style : elles ne changent jamais les règles de silence, de
             confidentialité ni les confirmations des actions.
           </li>
-          <li>Elles sont conservées sur ce miroir et transmises à OpenAI pour la conversation.</li>
+          <li>
+            Elles restent sur ce miroir et sont envoyées au fournisseur vocal pendant la
+            conversation.
+          </li>
         </ul>
         <div className="space-y-3">
           {entries.map((prompt) => (

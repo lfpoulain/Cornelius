@@ -4,16 +4,11 @@ import {
   createCompatibleMemoryExtractor,
   withMemoryFallback,
 } from './custom-provider.js';
-import {
-  isVoiceProvider,
-  isXaiVoice,
-  voiceProviderKey,
-  voiceProviderName,
-} from '../shared/voice-provider.js';
-import { createVoiceGateway } from './voice/live-bridge.js';
+import { voiceProviderKey, voiceProviderName } from '../shared/voice-provider.js';
+import { VoiceSelection } from './voice/selection.js';
+import { registerVoiceAdmin } from './voice/admin.js';
 import { createMistralMemoryExtractor } from './voice/memory-extractor.js';
 import { isCardSettings } from '../shared/cards.js';
-import { isLiveVoice } from '../shared/voices.js';
 import { isOrbScale, ORB_SCALE_MAX, ORB_SCALE_MIN } from '../shared/display.js';
 import { AdminPassword, equalSecret, newPasswordError } from './admin-password.js';
 import { SecretStore, secretValueError, sourceSecretKey } from './secrets.js';
@@ -58,13 +53,8 @@ import {
 import { SessionController } from './controller.js';
 import { DEFAULT_ADMIN_PASSWORD, type AppConfig } from './config.js';
 import { LiveTransport } from './live/transport.js';
-import { createLiveGateway, listLiveModels } from './live/gateway.js';
-import {
-  DEFAULT_LIVE_BASE_URL,
-  isDelegationModel,
-  liveBaseUrlError,
-  type LiveEndpointView,
-} from '../shared/live-endpoint.js';
+import { ModelDiscoveryCancelled } from './provider-models.js';
+import { liveBaseUrlError } from '../shared/live-endpoint.js';
 import { PerceptionBridge } from './perception.js';
 import { ModelDownloads, type ModelLauncher } from './model-downloads.js';
 import { VisionBridge } from './vision.js';
@@ -137,7 +127,7 @@ import { liveConfiguration } from './live/configuration.js';
 import { Announcer } from './announce.js';
 import { announceTokenGuard, registerAnnounce } from './announce-api.js';
 import { AnnounceRepository } from './announce-store.js';
-import { synthesizeAnnouncement } from './announce-speech.js';
+import { synthesizeAnnouncement, LOCALIVE_ANNOUNCE_UNAVAILABLE } from './announce-speech.js';
 import { PlayerOutputsRepository } from './player-outputs-store.js';
 import { MIRROR_ROOM, playerOutputsProblem, roomKey } from '../shared/player-outputs.js';
 
@@ -226,8 +216,11 @@ export async function createApp(
     console: options.timers !== false,
     secrets: [
       config.openaiKey ?? '',
+      config.localiveKey ?? '',
       process.env.MISTRAL_API_KEY ?? '',
       process.env.XAI_API_KEY ?? '',
+      process.env.CUSTOM_OPENAI_API_KEY ?? '',
+      config.triggerToken ?? '',
       config.adminPassword,
       config.perceptionToken ?? '',
       imageGenerationToken,
@@ -271,6 +264,7 @@ export async function createApp(
   // Clés des fournisseurs et jetons des modules : administration prioritaire sur .env.
   const envSecrets: Record<string, string | undefined> = {
     OPENAI_API_KEY: config.openaiKey,
+    LOCALIVE_API_KEY: config.localiveKey,
     CUSTOM_OPENAI_API_KEY: process.env.CUSTOM_OPENAI_API_KEY,
     CORNELIUS_METEO_CONCEPT_TOKEN: config.meteoConceptToken,
     CORNELIUS_PRIM_API_KEY: config.primApiKey,
@@ -351,6 +345,7 @@ export async function createApp(
     'OPENAI_API_KEY',
     'MISTRAL_API_KEY',
     'XAI_API_KEY',
+    'LOCALIVE_API_KEY',
     'CUSTOM_OPENAI_API_KEY',
     'CORNELIUS_ADMIN_PASSWORD',
     'CORNELIUS_PERCEPTION_TOKEN',
@@ -454,53 +449,10 @@ export async function createApp(
   });
   const agents = new Agents(new AgentRepository(db, now), new HermesClient(http, now), now);
   const initialKey = openaiKey();
-  const selectedVoiceKey = () => secretStore.get(voiceProviderKey(preferences.getVoiceProvider()));
-  const voiceGateway = () => {
-    const key = selectedVoiceKey();
-    return !key
-      ? null
-      : preferences.getVoiceProvider() === 'mistral'
-        ? createVoiceGateway({
-            async connect(config, emit) {
-              const { createMistralVoiceAdapter } = await import('./voice/mistral.js');
-              return createMistralVoiceAdapter(key).connect(config, emit);
-            },
-          })
-        : preferences.getVoiceProvider() === 'xai'
-          ? createVoiceGateway(
-              {
-                async connect(config, emit) {
-                  const { createGrokVoiceAdapter } = await import('./voice/grok.js');
-                  return createGrokVoiceAdapter(key, logs, {
-                    voice: preferences.getXaiVoice(),
-                  }).connect(config, emit);
-                },
-              },
-              'xai',
-            )
-          : createLiveGateway(key, logs, liveEndpoint().effectiveBaseUrl);
-  };
-  /** Serveur Live : l’administration passe avant .env, qui passe avant OpenAI. */
-  const liveEndpoint = (): Omit<LiveEndpointView, 'models' | 'kind'> => {
-    const baseUrl = preferences.getLiveBaseUrl();
-    const envBaseUrl = config.liveBaseUrl ?? '';
-    return {
-      baseUrl,
-      envBaseUrl,
-      effectiveBaseUrl: baseUrl || envBaseUrl || DEFAULT_LIVE_BASE_URL,
-      source: baseUrl ? 'admin' : envBaseUrl ? 'env' : 'default',
-    };
-  };
-  let liveModels: string[] = [];
-  /** Le serveur Live s’est annoncé comme Localive à la dernière lecture de ses modèles. */
-  let liveIsLocalive = false;
-  /** Un modèle de délégation imposé ne vaut que pour un serveur Live personnalisé. */
-  const delegationModel = () =>
-    liveEndpoint().source === 'default' ? '' : controller.getDelegationModel();
-  if (liveEndpoint().source !== 'default')
-    logs.write('info', 'openai', 'API Live remplacée par un serveur compatible', {
-      baseUrl: liveEndpoint().effectiveBaseUrl,
-    });
+  const voice = new VoiceSelection(preferences, secretStore, config.liveBaseUrl ?? '', logs);
+  const usesCompatibleServer = () =>
+    voice.provider === 'openai' && voice.endpoint().kind !== 'openai';
+  const delegationModel = () => (usesCompatibleServer() ? controller.getDelegationModel() : '');
   const plainMemoryExtractor = (provider: MemoryFallback) => {
     if (provider === 'none') return null;
     const key = secretStore.get(provider === 'mistral' ? 'MISTRAL_API_KEY' : 'OPENAI_API_KEY');
@@ -555,7 +507,7 @@ export async function createApp(
     },
   };
   const live = new LiveTransport(
-    voiceGateway(),
+    voice.gateway(),
     () => preferences.getOpenAIBlocked(),
     logs,
     {
@@ -573,26 +525,30 @@ export async function createApp(
       // Option propre à Localive : jamais envoyée à OpenAI. Envoyée active comme inactive, elle
       // remplace le réglage par défaut du serveur Localive : Cornelius décide.
       waitForReply: () =>
-        liveEndpoint().source === 'default' ? undefined : controller.isWaitForReply(),
+        voice.provider === 'localive' || usesCompatibleServer()
+          ? controller.isWaitForReply()
+          : undefined,
+      // Après redémarrage, la session peut aussi identifier Localive avant le prochain /models.
+      isLocalive: () => usesCompatibleServer() && voice.models.current.localive,
     },
     now,
   );
   const initialProvider = preferences.getVoiceProvider();
-  const initialVoiceKey = selectedVoiceKey();
+  const voiceAvailable = voice.available();
   logs.write(
-    !initialVoiceKey ? 'warn' : 'info',
+    !voiceAvailable ? 'warn' : 'info',
     initialProvider,
     preferences.getOpenAIBlocked()
       ? 'Connexions IA bloquées par l’administration'
-      : initialVoiceKey
-        ? 'Clé vocale configurée ; connexion uniquement au démarrage d’une session'
+      : voiceAvailable
+        ? 'Fournisseur vocal configuré pour la prochaine conversation'
         : `Clé ${voiceProviderName(initialProvider)} absente`,
   );
   const voiceUsage = new VoiceUsage(
     db,
     now,
     () => timeZone,
-    () => live.provider(),
+    () => preferences.getVoiceProvider(),
   );
   // Chaque conversation ouverte chez le fournisseur s’ajoute au temps du jour, par fournisseur.
   const recordVoiceUsage = voiceUsageMeasure(
@@ -610,7 +566,7 @@ export async function createApp(
   controller.setSetup({
     openaiKey: !!initialKey,
     mistralKey: !!secretStore.get('MISTRAL_API_KEY'),
-    voiceKey: !!selectedVoiceKey(),
+    voiceKey: voice.available(),
   });
   const screensaver = new ScreensaverLibrary(
     db,
@@ -643,9 +599,12 @@ export async function createApp(
   const announceRepository = new AnnounceRepository(db, now, () => timeZone);
   const announceProvider = () => {
     const id = preferences.getVoiceProvider();
-    const unsupported = secretStore.get(voiceProviderKey(id))
-      ? null
-      : `Clé ${voiceProviderName(id)} absente : le fournisseur vocal choisi ne peut pas lire l’annonce.`;
+    const unsupported =
+      id === 'localive'
+        ? LOCALIVE_ANNOUNCE_UNAVAILABLE
+        : secretStore.get(voiceProviderKey(id))
+          ? null
+          : `Clé ${voiceProviderName(id)} absente : le fournisseur vocal choisi ne peut pas lire l’annonce.`;
     return { id, unsupported };
   };
   const announcer = new Announcer({
@@ -660,7 +619,7 @@ export async function createApp(
       return synthesizeAnnouncement(text, {
         provider: id,
         key: secretStore.get(voiceProviderKey(id)),
-        liveBaseUrl: liveEndpoint().effectiveBaseUrl,
+        liveBaseUrl: voice.endpoint().effectiveBaseUrl,
         liveVoice: controller.getSpeechVoice(),
         xaiVoice: preferences.getXaiVoice(),
       });
@@ -703,17 +662,21 @@ export async function createApp(
     const value = secretStore.get(name);
     logs.addSecret(value);
     if (name === 'OPENAI_API_KEY') {
+      voice.models.clear();
       openaiImageCreator = value ? makeImageCreator(value) : null;
       controller.setSetup({ openaiKey: !!value });
     }
-    if (name === 'CUSTOM_OPENAI_API_KEY' && !options.memoryExtractor)
-      memory.setExtractor(configuredMemoryExtractor());
+    if (name === 'CUSTOM_OPENAI_API_KEY') {
+      customProvider.clearModels();
+      if (!options.memoryExtractor) memory.setExtractor(configuredMemoryExtractor());
+    }
+    if (name === 'LOCALIVE_API_KEY') voice.cancelLocalive();
+    if (name === voiceProviderKey(voice.provider)) live.setGateway(voice.gateway());
     if (name === 'OPENAI_API_KEY' || name === 'MISTRAL_API_KEY' || name === 'XAI_API_KEY') {
-      live.setGateway(voiceGateway());
       if (!options.memoryExtractor) memory.setExtractor(configuredMemoryExtractor());
       controller.setSetup({
         mistralKey: !!secretStore.get('MISTRAL_API_KEY'),
-        voiceKey: !!selectedVoiceKey(),
+        voiceKey: voice.available(),
       });
     }
     logs.write('info', 'local', value ? 'Clé enregistrée' : 'Clé retirée', {
@@ -724,6 +687,7 @@ export async function createApp(
   });
   let lastDeviceLog = '';
   let faceEnrolling = false;
+  let voiceEnrolling = false;
   let imageGenerationRuntime!: ImageGenerationRuntime;
   const perception = new PerceptionBridge(
     db,
@@ -748,11 +712,12 @@ export async function createApp(
       broadcast({ schemaVersion: 1, type: 'devices', status }, true);
       if (kiosk?.socket.readyState === 1)
         kiosk.socket.send(JSON.stringify(perception.browserCameraConfig()));
-      // Début ou fin d’un enregistrement de visage : le miroir le sait, et ne se recharge pas
-      // pendant ce temps (la caméra du navigateur envoie les images de l’enregistrement).
-      const enrolling = perception.enrollingFace();
-      if (enrolling !== faceEnrolling) {
-        faceEnrolling = enrolling;
+      // Ne pas recharger le navigateur qui fournit les images du visage ou le son de la voix.
+      const face = perception.enrollingFace();
+      const voice = perception.enrollingVoice();
+      if (face !== faceEnrolling || voice !== voiceEnrolling) {
+        faceEnrolling = face;
+        voiceEnrolling = voice;
         controller.publish();
       }
     },
@@ -760,8 +725,9 @@ export async function createApp(
     // Raspberry Pi : les visages sont cherchés sur une image réduite, reconnus sur l’image entière.
     config.machine?.small ? SMALL_MACHINE_DETECTION_WIDTH : null,
   );
-  // Miroir et satellites entendent parfois le même « Cornelius » : le meilleur score l’emporte.
   controller.setFaceEnrollmentProjection(() => perception.enrollingFace());
+  controller.setVoiceEnrollmentProjection(() => perception.enrollingVoice());
+  // Miroir et satellites entendent parfois le même « Cornelius » : le meilleur score l’emporte.
   const wakeArbiter = new WakeArbiter(() => perception.wakeStreamCount());
   const satelliteStore = new SatelliteStore(db, now);
   const satellites = new SatelliteHub({
@@ -798,7 +764,7 @@ export async function createApp(
     return {
       presenceTimings: controller.getPresenceTimings(),
       machine: config.machine,
-      apiConfigured: !!selectedVoiceKey(),
+      apiConfigured: voice.available(),
       perceptionConfigured: !!config.perceptionToken,
       defaultPassword: defaultPassword(),
       enrolledFaces: local.enrolledProfileIds.length,
@@ -860,11 +826,12 @@ export async function createApp(
     if (session.mode !== 4) return true;
     // Reconnaissance par la caméra en veille, sauf option « caméra seulement au mot d’appel ».
     if (controller.isVoiceRecognitionEnabled() && !controller.isCameraOnWake()) return true;
-    // Option « caméra seulement au mot d’appel » : elle s’allume pendant chaque conversation.
+    // La confirmation d’une voix reconnue doit aussi fonctionner quand la vision est éteinte.
     if (
       !vision.isEnabled() &&
       !controller.isVoiceRecognitionEnabled() &&
-      !controller.isCameraOnWake()
+      !controller.isCameraOnWake() &&
+      !controller.voiceNeedsCamera()
     )
       return false;
     // « Cornelius » entendu sans voix reconnue (membres) : la caméra cherche un visage connu.
@@ -1508,6 +1475,14 @@ export async function createApp(
         note: 'Crédits prépayés',
       },
       {
+        ...describe('LOCALIVE_API_KEY'),
+        group: 'providers' as const,
+        label: 'Jeton Localive',
+        usedBy: 'Serveur Localive',
+        url: null,
+        note: 'Facultatif. Uniquement si votre serveur Localive demande un jeton.',
+      },
+      {
         ...describe('CUSTOM_OPENAI_API_KEY'),
         group: 'providers' as const,
         label: 'Clé mémoire personnalisée',
@@ -1529,7 +1504,7 @@ export async function createApp(
         label: 'Jeton de déclenchement',
         usedBy: 'Home Assistant : POST /api/trigger/start et /api/announce',
         url: null,
-        note: 'Facultatif. Sans jeton, le réseau local suffit. Avec un jeton, Home Assistant l’envoie dans l’en-tête Authorization: Bearer.',
+        note: 'Obligatoire pour les annonces. Facultatif pour démarrer une conversation depuis le réseau local. Si un jeton est configuré, Home Assistant doit l’envoyer dans l’en-tête Authorization: Bearer pour les deux appels.',
       },
       ...[
         ...new Map([...addonSecrets.values()].map((secret) => [secret.env, secret])).values(),
@@ -1557,16 +1532,33 @@ export async function createApp(
     if (!options.memoryExtractor) memory.setExtractor(configuredMemoryExtractor());
     return customProvider.view(!!customKey());
   });
+  const discoveryBlocked = { error: 'Autorisez les services IA pour lire la liste des modèles.' };
+  const discoveryCancelled = { error: 'Les réglages ont changé. Relisez la liste des modèles.' };
+  const modelPreview = compile<{ baseUrl?: string }>({
+    type: 'object',
+    additionalProperties: false,
+    properties: { baseUrl: { type: 'string' } },
+  });
   app.post(
     '/api/admin/custom-provider/models',
     { preHandler: requireAdmin },
-    async (_request, reply) => {
+    async (request, reply) => {
+      if (preferences.getOpenAIBlocked()) return reply.code(409).send(discoveryBlocked);
       const key = customKey();
       if (!key) return reply.code(400).send({ error: 'Ajoutez d’abord la clé personnalisée.' });
+      const body = request.body === undefined ? {} : request.body;
+      if (!modelPreview(body)) return reply.code(400).send({ error: 'Adresse invalide.' });
+      const baseUrl = body.baseUrl ?? customProvider.get().baseUrl;
+      if (!baseUrl.trim())
+        return reply.code(400).send({ error: 'Renseignez d’abord l’URL de base.' });
+      const error = liveBaseUrlError(baseUrl);
+      if (error) return reply.code(400).send({ error });
       try {
-        await customProvider.discover(key);
-        return customProvider.view(true);
-      } catch {
+        const models = await customProvider.discover(key, baseUrl);
+        return { ...customProvider.view(true), models };
+      } catch (failure) {
+        if (failure instanceof ModelDiscoveryCancelled)
+          return reply.code(409).send(discoveryCancelled);
         return reply.code(502).send({ error: 'Impossible de lire les modèles du fournisseur.' });
       }
     },
@@ -1955,8 +1947,11 @@ export async function createApp(
       return reply.code(400).send({ error: 'Blocage invalide.' });
     const wasBlocked = preferences.getOpenAIBlocked();
     preferences.setOpenAIBlocked(request.body.blocked);
-    if (request.body.blocked) live.block();
-    else if (wasBlocked) controller.resumeAutomatic();
+    if (request.body.blocked) {
+      voice.clear();
+      customProvider.clearModels();
+      live.block();
+    } else if (wasBlocked) controller.resumeAutomatic();
     controller.publish();
     // La génération d’image par OpenAI suit le même blocage.
     broadcastDevices();
@@ -2110,130 +2105,18 @@ export async function createApp(
     controller.setCardSettings(request.body);
     return controller.snapshot();
   });
-  app.patch<{ Body: { provider?: unknown } }>(
-    '/api/admin/voice-provider',
-    { preHandler: requireAdmin },
-    async (request, reply) => {
-      const provider = request.body?.provider;
-      if (!isVoiceProvider(provider))
-        return reply.code(400).send({ error: 'Fournisseur vocal inconnu.' });
-      if (
-        controller.sessionState().phase !== 'idle' &&
-        controller.sessionState().phase !== 'blocked'
-      )
-        return reply
-          .code(409)
-          .send({ error: 'Terminez la conversation avant de changer de fournisseur.' });
-      if (!secretStore.get(voiceProviderKey(provider)))
-        return reply.code(400).send({
-          error: 'Ajoutez d’abord la clé de ce fournisseur dans Clés et accès → Clés et jetons.',
-        });
-      controller.setVoiceProvider(provider);
-      live.setGateway(voiceGateway());
-      controller.setSetup({ voiceKey: !!selectedVoiceKey() });
+  registerVoiceAdmin(app, {
+    controller,
+    preferences,
+    logs,
+    selection: voice,
+    requireAdmin,
+    refresh() {
+      live.setGateway(voice.gateway());
+      controller.setSetup({ voiceKey: voice.available() });
       broadcastDevices();
-      return controller.snapshot();
     },
-  );
-  // Serveur Live compatible : remplace OpenAI pour la conversation (miroir et satellites).
-  const liveEndpointView = (): LiveEndpointView => {
-    const endpoint = liveEndpoint();
-    return {
-      ...endpoint,
-      models: liveModels,
-      kind: endpoint.source === 'default' ? 'openai' : liveIsLocalive ? 'localive' : 'compatible',
-    };
-  };
-  app.get('/api/admin/live-endpoint', { preHandler: requireAdmin }, async () => liveEndpointView());
-  app.patch<{ Body: { baseUrl?: unknown } }>(
-    '/api/admin/live-endpoint',
-    { preHandler: requireAdmin },
-    async (request, reply) => {
-      const baseUrl = request.body?.baseUrl;
-      const error = liveBaseUrlError(baseUrl);
-      if (error || typeof baseUrl !== 'string') return reply.code(400).send({ error });
-      if (!['idle', 'blocked'].includes(controller.sessionState().phase))
-        return reply
-          .code(409)
-          .send({ error: 'Terminez la conversation avant de changer de serveur Live.' });
-      const before = liveEndpoint().effectiveBaseUrl;
-      preferences.setLiveBaseUrl(baseUrl);
-      const after = liveEndpoint().effectiveBaseUrl;
-      if (after !== before) {
-        liveModels = [];
-        liveIsLocalive = false;
-        live.setGateway(voiceGateway());
-        logs.write('info', 'openai', 'Serveur Live modifié', { baseUrl: after });
-      }
-      return liveEndpointView();
-    },
-  );
-  app.post(
-    '/api/admin/live-endpoint/models',
-    {
-      preHandler: requireAdmin,
-      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
-    },
-    async (_request, reply) => {
-      const key = openaiKey();
-      if (!key)
-        return reply
-          .code(400)
-          .send({ error: 'Ajoutez d’abord la clé OpenAI dans Clés et accès → Clés et jetons.' });
-      const { effectiveBaseUrl } = liveEndpoint();
-      try {
-        ({ models: liveModels, localive: liveIsLocalive } = await listLiveModels(
-          key,
-          effectiveBaseUrl,
-        ));
-      } catch (error) {
-        logs.write('warn', 'openai', 'Liste des modèles Live illisible', {
-          baseUrl: effectiveBaseUrl,
-          error,
-        });
-        return reply
-          .code(502)
-          .send({ error: 'Impossible de lire la liste des modèles sur le serveur Live.' });
-      }
-      return liveEndpointView();
-    },
-  );
-  app.patch<{ Body: { model?: unknown } }>(
-    '/api/admin/delegation-model',
-    { preHandler: requireAdmin },
-    async (request, reply) => {
-      const model = request.body?.model;
-      if (!isDelegationModel(model))
-        return reply.code(400).send({ error: 'Modèle de délégation invalide.' });
-      controller.setDelegationModel(model);
-      return controller.snapshot();
-    },
-  );
-  // Voix de Grok Voice (xAI) : lue à l'ouverture de chaque conversation.
-  app.get('/api/admin/xai-voice', { preHandler: requireAdmin }, async () => ({
-    voice: preferences.getXaiVoice(),
-  }));
-  app.patch<{ Body: { voice?: unknown } }>(
-    '/api/admin/xai-voice',
-    { preHandler: requireAdmin },
-    async (request, reply) => {
-      if (!isXaiVoice(request.body?.voice))
-        return reply.code(400).send({ error: 'Voix inconnue.' });
-      preferences.setXaiVoice(request.body.voice);
-      logs.write('info', 'xai', 'Voix de Grok choisie', { voice: request.body.voice });
-      return { voice: preferences.getXaiVoice() };
-    },
-  );
-  app.patch<{ Body: { voice?: unknown } }>(
-    '/api/admin/voice',
-    { preHandler: requireAdmin },
-    async (request, reply) => {
-      if (!isLiveVoice(request.body?.voice))
-        return reply.code(400).send({ error: 'Voix inconnue.' });
-      controller.setSpeechVoice(request.body.voice);
-      return controller.snapshot();
-    },
-  );
+  });
   app.patch<{ Body: { scale?: unknown } }>(
     '/api/admin/orb-scale',
     { preHandler: requireAdmin },
@@ -2454,6 +2337,7 @@ export async function createApp(
   heartbeatTimer?.unref();
   controllerTimer?.unref();
   app.addHook('onClose', async () => {
+    voice.clear();
     if (updateTimer) clearTimeout(updateTimer);
     await googlePhotos.dispose();
     logs.write('info', 'local', 'Arrêt du serveur');

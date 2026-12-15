@@ -10,8 +10,8 @@ Le modèle `.env.example` décrit les autres lignes possibles. Copiez celles qui
 
 Quelques règles :
 
-- une variable par ligne, sous la forme `NOM=valeur`, sans espace autour du `=` ;
-- pas de commentaire en fin de ligne : la perception lirait le commentaire comme une partie de la valeur ;
+- une variable par ligne, sous la forme `NOM=valeur`, de préférence sans espace autour du `=`.
+- placez les commentaires sur leur propre ligne pour que tous les composants lisent la même valeur.
 - une variable déjà définie dans l’environnement du système l’emporte sur celle du fichier ;
 - le fichier est lu au démarrage : **redémarrez Cornelius** après chaque modification (`scripts/restart.sh` sous Linux, `scripts\restart.ps1` sous Windows, ou `systemctl --user restart cornelius cornelius-perception` avec les services systemd).
 
@@ -19,8 +19,8 @@ Qui lit le fichier :
 
 - le **serveur** (Node.js), lancé avec l’option `--env-file-if-exists=.env` par les scripts, par `npm start` et par le service systemd ;
 - la **perception** (`perception/worker.py`) et le **générateur d’images** (`image_generation/worker.py`), qui le lisent eux-mêmes au démarrage ;
-- **Vite**, en développement, qui y prend seulement `PORT` ;
-- les **scripts** `scripts/*.sh` et `scripts/*.ps1`, qui y prennent seulement `PORT`.
+- **Vite**, en développement, qui y prend `PORT` et `CORNELIUS_DEV_PORT` ;
+- les **scripts** `scripts/*.sh` et `scripts/*.ps1`, qui y lisent notamment `PORT` et `CORNELIUS_DEV_PORT`.
 
 Ne publiez jamais ce fichier : il contient le mot de passe et les clés. Il est déjà exclu de Git.
 
@@ -28,11 +28,12 @@ Ne publiez jamais ce fichier : il contient le mot de passe et les clés. Il est 
 
 | Variable | Défaut | Effet | Lue par |
 |---|---|---|---|
-| `OPENAI_API_KEY` | vide | Clé de l’API OpenAI, valeur de secours : une clé saisie dans **Clés et accès → Clés et jetons** passe avant. Sans clé, aucune conversation ne s’ouvre et la mémoire ne retient rien. La rubrique **Mise en route** affiche alors l’étape **Clé OpenAI** à faire. Sert aussi aux images « Avec OpenAI ». | serveur |
-| `MISTRAL_API_KEY` | vide | Clé de l’API Mistral, avec l’accès Voice Agents, valeur de secours comme la clé OpenAI. Sert à la conversation quand **Voix et modèles → Voix de Cornelius → Fournisseur de la conversation** vaut « Mistral · Voxtral 3 », et à la mémoire quand **Clés et accès → Clés et jetons → Extraction des souvenirs** la règle sur Mistral. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md). | serveur |
+| `OPENAI_API_KEY` | vide | Clé de la conversation Live, aussi envoyée à tout serveur Live personnalisé. Sert à l’extraction des souvenirs et aux images si OpenAI est choisi pour ces usages. Elle n’est pas requise pour converser avec Localive, Mistral ou Grok. Une clé enregistrée dans l’administration passe avant le fichier. | serveur |
+| `MISTRAL_API_KEY` | vide | Clé de l’API Mistral, avec l’accès Voice Agents, valeur de secours comme la clé OpenAI. Sert à la conversation quand **Voix et modèles → Voix de Cornelius → Fournisseur de la conversation** vaut « Mistral · Voxtral 3 », et à la mémoire quand **Voix et modèles → Extraction des souvenirs** la règle sur Mistral. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md). | serveur |
 | `XAI_API_KEY` | vide | Clé de l’API xAI, valeur de secours comme la clé OpenAI. Sert à la conversation quand **Voix et modèles → Voix de Cornelius → Fournisseur de la conversation** vaut « xAI · Grok Voice ». Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md). | serveur |
-| `CORNELIUS_LIVE_BASE_URL` | vide (`https://api.openai.com/v1`) | Valeur de secours : une adresse saisie dans **Voix et modèles → Voix de Cornelius → Serveur Live** passe avant, sans redémarrage. Adresse de base d’un serveur compatible avec l’API Live d’OpenAI, par exemple `http://192.168.1.50:8000/v1`, utilisée à la place d’OpenAI quand le fournisseur de la conversation est OpenAI. Elle sert à la création et à la fin des sessions (`POST /live/sessions`, `…/hangup`) et aux WebSocket Live (`ws(s)://…/live/sessions` et `…/attach`, `http` devenant `ws`). `OPENAI_API_KEY` lui est envoyée dans `Authorization: Bearer` : mettez une valeur quelconque si le serveur n’en demande pas. Le serveur doit parler le protocole Live (`session.start`, `session.input_audio.append`…), pas celui de l’API Realtime. Une adresse invalide (autre que http ou https, ou avec identifiants, requête ou fragment) empêche le démarrage. La mémoire et les images OpenAI ne sont pas concernées. | serveur |
-| `CUSTOM_OPENAI_API_KEY` | vide | Clé du serveur compatible OpenAI chargé de l’extraction des souvenirs (une adresse tenue à la maison, par exemple Ollama), valeur de secours comme les deux autres. L’URL de base, le modèle et le fournisseur se règlent dans **Clés et accès → Clés et jetons → Extraction des souvenirs**. Voir [La mémoire](../fonctionnalites/memoire.md#qui-lit-la-conversation). | serveur |
+| `LOCALIVE_API_KEY` | vide | Jeton facultatif du choix **Localive**. La valeur de l’administration est prioritaire. L’adresse et la voix sont enregistrées séparément des réglages OpenAI. [Utiliser Localive](../fonctionnalites/fournisseur-vocal.md#utiliser-localive). | serveur |
+| `CORNELIUS_LIVE_BASE_URL` | vide (`https://api.openai.com/v1`) | Valeur de secours : une adresse saisie dans **Voix et modèles → Voix de Cornelius → Serveur Live** passe avant, sans redémarrage. Adresse de base d’un serveur compatible avec l’API Live d’OpenAI, par exemple `http://192.168.1.50:8000/v1`, utilisée à la place d’OpenAI quand le fournisseur de la conversation est OpenAI. Elle sert à la création et à la fin des sessions (`POST /live/sessions`, `…/hangup`) et aux WebSocket Live (`ws(s)://…/live/sessions` et `…/attach`, `http` devenant `ws`). `OPENAI_API_KEY` lui est envoyée dans `Authorization: Bearer` : si le serveur n’en demande pas, utilisez une valeur factice d’au moins huit caractères dans l’administration. Le serveur doit parler le protocole Live (`session.start`, `session.input_audio.append`…), pas celui de l’API Realtime. Une adresse invalide (autre que http ou https, ou avec identifiants, requête ou fragment) empêche le démarrage. La mémoire et les images OpenAI ne sont pas concernées. | serveur |
+| `CUSTOM_OPENAI_API_KEY` | vide | Clé du serveur compatible OpenAI chargé de l’extraction des souvenirs (une adresse tenue à la maison, par exemple Ollama), valeur de secours. L’URL de base, le modèle et le fournisseur se règlent dans **Voix et modèles → Extraction des souvenirs**. Voir [La mémoire](../fonctionnalites/memoire.md#qui-lit-la-conversation). | serveur |
 | `CORNELIUS_ADMIN_PASSWORD` | `cornelius` (écrit par `npm run setup`) | Mot de passe de départ de l’administration, 4 caractères au moins. Un mot de passe choisi dans **Clés et accès** ou avec `npm run password` le remplace (seule son empreinte est gardée en base). Le serveur refuse de démarrer sans lui. Tant qu’il vaut `cornelius`, la **Mise en route** demande de le changer. | serveur |
 | `CORNELIUS_LOGIN_RATE_LIMIT` | `10` | Nombre de tentatives de connexion à l’administration permises par minute. Entier de 1 ou plus. | serveur |
 
@@ -43,7 +44,7 @@ Ne publiez jamais ce fichier : il contient le mot de passe et les clés. Il est 
 | `PORT` | `3000` | Port du serveur, de 1024 à 65535, en HTTP sur la machine elle-même (`127.0.0.1`) seulement. La perception s’y connecte, et Vite y renvoie ses requêtes en développement. Les autres appareils passent par `CORNELIUS_HTTPS_PORT`. | serveur, perception, Vite, scripts |
 | `CORNELIUS_DATABASE` | `data/cornelius.sqlite` | Chemin de la base SQLite, relatif à la racine du projet. Le journal s’écrit dans un dossier `logs/` placé à côté, et les copies de sécurité de la base aussi. La valeur spéciale `:memory:` garde la base en mémoire vive, sans fichier : elle sert aux tests. | serveur |
 | `CORNELIUS_PERCEPTION_TOKEN` | créé par `npm run setup` | Jeton partagé entre le serveur et la perception, 32 caractères au moins. Sans lui, la perception refuse de démarrer et le serveur la refuse. | serveur, perception |
-| `CORNELIUS_TRIGGER_TOKEN` | vide | Jeton facultatif des déclencheurs externes. `POST /api/trigger/start` ouvre une conversation, comme le bouton **Démarrer**. Sans jeton, toute machine du réseau local peut l’appeler (un navigateur est refusé). Avec un jeton, l’appel doit envoyer `Authorization: Bearer <jeton>`. Un jeton saisi dans l’administration passe avant. Voir [Démarrer Cornelius depuis Home Assistant](../fonctionnalites/home-assistant.md#démarrer-cornelius-depuis-home-assistant). | serveur |
+| `CORNELIUS_TRIGGER_TOKEN` | vide | Jeton obligatoire pour `POST /api/announce` et facultatif pour `POST /api/trigger/start`. Ce dernier ouvre une conversation, comme le bouton **Démarrer**. Sans jeton, toute machine du réseau local peut l’appeler (un navigateur est refusé). Avec un jeton, les deux appels doivent envoyer `Authorization: Bearer <jeton>`. Un jeton saisi dans l’administration passe avant. Voir [Démarrer Cornelius depuis Home Assistant](../fonctionnalites/home-assistant.md#démarrer-cornelius-depuis-home-assistant). | serveur |
 
 ## Réseau local
 
@@ -64,8 +65,8 @@ Voir [Accès depuis le réseau local](../utilisation/reseau-local.md).
 
 | Variable | Défaut | Effet | Lue par |
 |---|---|---|---|
-| `CORNELIUS_METEO_CONCEPT_TOKEN` | vide | Jeton du service Météo Concept, utilisé par le module **Météo**. Un jeton saisi dans l’administration passe avant. Sans lui, le module affiche le badge « Jeton manquant ». | serveur |
-| `CORNELIUS_PRIM_API_KEY` | vide | Jeton PRIM d’Île-de-France Mobilités, utilisé par le module **Transports**. Un jeton saisi dans l’administration passe avant. Sans lui, le module affiche le badge « Jeton manquant ». | serveur |
+| `CORNELIUS_METEO_CONCEPT_TOKEN` | vide | Jeton du service Météo Concept, utilisé par le module **Météo**. Un jeton saisi dans l’administration passe avant. Le badge « Jeton requis » devient « Jeton manquant » si une source active en dépend. | serveur |
+| `CORNELIUS_PRIM_API_KEY` | vide | Jeton PRIM d’Île-de-France Mobilités, utilisé par le module **Transports**. Un jeton saisi dans l’administration passe avant. Le badge « Jeton requis » devient « Jeton manquant » si une source active en dépend. | serveur |
 | `CORNELIUS_SMTP_PASSWORD` | vide | Mot de passe du compte d’envoi des e-mails (module **E-mail**), ou mot de passe d’application Gmail ou iCloud. Un mot de passe saisi dans l’administration passe avant. Le serveur, l’adresse d’envoi et les destinataires se règlent seulement dans **Modules → E-mail**. Voir [L’envoi par e-mail](../fonctionnalites/envoi-par-e-mail.md). | serveur |
 | `CORNELIUS_TIMEZONE` | `Europe/Paris` | Fuseau horaire du foyer (nom IANA, par exemple `Indian/Reunion` ou `America/Montreal`), donné aux modules : « aujourd’hui », « ce soir », les heures des rendez-vous et le changement de jour à minuit. Un nom inconnu est signalé au journal et remplacé par Europe/Paris. | serveur |
 | `CORNELIUS_MODULES_DIR` | `cornelius-modules` à côté du dossier de Cornelius | [Dossier local](../modules/README.md#dossier-local) de modules, lu au démarrage en plus de `addons/`. Un chemin relatif part du dossier de lancement. | serveur |
@@ -96,7 +97,12 @@ Les valeurs de `.env` ne sont jamais copiées dans la base ; un jeton saisi dans
 | `CORNELIUS_WAKE_MODEL` | `models/cornelius.onnx` | Fichier du modèle qui reconnaît « Cornelius ». Un chemin relatif part de la racine du projet. | perception |
 | `CORNELIUS_WAKE_THRESHOLD` | `0.5` | Score à partir duquel le mot est reconnu, strictement entre 0 et 1. Une valeur hors de cette plage revient à `0.5`. Plus haut : moins de déclenchements par erreur, mais plus de mots manqués. | perception |
 
-Voir [Le mot d’appel](../fonctionnalites/mot-d-appel.md).
+Voir [Le mot d’appel](../fonctionnalites/mot-d-appel.md). Les variables suivantes concernent uniquement la [reconnaissance de la personne](../fonctionnalites/reconnaissance-de-la-voix.md). Les seuils réglés dans l’administration sont transmis au service local à sa connexion.
+
+| Variable | Valeur initiale | Rôle |
+| --- | --- | --- |
+| `CORNELIUS_VOICE_THRESHOLD` | `0.45` | Ressemblance minimale pour une voix, avant réglage par le serveur. |
+| `CORNELIUS_VOICE_MARGIN` | `0.08` | Écart minimal entre deux candidats. |
 
 ## Génération d’images
 
@@ -151,8 +157,8 @@ Les ports `3000` et `5173` n’écoutent que sur `127.0.0.1`. Seul le port `3443
 | `data/run/logs/` | Sortie des services lancés par les scripts : `backend.*.log` (serveur), `perception.*.log`, `frontend.*.log` (Vite). Avec systemd, lisez plutôt `journalctl --user -u cornelius`. | les scripts |
 | `data/generated-images/` | Les trois dernières images créées. Vidé à chaque démarrage du serveur. | le serveur |
 | `data/screensaver/` | Les images de l’écran de veille : photos envoyées et peintures téléchargées. | le serveur |
-| `models/` | Modèles locaux : `yunet.onnx` (détection des visages), `sface.onnx` (reconnaissance), `silero.onnx` (détection de la parole), `lfm2.5-vl-450m/`, `lfm2.5-vl-1.6b/`, `lfm2.5-vl-3b/` (vision), `openwakeword/` et `cornelius.onnx` (mot d’appel), `image-generation/<modèle>/` (images). Les modèles de visages, de parole et de vision sont téléchargés avec leur licence. | `perception/download_models.py`, l’administration, `perception/install_wake_features.py` |
-| `.venv/` | L’environnement Python 3.12 de la perception. | `scripts/install-linux.sh`, ou à la main sous Windows |
+| `models/` | Modèles locaux : `yunet.onnx` (détection des visages), `sface.onnx` (reconnaissance), `silero.onnx` (détection de la parole), `lfm2.5-vl-450m/`, `lfm2.5-vl-1.6b/`, `lfm2.5-vl-3b/` (vision), `openwakeword/` et `cornelius.onnx` (mot d’appel), `campplus.onnx` (voix), `headpose.onnx` (orientation du visage), `image-generation/<modèle>/` (images). Les modèles de visages, de parole et de vision sont téléchargés avec leur licence. | `perception/download_models.py`, l’administration, `perception/install_wake_features.py` |
+| `.venv/` | L’environnement Python 3.12 de la perception. | `scripts/install-linux.sh` ou `scripts/install-windows.ps1` |
 | `.venv-image/` | L’environnement Python séparé du générateur d’images (PyTorch, Diffusers). | l’installation d’un modèle depuis **Modules → Génération d’image** |
 | `dist/web/` | L’interface compilée, servie en production. | `npm run build` (les scripts `start` le lancent si besoin) |
 | `.local/` | Sorties jetables : captures et résultats des tests navigateur, outil `uv` de l’installateur Linux. Tout peut être supprimé. | tests, `scripts/install-linux.sh` |

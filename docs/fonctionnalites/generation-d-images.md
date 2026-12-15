@@ -7,7 +7,7 @@ Cornelius peut dessiner une image à la voix et l’afficher sur le miroir, soit
 En haut de la carte, **Où créer les images** propose deux moteurs :
 
 - **Sur ce PC** (par défaut) : l’image est calculée sur l’ordinateur du miroir, par un modèle installé depuis l’administration. Elle n’est envoyée à aucun service d’image en ligne. Il faut une carte graphique bien dotée.
-- **Avec OpenAI** : l’image est créée par l’API d’images d’OpenAI, avec la clé OpenAI déjà utilisée pour la conversation. Rien à installer, mais la description part chez OpenAI et chaque image est facturée sur votre compte. Voir [Avec OpenAI](#avec-openai).
+- **Avec OpenAI** : l’image est créée par l’API d’images d’OpenAI, avec la clé OpenAI, même si vous avez choisi un autre fournisseur vocal. Rien à installer, mais la description part chez OpenAI et chaque image est facturée sur votre compte. Voir [Avec OpenAI](#avec-openai).
 
 Dans les deux cas, la conversation vocale passe par OpenAI comme d’habitude : c’est elle qui comprend la demande et rédige la description de l’image.
 
@@ -34,7 +34,7 @@ SDXL Turbo et FLUX.2 Klein calculent directement en 512 × 512. SANA-Sprint et Z
 
 Choisissez **Avec OpenAI** en haut de la carte. Les étapes deviennent :
 
-1. **Clé OpenAI** : la clé de Cornelius (rubrique **Clés et accès**, carte « Clés et jetons », ou `OPENAI_API_KEY` dans `.env`) sert aussi aux images. Si elle manque, ou si les connexions OpenAI sont bloquées, l’étape le dit. OpenAI peut demander de vérifier votre organisation (platform.openai.com, rubrique Organization) avant d’autoriser ses modèles d’image : sans cela, Cornelius répond que le modèle est refusé pour ce compte.
+1. **Clé OpenAI** : la clé de Cornelius (lien « Vérifier la clé OpenAI dans Clés et accès » dans le module ou `OPENAI_API_KEY` dans `.env`) sert aussi aux images. Si elle manque, ou si les connexions OpenAI sont bloquées, l’étape le dit. OpenAI peut demander de vérifier votre organisation (platform.openai.com, rubrique Organization) avant d’autoriser ses modèles d’image : sans cela, Cornelius répond que le modèle est refusé pour ce compte.
 2. **Choisir le modèle et la qualité** :
    - **Modèle OpenAI** : **GPT Image 2.5 Flare** (par défaut, le plus rapide, conseillé), **GPT Image 2.5 Sunburst** (plus précis sur les détails et le texte, plus lent) ou **GPT Image 1 mini** (le plus économique).
    - **Qualité** : **Rapide** (par défaut, conseillée pour le miroir), **Équilibrée** ou **Soignée**. Une qualité plus élevée ajoute des détails, mais l’image arrive plus tard et coûte plus cher.

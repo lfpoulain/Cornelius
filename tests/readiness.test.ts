@@ -181,8 +181,11 @@ test('premier lancement : ni clé ni perception, rien ne se dit prêt', () => {
     'openai-blocked': 'done',
   });
   assert.equal(readinessComplete(items), false);
-  assert.match(item('openai-key').detail, /Clés et jetons/u);
-  assert.match(item('perception').detail, /scripts\/start\.sh/u);
+  assert.match(item('openai-key').detail, /Voix et modèles/u);
+  assert.deepEqual(item('openai-key').action, { kind: 'section', section: 'assistant' });
+  assert.equal(item('openai-key').title, 'Fournisseur vocal');
+  assert.match(item('perception').detail, /Relancez Cornelius/u);
+  assert.deepEqual(item('perception').action, { kind: 'section', section: 'diagnostic' });
   assert.deepEqual(item('mirror').action, { kind: 'mirror' });
   assert.match(item('admin-password').detail, /Mot de passe administrateur/u);
 
@@ -221,6 +224,32 @@ test('clé du fournisseur vocal (Mistral) sans clé OpenAI : le miroir n’est p
   assert.match(item('openai-key').title, /Clé Mistral/u);
 });
 
+test('Localive prêt sans jeton ni clé OpenAI reste soumis au blocage des services IA', () => {
+  const state = mirror(gaze, {
+    voiceProvider: 'localive',
+    setup: { openaiKey: false, voiceKey: true, perception: true },
+  });
+  const stale = devices({ apiConfigured: false });
+  const step = checklist({ state, devices: stale }).item('openai-key');
+  assert.equal(step.status, 'done');
+  assert.equal(step.title, 'Serveur Localive');
+  assert.doesNotMatch(step.detail, /clé|jeton/iu);
+  assert.equal(mirrorBlocker(state, { fresh: true }), null);
+  assert.deepEqual(adminBlockers(state, stale), []);
+  const blocked = { ...state, openaiBlocked: true };
+  assert.equal(mirrorBlocker(blocked, { fresh: true })?.id, 'openai-blocked');
+  assert.equal(adminBlockers(blocked, stale)[0]?.id, 'openai-blocked');
+});
+
+test('la clé OpenAI ne suffit jamais à valider un serveur Localive non configuré', () => {
+  const state = mirror(gaze, { voiceProvider: 'localive' });
+  const step = checklist({ state, devices: null }).item('openai-key');
+  assert.equal(step.status, 'todo');
+  assert.match(step.detail, /Localive.*jeton est facultatif/u);
+  assert.match(adminBlockers(state)[0]!.reason, /adresse du serveur Localive/u);
+  assert.equal(mirrorBlocker(state, { fresh: true })?.id, 'openai-key');
+});
+
 test('« Cornelius » pour tout le monde sans caméra : caméra facultative, perception exigée', () => {
   const ready = mirror(voiceAlone);
   const off = devices({ vision: 'off', selectedId: null, available: [] });
@@ -250,13 +279,17 @@ test('« Cornelius » pour tout le monde sans caméra : caméra facultative, per
     mirrorBlocker(stopped, { fresh: true })?.reason,
     'Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur.',
   );
-  // À la voix, « Démarrer la session » n’attend pas le mot d’appel.
+  // Le démarrage manuel peut se passer du mot d’appel, mais la fin de parole exige le service.
   const blockers = adminBlockers(stopped);
   assert.deepEqual(
     blockers.map((blocker) => blocker.id),
     ['perception'],
   );
-  assert.equal(manualStartAllowed(blockers), true);
+  assert.equal(manualStartAllowed(blockers), false);
+  assert.equal(
+    manualStartAllowed(adminBlockers(mirror(voiceAlone, { wakeWord: { ready: false } }))),
+    true,
+  );
 
   // Reconnaissance ou vision pendant la conversation : la caméra sert de nouveau.
   for (const [state, vision] of [
@@ -324,6 +357,30 @@ test('mot de passe par défaut : seul point restant, signalé sans sa valeur', (
       .map((entry) => entry.id),
     ['admin-password'],
   );
+});
+
+test('mot d’appel réservé aux membres, caméra au réveil : la voix ou le visage suffit', () => {
+  const state = mirror({ ...voiceMembers, cameraOnWake: true });
+  assert.equal(manualStartAllowed(adminBlockers(state)), false);
+  assert.equal(adminBlockers(state)[0]?.id, 'recognition');
+  const local = devices({ vision: 'off', selectedId: null });
+  const check = () => checklist({ state, devices: local, enrolledFaces: 0 });
+  assert.equal(check().statuses.camera, 'todo');
+  assert.equal(check().statuses.faces, 'todo');
+  local.perception.voice = {
+    ready: false,
+    voices: [{ profileId: profile.id }],
+    cameraConfirms: true,
+  };
+  assert.equal(check().statuses.faces, 'todo');
+  local.perception.voice.ready = true;
+  assert.equal(check().statuses.camera, 'optional');
+  assert.equal(check().statuses.faces, 'optional');
+  assert.match(check().item('faces').detail, /données personnelles/);
+  assert.equal(readinessComplete(check().items), true);
+  const standby = checklist({ state: mirror(voiceMembers), devices: local, enrolledFaces: 0 });
+  assert.equal(standby.statuses.faces, 'optional');
+  assert.equal(standby.statuses.camera, 'todo');
 });
 
 test('caméra : erreur, absence de choix et absence de périphérique ont chacune leur consigne', () => {
@@ -456,6 +513,13 @@ test('un ancien serveur sans configuration diffusée ne bloque pas le miroir à 
   assert.deepEqual(adminBlockers(state, { apiConfigured: true }), []);
 });
 
+test('au mot d’appel, le mode vie privée peut suspendre le démarrage même si la caméra est masquée', () => {
+  const state = mirror(voiceAlone, { privacyMode: true, privacyBlocked: true });
+  assert.equal(mirrorBlocker(state, { fresh: true })?.id, 'privacy');
+  assert.equal(adminBlockers(state)[0]?.id, 'privacy');
+  assert.equal(manualStartAllowed(adminBlockers(state)), false);
+});
+
 test('l’administration garde la priorité et les conditions de démarrage de SessionControls', () => {
   const ids = (state: MirrorState) => adminBlockers(state).map((blocker) => blocker.id);
   assert.deepEqual(ids(mirror(gaze, { openaiBlocked: true, browserConnected: false })), [
@@ -477,6 +541,20 @@ test('l’administration garde la priorité et les conditions de démarrage de S
     'privacy',
   ]);
   assert.deepEqual(ids(mirror(presenceMembers, { activeProfile: null })), ['recognition']);
+  assert.deepEqual(
+    ids(
+      mirror(
+        { ...gaze, audience: 'members' },
+        {
+          presence: {
+            people: [{ trackId: 'unknown', profileId: null, engaged: true }],
+            recognizedProfileIds: [],
+          },
+        },
+      ),
+    ),
+    ['recognition'],
+  );
   assert.deepEqual(ids(mirror(gaze, { presence: { state: 'present' } })), ['engagement']);
   assert.deepEqual(
     ids(

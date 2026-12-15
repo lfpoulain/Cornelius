@@ -110,10 +110,12 @@ test('vision : choisir ne télécharge rien, installer se confirme, progresse, �
   await expect(
     module.getByText(/Luna|GPT-Live|ONNX|VRAM|worker|perception/i).filter({ visible: true }),
   ).toHaveCount(0);
-  // Sans modèle installé, seul « Jamais » reste possible.
+  // Sans modèle installé, l’étape explique le prérequis et masque l’activation.
   const when = module.getByLabel('Quand regarder');
-  await expect(when.locator('option[value="scene"]')).toBeDisabled();
-  await expect(when.locator('option[value="off"]')).toBeEnabled();
+  await expect(
+    module.getByText('Disponible une fois le modèle installé, à l’étape 2.'),
+  ).toBeVisible();
+  await expect(when).toBeHidden();
 
   await expect(module.getByRole('radio', { name: 'Léger', exact: true })).toBeChecked();
   await module.getByRole('radio', { name: 'Équilibré', exact: true }).check();

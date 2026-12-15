@@ -6,7 +6,7 @@ Cette page explique ce que Cornelius retient des conversations, à quel moment, 
 
 Cornelius peut retenir des faits qu’une personne déclare elle-même et qui serviront à une prochaine conversation. Par exemple, « Je préfère des réponses courtes » ou « Mon plat préféré, ce sont les lasagnes ».
 
-Un souvenir n’est possible que si trois conditions sont réunies pendant que la personne parle :
+Sur le miroir, trois conditions sont nécessaires pendant que la personne parle.
 
 - elle est **seule** devant le miroir ;
 - elle est **reconnue** par la caméra ;
@@ -14,7 +14,13 @@ Un souvenir n’est possible que si trois conditions sont réunies pendant que l
 
 À plusieurs, ou si la caméra ne sait pas qui parle, rien n’est retenu. Ce qui a été dit avant que la personne soit reconnue ne lui est jamais attribué après coup. Une personne choisie à la main dans l’administration ne reçoit pas les paroles d’une autre personne présente devant le miroir. La caméra ne distingue pas une voix hors champ : l’attribution reste une estimation prudente, fondée sur qui est devant le miroir.
 
-Avec « Cornelius » ouvert à tout le monde, personne n’est reconnu, sauf si la case **Reconnaître la personne pendant la conversation** est cochée (voir [Ouverture et présence](ouverture-et-presence.md#reconnaître-la-personne-pendant-la-conversation)). Dans ce cas, la personne reconnue retrouve sa mémoire, et ses paroles ne sont retenues que tant qu’elle reste seule et visible par la caméra.
+Dire « Cornelius » suffit pour ouvrir une conversation à tout le monde si vous le choisissez. [Une voix mémorisée](reconnaissance-de-la-voix.md) peut personnaliser la réponse, mais il faut toujours un visage seul et reconnu pour la mémoire du miroir. Pour la reconnaissance par la caméra, voir [Ouverture et présence](ouverture-et-presence.md#reconnaître-la-personne-pendant-la-conversation). Un satellite affecté à une personne utilise le profil qui lui est associé, avec son autorisation de mémoire.
+
+## Avec Localive
+
+Cornelius demande à Localive de transcrire les demandes dès que la mémoire du profil est autorisée et que les conditions de présence sont réunies. Pour un satellite, c’est le profil associé qui compte. Aucun réglage supplémentaire de Parakeet n’est nécessaire avec l’installation standard de Localive.
+
+Realtime1 répond directement à la voix. Parakeet travaille en parallèle. Si la personne n’est plus identifiée seule devant le miroir, Cornelius suspend la transcription. Une transcription indisponible ou encore en cours à la fermeture peut manquer à la mémoire. Le fournisseur d’extraction choisi ci-dessous reste responsable de la sélection des souvenirs.
 
 ## Comment les souvenirs sont choisis
 
@@ -24,7 +30,11 @@ Après la conversation, ce texte et les souvenirs actuels de la personne sont en
 
 ## Qui lit la conversation
 
-Le fournisseur mémoire se choisit dans **Clés et accès → Clés et jetons → Extraction des souvenirs** : OpenAI (par défaut), Mistral, ou une API compatible OpenAI, par exemple un modèle installé sur une machine de la maison. On y renseigne l’URL de base, la clé `CUSTOM_OPENAI_API_KEY` et le modèle ; « Détecter les modèles » les liste depuis le serveur, ou le modèle se saisit à la main. Ce choix ne change ni le fournisseur de la conversation ni la génération d’images.
+Ouvrez **Voix et modèles → Extraction des souvenirs**. Cette étape est facultative pour parler au miroir. L’autorisation se règle séparément pour chaque personne dans **Mémoire**.
+
+- Choisissez OpenAI (installation neuve), Mistral ou votre serveur compatible OpenAI. Une mise à jour peut avoir conservé Mistral. Choisir Grok pour la conversation ne change pas cette destination.
+- Pour votre serveur, renseignez son URL de base et sa clé `CUSTOM_OPENAI_API_KEY`. **Détecter les modèles** envoie cette clé à l’adresse affichée pour demander la liste. Vérifiez-la d’abord. Vous pouvez aussi saisir le nom du modèle à la main.
+- La détection ne modifie aucun choix enregistré. Un changement d’adresse retire la liste qui ne lui correspond plus. Enregistrez la configuration pour l’appliquer. La clé, elle, est enregistrée séparément dès sa validation. La conversation et les images gardent leurs propres réglages.
 
 Une proposition reçue est vérifiée avec le même schéma avant d’être appliquée, quel que soit le fournisseur.
 
@@ -44,7 +54,7 @@ Aucun souvenir n’est donné à Cornelius à l’ouverture de la conversation. 
 
 ## Le consentement à la création du profil
 
-En ajoutant une personne dans **Le foyer et les visages → Une nouvelle personne**, la case **Laisser Cornelius retenir des souvenirs pour cette personne (extraits par OpenAI après la conversation)** est cochée au départ. Décochez-la pour créer le profil sans mémoire. Ce choix reste modifiable à tout moment dans la rubrique **Mémoire**.
+En ajoutant une personne dans **Le foyer et les visages → Une nouvelle personne**, la case **Laisser Cornelius retenir des souvenirs pour cette personne (extraits par le fournisseur mémoire choisi après la conversation)** est cochée au départ. Décochez-la pour créer le profil sans mémoire. Ce choix reste modifiable à tout moment dans la rubrique **Mémoire**.
 
 ## Gérer la mémoire
 

@@ -1,5 +1,6 @@
 import OpenAI from 'openai';
 import { validators } from '../shared/validation.js';
+import { normalizeLiveBaseUrl } from '../shared/live-endpoint.js';
 import type { DatabaseSync } from 'node:sqlite';
 import schema from '../schemas/memory-changes.schema.json' with { type: 'json' };
 import {
@@ -14,6 +15,7 @@ import {
 import { strictSchema } from './live/configuration.js';
 import { memoryExtractionInstructions, memoryRequestTimeoutMs } from './memory-extractor.js';
 import type { MemoryExtractor } from './memory.js';
+import { ProviderModels } from './provider-models.js';
 
 export const customProviderMigration = `CREATE TABLE IF NOT EXISTS custom_provider_preferences (
   id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -26,7 +28,7 @@ export const customProviderMigration = `CREATE TABLE IF NOT EXISTS custom_provid
 INSERT OR IGNORE INTO custom_provider_preferences (id, memory_provider) SELECT 1, provider FROM voice_provider_preferences;`;
 
 export class CustomProviderRepository {
-  private models: string[] = [];
+  private readonly models = new ProviderModels(12_000);
   constructor(private readonly db: DatabaseSync) {}
 
   get(): CustomProviderSettings {
@@ -35,7 +37,7 @@ export class CustomProviderRepository {
     if (!row) return { ...DEFAULT_CUSTOM_PROVIDER };
     return {
       name: String(row.name),
-      baseUrl: String(row.base_url),
+      baseUrl: normalizeLiveBaseUrl(String(row.base_url)),
       memoryModel: String(row.memory_model),
       memoryProvider: MEMORY_PROVIDERS.includes(row.memory_provider as MemoryProvider)
         ? (row.memory_provider as MemoryProvider)
@@ -47,6 +49,8 @@ export class CustomProviderRepository {
   }
 
   set(value: CustomProviderSettings): void {
+    const baseUrl = normalizeLiveBaseUrl(value.baseUrl);
+    const changed = baseUrl !== this.get().baseUrl;
     this.db
       .prepare(
         `UPDATE custom_provider_preferences SET
@@ -54,11 +58,12 @@ export class CustomProviderRepository {
       )
       .run(
         value.name.trim(),
-        value.baseUrl.replace(/\/+$/u, ''),
+        baseUrl,
         value.memoryModel.trim(),
         value.memoryProvider,
         value.memoryFallback,
       );
+    if (changed) this.clearModels();
   }
 
   view(keyConfigured: boolean): CustomProviderView {
@@ -66,23 +71,22 @@ export class CustomProviderRepository {
     return {
       ...value,
       keyConfigured,
-      models: this.models,
+      models: this.models.current.models,
       ready: {
         memory: keyConfigured && !!value.baseUrl && !!value.memoryModel,
       },
     };
   }
 
-  async discover(apiKey: string): Promise<string[]> {
-    const config = this.get();
-    if (!config.baseUrl) throw new Error('Renseignez d’abord l’URL de base.');
-    const client = new OpenAI({ apiKey, baseURL: config.baseUrl, timeout: 12_000, maxRetries: 0 });
-    const page = await client.models.list();
-    this.models = page.data
-      .map((entry) => entry.id)
-      .filter(Boolean)
-      .sort();
-    return this.models;
+  clearModels() {
+    this.models.clear();
+  }
+
+  async discover(apiKey: string, previewUrl?: string): Promise<string[]> {
+    const saved = this.get().baseUrl;
+    const baseUrl = previewUrl === undefined ? saved : normalizeLiveBaseUrl(previewUrl);
+    if (!baseUrl) throw new Error('Renseignez d’abord l’URL de base.');
+    return this.models.discover(apiKey, baseUrl, baseUrl !== saved);
   }
 }
 
