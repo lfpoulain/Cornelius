@@ -80,6 +80,7 @@ import { AmbientModules } from './addons/ambient.js';
 import { AddonRuntime, defaultTimeZone } from './addons/runtime.js';
 import { fileURLToPath } from 'node:url';
 import { coreVersion, loadAddons, reservedAddonIds } from './addons/registry.js';
+import { webBuildReader } from './web-build.js';
 import { ModuleStore } from './module-store/store.js';
 import { CoreUpdater } from './core-update.js';
 import { registerModuleStore } from './module-store-api.js';
@@ -634,6 +635,7 @@ export async function createApp(
     broadcastDevices();
   });
   let lastDeviceLog = '';
+  let faceEnrolling = false;
   let imageGenerationRuntime!: ImageGenerationRuntime;
   const perception = new PerceptionBridge(
     db,
@@ -658,12 +660,20 @@ export async function createApp(
       broadcast({ schemaVersion: 1, type: 'devices', status }, true);
       if (kiosk?.socket.readyState === 1)
         kiosk.socket.send(JSON.stringify(perception.browserCameraConfig()));
+      // Début ou fin d’un enregistrement de visage : le miroir le sait, et ne se recharge pas
+      // pendant ce temps (la caméra du navigateur envoie les images de l’enregistrement).
+      const enrolling = perception.enrollingFace();
+      if (enrolling !== faceEnrolling) {
+        faceEnrolling = enrolling;
+        controller.publish();
+      }
     },
     now,
     // Raspberry Pi : les visages sont cherchés sur une image réduite, reconnus sur l’image entière.
     config.machine?.small ? SMALL_MACHINE_DETECTION_WIDTH : null,
   );
   // Miroir et satellites entendent parfois le même « Cornelius » : le meilleur score l’emporte.
+  controller.setFaceEnrollmentProjection(() => perception.enrollingFace());
   const wakeArbiter = new WakeArbiter(() => perception.wakeStreamCount());
   const satelliteStore = new SatelliteStore(db, now);
   const satellites = new SatelliteHub({
@@ -1279,7 +1289,13 @@ export async function createApp(
       return { ok: true };
     },
   );
-  app.get('/api/health', async () => ({ status: 'ok', version: coreVersion }));
+  // webBuild : empreinte de l’interface servie, pour que le miroir se recharge après une mise à jour.
+  const webBuild = webBuildReader(config.staticRoot);
+  app.get('/api/health', async () => ({
+    status: 'ok',
+    version: coreVersion,
+    webBuild: webBuild(),
+  }));
   app.get<{ Querystring: { role?: string } }>('/api/auth', async (request, reply) => {
     if (request.query.role === 'admin') {
       const id = adminIdentity(request);

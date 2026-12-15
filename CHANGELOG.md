@@ -6,6 +6,12 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### 2026-12-15 : rechargement du miroir après une mise à jour
+
+**Corrigé**
+
+- **Miroir : la page se recharge seule après une mise à jour.** Un écran en mode kiosque gardait l’ancienne interface après une mise à jour ou un `npm run build`, jusqu’à un rechargement à la main : les nouveautés de l’interface n’apparaissaient pas alors que le serveur était déjà à jour. `/api/health` donne maintenant l’empreinte de l’interface servie (`webBuild`) ; le miroir la vérifie chaque minute et à chaque redémarrage du serveur, et se recharge quand elle change, au repos seulement : jamais pendant une conversation, une lecture (radio, podcast) ou l’enregistrement d’un visage, il attend qu’elle se termine ; la phase « bloqué » (services IA bloqués, Cornelius pas encore configuré) compte comme du repos. Sur une tablette dont le navigateur exige un toucher pour activer le son, le miroir rechargé redemande ce toucher, comme après un redémarrage de la tablette. Signalé et proposé par [CasaMora](https://github.com/CasaMora) ([#82](https://github.com/lfpoulain/Cornelius/pull/82)).
+
 ### 2026-12-15 : le cache du modèle tient d’une conversation à l’autre
 
 **Corrigé**
