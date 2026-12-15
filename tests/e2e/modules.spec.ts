@@ -146,7 +146,21 @@ test('un réglage invalide est signalé sous son champ, en français, sans rien 
   await weather.getByLabel('Nom affiché').fill('Météo test');
   const insee = weather.getByLabel('Code INSEE');
   await insee.fill('75');
-  await weather.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  // Ne libérer la validation qu’une fois le formulaire verrouillé, comme sur une connexion lente.
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/admin/addons/weather/validate', async (route) => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await weather.getByRole('button', { name: 'Ajouter', exact: true }).click();
+    await expect(weather.locator('form[inert][aria-busy="true"]')).toHaveCount(1);
+  } finally {
+    release();
+  }
   await expect(weather.getByText('Format invalide.', { exact: true })).toBeVisible();
   await expect(insee).toHaveAttribute('aria-invalid', 'true');
   await expect(insee).toHaveAccessibleDescription(/Format invalide\./);

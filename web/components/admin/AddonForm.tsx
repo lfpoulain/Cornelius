@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Check, Plus, Search, Trash2 } from 'lucide-react';
 import type { Profile } from '../../../shared/types';
 import { secretValueError } from '../../../shared/secrets';
@@ -251,6 +251,13 @@ export function InstanceForm({
   // Erreurs par champ renvoyées par le serveur ; un champ modifié perd la sienne.
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [checking, setChecking] = useState(false);
+  const pendingFocus = useRef<string | undefined>(undefined);
+  // Attendre que le formulaire ne soit plus inerte et que le message du champ soit affiché.
+  useLayoutEffect(() => {
+    if (checking || !pendingFocus.current) return;
+    document.getElementById(pendingFocus.current)?.focus();
+    pendingFocus.current = undefined;
+  }, [checking, errors]);
   // Formulaire refermé pendant la vérification (changement de rubrique par exemple) :
   // rien ne doit plus être enregistré.
   const alive = useRef(true);
@@ -410,8 +417,8 @@ export function InstanceForm({
           if (!form.lon?.trim()) next.lon ??= 'Renseignez la longitude.';
         } else next[error.path] ??= error.message;
       }
+      pendingFocus.current = fieldId(Object.keys(next).find(Boolean));
       setErrors(next);
-      focusField(Object.keys(next).find(Boolean));
       return;
     }
     setErrors({});
@@ -468,17 +475,16 @@ export function InstanceForm({
     await onDone();
   }
 
-  /** Place le focus sur le premier champ signalé, recherche assistée comprise. */
-  function focusField(name: string | undefined) {
+  /** Identifiant du premier champ signalé, recherche assistée comprise. */
+  function fieldId(name: string | undefined) {
     if (!name) return;
     const search = definition.search.find(
       (field) => field.target === name || field.labelTarget === name,
     );
     const [field, ...path] = name.split('/');
-    const id = search
+    return search
       ? `search-${definition.id}-${search.kind}-${suffix}`
       : [field, suffix, ...path].join('-');
-    requestAnimationFrame(() => document.getElementById(id)?.focus());
   }
 
   return (
