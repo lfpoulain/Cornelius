@@ -31,6 +31,9 @@ export async function fakeHomeAssistant() {
     ['light.cachee', ['Lampe cachée']],
   ]);
   const calls: { path: string; body: Record<string, unknown> }[] = [];
+  const scriptServices = new Map<string, unknown>();
+  const scriptNames = new Map<string, string>();
+  const reads: string[] = [];
   // Entrées de registre ajoutées par un test (capteurs, grand catalogue).
   const registry: Record<string, unknown>[] = [];
   const wsCalls: string[] = [];
@@ -43,6 +46,7 @@ export async function fakeHomeAssistant() {
     serviceStatus: 200,
     readStatus: 200,
     assistDenied: false,
+    servicesDenied: false,
     aliasBatchDenied: false,
     malformed: false,
     holdRead: false,
@@ -59,6 +63,7 @@ export async function fakeHomeAssistant() {
     res.setHeader('Content-Type', 'application/json');
     const path = req.url ?? '';
     if (path.startsWith('/api/states/')) {
+      reads.push(path);
       if (options.holdRead)
         await new Promise<void>((resolve) => {
           releaseRead = resolve;
@@ -149,6 +154,20 @@ export async function fakeHomeAssistant() {
       wsCalls.push(request.type);
       let result: unknown = null;
       if (request.type === 'get_states') result = [...states.values()];
+      if (request.type === 'get_services') {
+        if (options.servicesDenied) {
+          socket.send(
+            JSON.stringify({
+              id: request.id,
+              type: 'result',
+              success: false,
+              error: { code: 'unauthorized', message: token },
+            }),
+          );
+          return;
+        }
+        result = { script: Object.fromEntries(scriptServices) };
+      }
       if (request.type === 'subscribe_events') {
         const events = subscriptions.get(socket) ?? new Map<string, number>();
         events.set(request.event_type, request.id);
@@ -169,13 +188,20 @@ export async function fakeHomeAssistant() {
         result = Object.fromEntries(
           request.entity_ids.map((id: string) => [
             id,
-            aliases.has(id) ? { entity_id: id, aliases: aliases.get(id) } : null,
+            aliases.has(id) || scriptNames.has(id)
+              ? { entity_id: id, aliases: aliases.get(id), unique_id: scriptNames.get(id) }
+              : null,
           ]),
         );
       if (request.type === 'config/entity_registry/get')
-        result = aliases.has(request.entity_id)
-          ? { entity_id: request.entity_id, aliases: aliases.get(request.entity_id) }
-          : null;
+        result =
+          aliases.has(request.entity_id) || scriptNames.has(request.entity_id)
+            ? {
+                entity_id: request.entity_id,
+                aliases: aliases.get(request.entity_id),
+                unique_id: scriptNames.get(request.entity_id),
+              }
+            : null;
       if (request.type === 'homeassistant/expose_entity/list') {
         if (options.assistDenied) {
           socket.send(
@@ -237,6 +263,9 @@ export async function fakeHomeAssistant() {
     url: 'http://127.0.0.1:' + address.port,
     token,
     states,
+    scriptServices,
+    scriptNames,
+    reads,
     aliases,
     registry,
     calls,

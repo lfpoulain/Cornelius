@@ -97,6 +97,7 @@ import { MAIL_PASSWORD_SECRET } from '../shared/mail.js';
 import { HomeAssistant } from './home-assistant.js';
 import { HomeAssistantRepository } from './home-assistant-store.js';
 import { registerHomeAssistant } from './home-assistant-api.js';
+import { HomeAssistantSelector, selectionProvider } from './home-assistant-selection.js';
 import { AgentRepository } from './agents-store.js';
 import { HermesClient } from './hermes-client.js';
 import { Agents } from './agents.js';
@@ -198,6 +199,7 @@ export async function createApp(
     /** Téléchargement de la collection de peintures (remplacé dans les tests). */
     screensaverFetch?: typeof fetch;
     memoryExtractor?: MemoryExtractor;
+    homeAssistantSelectionFetch?: typeof fetch;
     /** Crée les images OpenAI (remplacé dans les tests, sans appel réseau). */
     openaiImageCreator?: (apiKey: string) => OpenAIImageCreator;
     /** Relance le serveur (fourni par server/index.ts ; absent des tests). */
@@ -475,6 +477,17 @@ export async function createApp(
       fallback,
     );
   };
+  const homeSelector = new HomeAssistantSelector(() => {
+    if (preferences.getOpenAIBlocked()) return null;
+    const settings = customProvider.get();
+    const key =
+      settings.memoryProvider === 'custom'
+        ? customKey()
+        : secretStore.get(
+            settings.memoryProvider === 'mistral' ? 'MISTRAL_API_KEY' : 'OPENAI_API_KEY',
+          );
+    return selectionProvider(settings, key);
+  }, options.homeAssistantSelectionFetch);
   const makeImageCreator = options.openaiImageCreator ?? createOpenAIImageCreator;
   let openaiImageCreator = initialKey ? makeImageCreator(initialKey) : null;
   imageGeneration.useOpenAI({
@@ -663,6 +676,8 @@ export async function createApp(
   secretStore.onChange((name) => {
     const value = secretStore.get(name);
     logs.addSecret(value);
+    if (['OPENAI_API_KEY', 'CUSTOM_OPENAI_API_KEY', 'MISTRAL_API_KEY'].includes(name))
+      homeSelector.cancel();
     if (name === 'OPENAI_API_KEY') {
       voice.models.clear();
       openaiImageCreator = value ? makeImageCreator(value) : null;
@@ -1136,7 +1151,8 @@ export async function createApp(
   perception.onVoiceIdentified = (interactionId, profileId) =>
     controller.voiceIdentified(interactionId, profileId);
 
-  registerHomeAssistant(app, homeAssistant, requireAdmin, () => {
+  registerHomeAssistant(app, homeAssistant, homeSelector, requireAdmin, () => {
+    homeSelector.cancel();
     ambient.invalidate(addonRuntime.homeAssistantChanged());
     controller.homeAssistantChanged();
   });
@@ -1534,6 +1550,7 @@ export async function createApp(
     if (!validCustomProviderSettings(request.body))
       return reply.code(400).send({ error: 'Configuration du fournisseur invalide.' });
     customProvider.set(request.body);
+    homeSelector.cancel();
     if (!options.memoryExtractor) memory.setExtractor(configuredMemoryExtractor());
     return customProvider.view(!!customKey());
   });
@@ -1953,6 +1970,7 @@ export async function createApp(
     const wasBlocked = preferences.getOpenAIBlocked();
     preferences.setOpenAIBlocked(request.body.blocked);
     if (request.body.blocked) {
+      homeSelector.cancel();
       voice.clear();
       customProvider.clearModels();
       live.block();
@@ -2352,6 +2370,7 @@ export async function createApp(
   heartbeatTimer?.unref();
   controllerTimer?.unref();
   app.addHook('onClose', async () => {
+    homeSelector.cancel();
     voice.clear();
     if (updateTimer) clearTimeout(updateTimer);
     await googlePhotos.dispose();

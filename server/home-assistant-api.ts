@@ -1,9 +1,15 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { compile } from '../shared/validation.js';
 import { HomeAssistant, commandSchema, homeAssistantError } from './home-assistant.js';
+import { HomeAssistantSelector, SelectionError } from './home-assistant-selection.js';
+import {
+  HOME_ASSISTANT_QUERY_LIMIT,
+  type HomeAssistantSelectionRequest,
+} from '../shared/home-assistant-selection.js';
 import {
   HOME_ASSISTANT_ENTITY_PATTERN,
   type HomeAssistantCommand,
+  type HomeAssistantSelection,
 } from '../shared/home-assistant.js';
 
 const revision = { type: 'integer', minimum: 0 };
@@ -17,7 +23,8 @@ const connection = compile<{ url: string; token?: string; revision: number }>({
     revision,
   },
 });
-const selection = compile<{ selected: string[]; revision: number }>({
+const label = { type: 'string', minLength: 1, maxLength: 120, pattern: '^[^\\x00-\\x1f\\x7f]+$' };
+const selection = compile<HomeAssistantSelection>({
   type: 'object',
   additionalProperties: false,
   required: ['selected', 'revision'],
@@ -27,6 +34,20 @@ const selection = compile<{ selected: string[]; revision: number }>({
       maxItems: 100,
       uniqueItems: true,
       items: { type: 'string', pattern: HOME_ASSISTANT_ENTITY_PATTERN, maxLength: 255 },
+    },
+    labels: {
+      type: 'object',
+      maxProperties: 100,
+      propertyNames: { type: 'string', pattern: HOME_ASSISTANT_ENTITY_PATTERN, maxLength: 255 },
+      additionalProperties: {
+        type: 'object',
+        required: ['name', 'aliases'],
+        additionalProperties: false,
+        properties: {
+          name: label,
+          aliases: { type: 'array', maxItems: 10, uniqueItems: true, items: label },
+        },
+      },
     },
     revision,
   },
@@ -56,10 +77,23 @@ const remove = compile<{ revision: number }>({
   properties: { revision },
 });
 const command = compile<HomeAssistantCommand>(commandSchema);
+const suggestion = compile<HomeAssistantSelectionRequest>({
+  type: 'object',
+  additionalProperties: false,
+  required: ['query', 'revision'],
+  properties: {
+    query: { type: 'string', minLength: 2, maxLength: HOME_ASSISTANT_QUERY_LIMIT },
+    revision,
+    ai: { type: 'boolean' },
+    provider: { type: 'string', maxLength: 768 },
+    previewId: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+  },
+});
 
 export function registerHomeAssistant(
   app: FastifyInstance,
   home: HomeAssistant,
+  selector: HomeAssistantSelector,
   requireAdmin: (request: FastifyRequest, reply: FastifyReply) => Promise<void>,
   onChanged: () => void,
 ) {
@@ -75,6 +109,22 @@ export function registerHomeAssistant(
     }
   };
   app.get('/api/admin/home-assistant', admin, async () => home.view());
+  app.post('/api/admin/home-assistant/suggest', admin, async (request, reply) => {
+    const body = request.body;
+    if (!suggestion(body) || body.query.trim().length < 2)
+      return reply
+        .code(400)
+        .send({ error: 'Décrivez les appareils recherchés en 2 à 500 caractères.' });
+    if (body.ai && (!body.provider || !body.previewId))
+      return reply.code(400).send({ error: 'Lancez d’abord la recherche locale.' });
+    try {
+      return await selector.suggest(home.view(), body);
+    } catch (error) {
+      if (error instanceof SelectionError)
+        return reply.code(error.status).send({ error: error.message });
+      return reply.code(502).send({ error: 'Recherche indisponible.' });
+    }
+  });
   app.put('/api/admin/home-assistant', admin, async (request, reply) => {
     if (!connection(request.body))
       return reply.code(400).send({ error: 'Adresse ou jeton invalide.' });

@@ -580,6 +580,11 @@ ${googlePhotosMigration}`,
     without_presence INTEGER NOT NULL DEFAULT 0 CHECK (without_presence IN (0, 1))
   ) STRICT;
   INSERT OR IGNORE INTO ambient_presence_preferences (id) VALUES (1);`,
+  `CREATE TABLE IF NOT EXISTS home_assistant_labels (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    labels TEXT NOT NULL DEFAULT '{}'
+  ) STRICT;
+  INSERT OR IGNORE INTO home_assistant_labels (id) VALUES (1);`,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */

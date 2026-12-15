@@ -43,7 +43,15 @@ import type {
   HttpActionView,
 } from './components/admin/types';
 
-import type { HomeAssistantCommand, HomeAssistantView } from '../shared/home-assistant';
+import type {
+  HomeAssistantCommand,
+  HomeAssistantSelection,
+  HomeAssistantView,
+} from '../shared/home-assistant';
+import type {
+  HomeAssistantSelectionRequest,
+  HomeAssistantSelectionResult,
+} from '../shared/home-assistant-selection';
 import type { AgentAdminView, AgentConnectionInput, AgentTaskView } from '../shared/agents';
 import type { ToolResult } from '../shared/addons';
 import type { MailRecipient, MailSettings, MailView } from '../shared/mail';
@@ -200,7 +208,9 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(input),
     }),
-  selectHomeAssistant: (input: { selected: string[]; revision: number }) =>
+  suggestHomeAssistant: (input: HomeAssistantSelectionRequest) =>
+    post<HomeAssistantSelectionResult>('/api/admin/home-assistant/suggest', input, slow),
+  selectHomeAssistant: (input: HomeAssistantSelection) =>
     request<HomeAssistantView>('/api/admin/home-assistant/selection', {
       method: 'PUT',
       body: JSON.stringify(input),

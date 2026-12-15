@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { HomeAssistantEntity } from '../shared/home-assistant.js';
+import type { HomeAssistantEntity, HomeAssistantSelection } from '../shared/home-assistant.js';
 
 export const homeAssistantMigration = `CREATE TABLE home_assistant (
   id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -12,13 +12,11 @@ export const homeAssistantMigration = `CREATE TABLE home_assistant (
 ) STRICT;
 INSERT INTO home_assistant (id) VALUES (1);`;
 
-export interface HomeAssistantConfig {
+export interface HomeAssistantConfig extends HomeAssistantSelection {
   url: string;
   token: string;
   enabled: boolean;
-  selected: string[];
   catalog: HomeAssistantEntity[];
-  revision: number;
   /** Outils de Luna masqués et refusés tant qu’aucune personne reconnue n’est active. */
   knownPeopleOnly: boolean;
   /** Luna peut régler la consigne des thermostats cochés ; sinon ils restent en lecture. */
@@ -35,6 +33,11 @@ export class HomeAssistantRepository {
       token: String(row.token),
       enabled: Boolean(row.enabled),
       selected: JSON.parse(String(row.selected)),
+      labels: JSON.parse(
+        String(
+          this.db.prepare('SELECT labels FROM home_assistant_labels WHERE id = 1').get()!.labels,
+        ),
+      ),
       catalog: JSON.parse(String(row.catalog)),
       revision: Number(row.revision),
       ...this.access(),
@@ -51,6 +54,18 @@ export class HomeAssistantRepository {
     };
   }
   save(config: HomeAssistantConfig): HomeAssistantConfig {
+    // La sélection et ses noms locaux doivent toujours être enregistrés ensemble.
+    this.db.exec('SAVEPOINT save_home_assistant');
+    try {
+      this.write(config);
+      this.db.exec('RELEASE save_home_assistant');
+    } catch (error) {
+      this.db.exec('ROLLBACK TO save_home_assistant; RELEASE save_home_assistant');
+      throw error;
+    }
+    return this.get();
+  }
+  private write(config: HomeAssistantConfig) {
     const result = this.db
       .prepare(
         `UPDATE home_assistant SET url = ?, token = ?, enabled = ?,
@@ -66,11 +81,13 @@ export class HomeAssistantRepository {
       );
     if (!result.changes) throw new Error('Configuration modifiée : actualisez la page.');
     this.db
+      .prepare('UPDATE home_assistant_labels SET labels = ? WHERE id = 1')
+      .run(JSON.stringify(config.labels ?? {}));
+    this.db
       .prepare('UPDATE home_assistant_access SET known_people_only = ? WHERE id = 1')
       .run(Number(config.knownPeopleOnly));
     this.db
       .prepare('UPDATE home_assistant_climate SET enabled = ? WHERE id = 1')
       .run(Number(config.climateControl));
-    return this.get();
   }
 }

@@ -15,6 +15,7 @@ import {
   type HomeAssistantCommand,
   type HomeAssistantDomain,
   type HomeAssistantEntity,
+  type HomeAssistantSelection,
   type HomeAssistantView,
 } from '../shared/home-assistant.js';
 import { compile } from '../shared/validation.js';
@@ -23,6 +24,13 @@ import { defaultTimeZone } from './addons/runtime.js';
 import type { DiagnosticLog } from './logs.js';
 import type { Player } from './player.js';
 import { HomeAssistantRepository, type HomeAssistantConfig } from './home-assistant-store.js';
+import {
+  scriptFields,
+  scriptTool,
+  scriptTools,
+  scriptVariables,
+  type ScriptField,
+} from './home-assistant-scripts.js';
 import {
   HOME_ASSISTANT_CUT,
   HomeAssistantError,
@@ -488,6 +496,9 @@ export function homeAssistantError(error: unknown): HomeAssistantError {
 export class HomeAssistant {
   private config: HomeAssistantConfig;
   private entities = new Map<string, HomeAssistantEntity>();
+  // Les champs ne sont jamais persistés dans le catalogue. Chaque connexion les redécouvre.
+  private scripts = new Map<string, ScriptField[]>();
+  private scriptNames = new Map<string, string>();
   private socket: HomeAssistantSocket | null = null;
   private connected = false;
   private error: string | null = null;
@@ -526,8 +537,15 @@ export class HomeAssistant {
       enabled: this.config.enabled,
       connected: this.connected,
       error: this.error,
-      entities: [...this.entities.values()].sort((a, b) => a.name.localeCompare(b.name, 'fr')),
+      entities: [...this.entities.values()]
+        .map((entity) =>
+          entity.domain === 'script'
+            ? { ...entity, scriptMode: this.scriptMode(entity.id) }
+            : entity,
+        )
+        .sort((a, b) => a.name.localeCompare(b.name, 'fr')),
       selected: [...this.config.selected],
+      labels: this.config.labels,
       revision: this.config.revision,
       knownPeopleOnly: this.config.knownPeopleOnly,
       newEntities: this.newEntities(),
@@ -563,6 +581,8 @@ export class HomeAssistant {
   private invalidate() {
     this.generation++;
     this.aliasRequests.clear();
+    this.scripts.clear();
+    this.scriptNames.clear();
     this.requests.abort();
     this.requests = new AbortController();
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
@@ -587,13 +607,36 @@ export class HomeAssistant {
     this.entities.set(id, { ...entity, aliases });
     if (this.config.enabled && this.config.selected.includes(id)) this.onAliasesChanged?.();
   }
-  private async refreshAlias(socket: HomeAssistantSocket, id: string) {
+  private scriptMode(id: string): NonNullable<HomeAssistantEntity['scriptMode']> {
+    const fields = this.scripts.get(id);
+    return !fields ? 'unsupported' : fields.length ? 'fields' : 'simple';
+  }
+  /** Revalider aussi une ancienne commande simple si les champs ont changé depuis la sélection. */
+  private async refreshScript(socket: HomeAssistantSocket, id: string) {
+    const name = this.scriptNames.get(id) ?? id.slice('script.'.length);
+    const services = await socket.scriptServices().catch(() => null);
+    if (this.socket !== socket || !this.entities.has(id)) return null;
+    const fields = scriptFields(services?.[name]);
+    if (JSON.stringify(this.scripts.get(id) ?? null) !== JSON.stringify(fields)) {
+      if (fields) this.scripts.set(id, fields);
+      else this.scripts.delete(id);
+      if (this.config.enabled && this.config.selected.includes(id)) this.onAliasesChanged?.();
+    }
+    return fields;
+  }
+  private async refreshAlias(socket: HomeAssistantSocket, id: string, discoverScript = false) {
     const sequence = (this.aliasRequests.get(id) ?? 0) + 1;
     this.aliasRequests.set(id, sequence);
     try {
       const entry = await socket.request('config/entity_registry/get', { entity_id: id });
-      if (this.socket === socket && this.aliasRequests.get(id) === sequence)
+      if (this.socket === socket && this.aliasRequests.get(id) === sequence) {
         this.setAliases(id, aliasesFrom(entry));
+        if (discoverScript) {
+          const uniqueId = record(entry).unique_id;
+          if (typeof uniqueId === 'string') this.scriptNames.set(id, uniqueId);
+          await this.refreshScript(socket, id);
+        }
+      }
     } catch {
       // Un alias périmé ne doit pas rester utilisable après une modification du registre.
       if (this.socket === socket && this.aliasRequests.get(id) === sequence)
@@ -622,10 +665,20 @@ export class HomeAssistant {
         Date.parse(entity.observedAt) >= Date.parse(previous.observedAt)
       ) {
         this.entities.set(entity.id, { ...entity, aliases: previous?.aliases ?? [] });
-        if (!previous && this.socket) void this.refreshAlias(this.socket, entity.id);
+        if (!previous && this.socket)
+          void this.refreshAlias(this.socket, entity.id, entity.domain === 'script');
         if (!previous) this.announceNewEntities();
       }
-    } else if (data.new_state === null) this.entities.delete(data.entity_id);
+    } else if (data.new_state === null) {
+      this.entities.delete(data.entity_id);
+      this.scriptNames.delete(data.entity_id);
+      if (
+        this.scripts.delete(data.entity_id) &&
+        this.config.enabled &&
+        this.config.selected.includes(data.entity_id)
+      )
+        this.onAliasesChanged?.();
+    }
   }
   private async open(config: HomeAssistantConfig) {
     const pending: unknown[] = [];
@@ -642,6 +695,11 @@ export class HomeAssistant {
         if (this.socket !== socket) return;
         this.connected = false;
         this.socket = null;
+        const scriptsRemoved =
+          this.config.enabled && this.config.selected.some((id) => this.scripts.has(id));
+        this.scripts.clear();
+        this.scriptNames.clear();
+        if (scriptsRemoved) this.onAliasesChanged?.();
         this.interrupted = true;
         this.error = error.message;
         this.logs?.write('warn', 'home-assistant', 'Connexion interrompue', { code: error.code });
@@ -657,6 +715,14 @@ export class HomeAssistant {
         this.logs?.write('warn', 'home-assistant', 'Suivi des alias indisponible');
       }
       const entities = entitiesFrom(await socket.request('get_states'));
+      const scriptNames = new Map<string, string>();
+      const applyEntry = (entity: HomeAssistantEntity, entry: unknown) => {
+        entity.aliases = aliasesFrom(entry);
+        // Le nom de service reste l'identifiant unique de HA même si l'entité a été renommée.
+        const uniqueId = record(entry).unique_id;
+        if (entity.domain === 'script' && typeof uniqueId === 'string')
+          scriptNames.set(entity.id, uniqueId);
+      };
       for (let index = 0; index < entities.length; index += 100) {
         const batch = entities.slice(index, index + 100);
         try {
@@ -665,7 +731,7 @@ export class HomeAssistant {
               entity_ids: batch.map((entity) => entity.id),
             }),
           );
-          for (const entity of batch) entity.aliases = aliasesFrom(entries[entity.id]);
+          for (const entity of batch) applyEntry(entity, entries[entity.id]);
         } catch {
           this.logs?.write('warn', 'home-assistant', 'Lecture des alias indisponible');
           // Les anciennes versions peuvent ne proposer que la lecture entité par entité.
@@ -674,7 +740,8 @@ export class HomeAssistant {
               .filter((entity) => config.selected.includes(entity.id))
               .map(async (entity) => {
                 try {
-                  entity.aliases = aliasesFrom(
+                  applyEntry(
+                    entity,
                     await socket.request('config/entity_registry/get', { entity_id: entity.id }),
                   );
                 } catch {
@@ -684,6 +751,20 @@ export class HomeAssistant {
           );
         }
       }
+      const scripts = new Map<string, ScriptField[]>();
+      if (entities.some((entity) => entity.domain === 'script')) {
+        try {
+          const services = await socket.scriptServices();
+          for (const entity of entities) {
+            if (entity.domain !== 'script') continue;
+            const name = scriptNames.get(entity.id) ?? entity.id.slice('script.'.length);
+            const fields = scriptFields(services[name]);
+            if (fields) scripts.set(entity.id, fields);
+          }
+        } catch {
+          this.logs?.write('warn', 'home-assistant', 'Lecture des champs des scripts indisponible');
+        }
+      }
       return {
         socket,
         entities,
@@ -691,12 +772,17 @@ export class HomeAssistant {
           const previousAliases = this.config.enabled
             ? this.config.selected.map((id) => [id, this.entities.get(id)?.aliases ?? []])
             : [];
+          this.scriptNames = scriptNames;
+          this.scripts = scripts;
           this.entities = new Map(entities.map((entity) => [entity.id, entity]));
           for (const event of pending) this.applyEvent(event);
           const currentAliases = this.config.enabled
             ? this.config.selected.map((id) => [id, this.entities.get(id)?.aliases ?? []])
             : [];
-          if (JSON.stringify(previousAliases) !== JSON.stringify(currentAliases))
+          if (
+            JSON.stringify(previousAliases) !== JSON.stringify(currentAliases) ||
+            (this.config.enabled && this.config.selected.some((id) => id.startsWith('script.')))
+          )
             this.onAliasesChanged?.();
           // Appareils ajoutés pendant une coupure ou avant le démarrage.
           this.announceNewEntities();
@@ -770,6 +856,7 @@ export class HomeAssistant {
           ...next,
           enabled: same && next.enabled,
           selected: same ? next.selected : [],
+          labels: same ? next.labels : {},
           // Même connexion : le catalogue déjà vu reste la référence des « nouveaux » appareils.
           catalog: same && next.catalog.length ? next.catalog : connection.entities,
         });
@@ -787,7 +874,7 @@ export class HomeAssistant {
     }
   }
   /** Appareils autorisés ; l’autorisation générale et sa restriction se règlent à part. */
-  select(input: { selected: string[]; revision: number }) {
+  select(input: HomeAssistantSelection) {
     this.checkRevision(input.revision);
     if (!this.config.token)
       throw new HomeAssistantError(
@@ -800,10 +887,32 @@ export class HomeAssistant {
         'invalid_params',
         'Un appareil est inconnu : actualisez la liste.',
       );
+    const ids = new Set(input.selected);
+    if (ids.size !== input.selected.length || ids.size > maxSelection)
+      throw new HomeAssistantError('invalid_params', 'Choisissez au plus 100 appareils distincts.');
+    if (Object.keys(input.labels ?? {}).some((id) => !ids.has(id)))
+      throw new HomeAssistantError(
+        'invalid_params',
+        'Un nom ne peut être attribué qu’à un appareil coché.',
+      );
+    const labels: NonNullable<HomeAssistantSelection['labels']> = {};
+    for (const id of ids) {
+      const label = (input.labels ?? this.config.labels)?.[id];
+      if (!label) continue;
+      const name = label.name.trim();
+      const aliases = [...new Set(label.aliases.map((alias) => alias.trim()))];
+      if (!name || aliases.includes(''))
+        throw new HomeAssistantError(
+          'invalid_params',
+          'Les noms et les alias doivent être renseignés.',
+        );
+      labels[id] = { name, aliases };
+    }
     const added = input.selected.filter((id) => !this.config.selected.includes(id));
     this.config = this.repository.save({
       ...this.config,
       selected: input.selected,
+      labels,
       catalog: [...this.entities.values()],
     });
     if (this.socket) for (const id of added) void this.refreshAlias(this.socket, id);
@@ -925,6 +1034,11 @@ export class HomeAssistant {
     }
     return { selected: [...selected], warning };
   }
+  /** Les noms locaux ne modifient jamais le catalogue reçu de Home Assistant. */
+  private named(entity: HomeAssistantEntity): HomeAssistantEntity {
+    const label = this.config.labels?.[entity.id];
+    return label ? { ...entity, ...label } : entity;
+  }
   /** `recognized` : une personne reconnue (ou choisie dans l’administration) est active. */
   tools(
     recognized = true,
@@ -933,8 +1047,13 @@ export class HomeAssistant {
     if (this.config.knownPeopleOnly && !recognized) return [];
     const selected = this.config.selected
       .map((id) => this.entities.get(id))
-      .filter((entity): entity is HomeAssistantEntity => Boolean(entity));
-    const allowed = selected.filter(isControllable);
+      .filter((entity): entity is HomeAssistantEntity => Boolean(entity))
+      .map((entity) => this.named(entity));
+    const allowed = selected.filter(
+      (entity) =>
+        isControllable(entity) &&
+        (entity.domain !== 'script' || this.scriptMode(entity.id) === 'simple'),
+    );
     const sensors = selected.filter((entity) => !isControllable(entity));
     const climates = this.config.climateControl
       ? selected.filter((entity) => entity.domain === 'climate')
@@ -945,6 +1064,7 @@ export class HomeAssistant {
       ...(sensors.length ? this.readTool(sensors) : []),
       ...(climates.length ? this.climateTool(climates) : []),
       ...(mediaPlayers.length ? this.mediaTool(mediaPlayers) : []),
+      ...scriptTools(selected, this.scripts),
     ];
   }
   /** Consigne d’un thermostat : la seule commande possible sur un climate.* coché. */
@@ -1030,7 +1150,8 @@ export class HomeAssistant {
       name === 'home_assistant__control' ||
       name === 'home_assistant__read' ||
       name === climateTool ||
-      name === mediaTool
+      name === mediaTool ||
+      name === scriptTool
     );
   }
   private async readState(config: HomeAssistantConfig, id: string, signal: AbortSignal) {
@@ -1111,7 +1232,7 @@ export class HomeAssistant {
     if (!entity) return null;
     return {
       entityId: entity.id,
-      name: entity.name,
+      name: this.named(entity).name,
       state: entity.state,
       unit: entity.unit ?? null,
       deviceClass: entity.deviceClass ?? null,
@@ -1125,7 +1246,7 @@ export class HomeAssistant {
     return this.config.selected
       .map((id) => this.entities.get(id))
       .filter((entity): entity is HomeAssistantEntity => entity?.domain === 'media_player')
-      .map((entity) => ({ id: entity.id, name: entity.name }));
+      .map((entity) => ({ id: entity.id, name: this.named(entity).name }));
   }
   /**
    * Commande du lecteur audio sur une enceinte cochée, avec les règles d’une commande : réservée
@@ -1267,9 +1388,83 @@ export class HomeAssistant {
       );
     if (name === climateTool) return this.setTemperature(args, signal);
     if (name === mediaTool) return this.controlMedia(args, signal);
+    if (name === scriptTool) return this.launchScript(args, signal);
     return name === 'home_assistant__read'
       ? this.readSensor(args, signal)
       : this.execute(args, signal, 'luna');
+  }
+  /** script.turn_on rend la main dès le lancement. Il ne prouve aucun effet du script. */
+  private async launchScript(input: unknown, signal: AbortSignal): Promise<ToolResult> {
+    const args = record(input);
+    const { entityId } = args;
+    if (
+      typeof entityId !== 'string' ||
+      Object.keys(args).some((key) => key !== 'entityId' && key !== 'fields')
+    )
+      return tool('failed', 'Commande de script invalide.', null, 'invalid_params');
+    const config = this.config;
+    const socket = this.socket;
+    if (
+      !config.enabled ||
+      !config.selected.includes(entityId) ||
+      !socket ||
+      this.scriptMode(entityId) !== 'fields'
+    )
+      return tool('failed', 'Ce script n’est pas autorisé pour Cornelius.', null, 'forbidden');
+    const combined = AbortSignal.any([signal, this.requests.signal]);
+    if (combined.aborted) return tool('cancelled', 'Commande annulée.');
+    let sent = false;
+    let accepted = false;
+    try {
+      const fields = await this.refreshScript(socket, entityId);
+      if (combined.aborted || this.socket !== socket) return tool('cancelled', 'Commande annulée.');
+      const entity = this.entities.get(entityId);
+      if (!fields?.length || entity?.domain !== 'script')
+        return tool('failed', 'Ce script n’est plus autorisé.', null, 'forbidden');
+      if (entity.state === 'unavailable' || entity.state === 'unknown')
+        return tool('failed', 'Script indisponible dans Home Assistant.', null, 'unavailable');
+      const variables = scriptVariables(fields, args.fields);
+      if (!variables)
+        return tool('failed', 'Champs du script manquants ou invalides.', null, 'invalid_params');
+      sent = true;
+      const response = await this.http.fetch({
+        url: config.url + '/api/services/script/turn_on',
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entity_id: entityId, variables }),
+        signal: combined,
+        timeoutMs: 4000,
+        maxBytes: 64 * 1024,
+      });
+      if (response.status < 200 || response.status >= 300) {
+        if (response.status >= 500)
+          return tool(
+            'unknown',
+            'Lancement incertain. Ne pas relancer automatiquement.',
+            null,
+            'upstream',
+          );
+        return tool('failed', 'Home Assistant a refusé le lancement du script.', null, 'upstream');
+      }
+      accepted = true;
+      return tool('succeeded', 'Script lancé dans Home Assistant.', { accepted, confirmed: false });
+    } catch (error) {
+      const failure = homeAssistantError(error);
+      return tool(
+        sent ? 'unknown' : combined.aborted ? 'cancelled' : 'failed',
+        sent ? 'Lancement incertain. Ne pas relancer automatiquement.' : failure.message,
+        null,
+        failure.code,
+      );
+    } finally {
+      if (sent)
+        this.logs?.write(accepted ? 'info' : 'warn', 'home-assistant', 'Lancement du script', {
+          entityId,
+          actor: 'luna',
+          action: 'turn_on',
+          accepted,
+        });
+    }
   }
   /** Consigne d’un thermostat coché, ramenée à sa plage et à son pas, puis relue. */
   private async setTemperature(args: unknown, signal: AbortSignal): Promise<ToolResult> {
@@ -1602,7 +1797,7 @@ export class HomeAssistant {
           confirmed,
           action: args.action,
           ...(resolvedSource ? { source: resolvedSource } : {}),
-          entity: observed,
+          entity: this.named(observed),
         },
       );
     } catch (error) {
@@ -1643,7 +1838,7 @@ export class HomeAssistant {
       this.entities.set(entity.id, entity);
       const view = {
         id: entity.id,
-        name: entity.name,
+        name: this.named(entity).name,
         state: entity.state,
         unit: entity.unit ?? null,
         deviceClass: entity.deviceClass ?? null,
@@ -1705,10 +1900,12 @@ export class HomeAssistant {
     if (!validCommand(args))
       return tool('failed', 'Commande Home Assistant invalide.', null, 'invalid_params');
     const config = this.config;
+    const script = args.entityId.startsWith('script.');
     const authorized = () =>
-      actor === 'admin'
+      (!script || this.scriptMode(args.entityId) === 'simple') &&
+      (actor === 'admin'
         ? Boolean(this.config.token) && this.entities.has(args.entityId)
-        : this.config.enabled && this.config.selected.includes(args.entityId);
+        : this.config.enabled && this.config.selected.includes(args.entityId));
     if (!authorized())
       return tool(
         'failed',
@@ -1730,6 +1927,12 @@ export class HomeAssistant {
       if (!permitted()) return tool('cancelled', 'Commande annulée.');
       const entity = await this.readState(config, args.entityId, combined);
       if (!permitted()) return tool('cancelled', 'Commande annulée.');
+      if (script) {
+        const socket = this.socket;
+        if (!socket || (await this.refreshScript(socket, args.entityId))?.length !== 0)
+          return tool('failed', 'Ce script ne permet pas de commande simple.', null, 'forbidden');
+        if (!permitted()) return tool('cancelled', 'Commande annulée.');
+      }
       this.entities.set(entity.id, entity);
       if (args.brightnessPct !== null && (args.action !== 'turn_on' || !entity.brightness))
         return tool(
@@ -1878,7 +2081,7 @@ export class HomeAssistant {
         confirmed
           ? 'État confirmé par Home Assistant.'
           : 'Commande acceptée par Home Assistant ; nouvel état non confirmé.',
-        { accepted: true, confirmed, entity: observed },
+        { accepted: true, confirmed, entity: this.named(observed) },
       );
     } catch (error) {
       const failure = homeAssistantError(error);

@@ -8,7 +8,7 @@ Home Assistant est un logiciel de domotique installé à part. Cornelius s’y c
 
 - **Lumières et prises** (`light.*` et `switch.*`) : allumer, éteindre, lire l’état, et régler la luminosité des lumières qui le permettent (de 1 à 100 %), leur couleur (« mets le bureau en violet ») et leur blanc (« blanc chaud », de 1500 à 9000 K, ramené à la plage de l’ampoule). La couleur n’est confirmée que si Home Assistant la relit (à pleine intensité : une teinte sombre comme [128, 0, 128] est comparée à [255, 0, 255], et à une marge près, l’ampoule l’arrondissant à sa teinte).
 - **Modes et ventilateurs** (`input_boolean.*`, `fan.*`) : activer, désactiver, lire l’état (« passe en mode nuit »).
-- **Scripts et scènes** (`script.*`, `scene.*`) : lancer ou arrêter un script, activer une scène (une scène ne s’éteint pas). Leur lancement est confirmé par la mise à jour de leur état dans Home Assistant : un script court repasse aussitôt à « off », l’état d’une scène est l’heure de sa dernière activation. C’est un compromis : pour un script ou une scène, toute mise à jour de l’état pendant les 3 secondes d’attente vaut confirmation, même si elle ne vient pas de la commande, et l’arrêt d’un script déjà arrêté est confirmé aussitôt, sans que rien n’ait changé.
+- **Scripts et scènes** (`script.*`, `scene.*`). Cornelius peut lancer ou arrêter un script et activer une scène. Pour les scripts simples et les scènes, il attend une mise à jour de l’état. Pour un [script avec des champs](#demander-un-morceau-ou-un-artiste), il confirme seulement le lancement.
 - **Lecteurs média** (`media_player.*`) pour mettre en pause, reprendre, changer de piste, régler le volume, activer la lecture aléatoire ou choisir une source proposée par le lecteur. Cornelius peut aussi dire ce qui joue.
 - **Capteurs**, en lecture seule : capteurs et détecteurs, minuteries, dates et heures, nombres, listes de choix, compteurs, thermostats, volets et serrures. Un capteur n’est jamais commandé : Cornelius peut dire si une serrure est fermée, pas l’ouvrir.
 
@@ -47,7 +47,16 @@ La sélection est limitée à 100 appareils, capteurs compris.
 
 Les autres noms (alias) définis dans Home Assistant sont lus automatiquement et suivis quand ils changent. Ils apparaissent sous chaque appareil (« Autres noms ») et aident Cornelius à comprendre « la lampe du salon ». Un alias ne donne jamais accès à un appareil non coché.
 
-Les boutons de la liste (**Allumer** et **Éteindre**, **Activer** et **Désactiver**, **Lancer** et **Arrêter**) servent à tester. Ils fonctionnent pour tous les appareils commandables, même non cochés, et ne changent pas les autorisations de Cornelius. Attention : pour un script, le bouton **Lancer** l’exécute vraiment, et un script peut faire n’importe quoi dans la maison ; l’administration étant protégée par son mot de passe, seul l’administrateur peut l’utiliser.
+Les boutons de la liste commandent réellement les appareils, même non cochés. Ils ne modifient pas les autorisations vocales. **Lancer** est réservé aux scripts vérifiés sans champ.
+
+### Ajouter avec l’assistant
+
+1. Dans **Modules → Home Assistant**, cliquez sur **Ajouter avec l’assistant**. Décrivez votre besoin, par exemple « les sondes de température du salon, les batteries Zendure et le cumulus ».
+2. Cliquez sur **Chercher en local**. Cornelius compare les mots aux noms, identifiants, alias et types du catalogue. Il tient compte des accents, des pluriels et de quelques synonymes. Il affiche au plus 60 propositions et signale les appareils déjà sélectionnés.
+3. Si besoin, avant de cocher les résultats, cliquez sur **Affiner avec l’IA**. Ce bouton apparaît quand un modèle texte est disponible et que des appareils restent à choisir. Lisez le nom du fournisseur affiché avant de continuer. [Voir les données transmises](../reference/confidentialite.md#ce-qui-part-ailleurs).
+4. Cochez les résultats à retenir. Vérifiez le nom et les autres noms que Cornelius doit comprendre. Cliquez sur **Appliquer au brouillon**, relisez la sélection puis cliquez sur **Enregistrer**. **Annuler** abandonne le brouillon.
+
+Les noms personnalisés sont propres à Cornelius. **Noms d’origine** permet de reprendre les noms de Home Assistant. Décochez un appareil et enregistrez pour lui retirer l’accès et effacer ses noms personnalisés. À la voix, seuls les appareils enregistrés dans la sélection sont accessibles.
 
 ## Autoriser Cornelius
 
@@ -78,7 +87,35 @@ Dans **Modules → Home Assistant → Médias**, cochez le lecteur voulu et enre
 
 Essayez « Mets le lecteur du salon en pause », « Passe au morceau suivant » ou « Mets le volume du salon à 25 % ». Pour changer de sortie, demandez d’abord quelles sources le lecteur propose. Si plusieurs noms correspondent, précisez le nom complet. Sans liste fournie par le lecteur, Cornelius ne choisit pas de source.
 
-Certaines intégrations ne prennent en charge qu’une partie de ces commandes. Cornelius relit l’état du lecteur avant de confirmer un changement. La recherche d’une chanson par artiste ou par titre reste hors de ce périmètre.
+Certaines intégrations ne prennent en charge qu’une partie de ces commandes. Cornelius relit l’état du lecteur avant de confirmer un changement.
+
+### Demander un morceau ou un artiste
+
+Pour « Mets Daft Punk dans le salon », utilisez un [script Home Assistant](https://www.home-assistant.io/integrations/script/) avec un champ de recherche. Le script choisit le service musical et l’enceinte. Cornelius ne demande aucun jeton Spotify.
+
+Par exemple, dans `scripts.yaml`, adaptez `media_player.salon` à votre enceinte [Music Assistant](https://www.home-assistant.io/integrations/music_assistant/). Précisez dans la description de chaque champ ce qu’il doit contenir.
+
+```yaml
+musique_salon:
+  alias: Musique du salon
+  fields:
+    recherche:
+      name: Recherche musicale
+      description: Artiste, titre, album ou playlist à écouter
+      required: true
+      selector:
+        text: {}
+  sequence:
+    - action: music_assistant.play_media
+      target:
+        entity_id: media_player.salon
+      data:
+        media_id: "{{ recherche }}"
+```
+
+Rechargez les scripts dans Home Assistant et testez le vôtre. Dans Cornelius, cliquez sur **Actualiser les appareils**, cochez le script puis enregistrez. Pour interroger la lecture en cours, cochez aussi l’enceinte. « Script lancé » signifie que Home Assistant a accepté la demande. Seul l’état du lecteur permet de confirmer la lecture.
+
+Cornelius accepte le texte sur une ligne de 100 caractères au plus, les listes à choix unique fermé, les nombres avec minimum et maximum et les valeurs oui/non. Si un champ demande une cible, un appareil, une entité ou un autre format incompatible, le script entier reste indisponible à la voix. Les champs obligatoires doivent être renseignés. Définissez les appareils cibles dans le script, sans transformer le texte dicté en commande.
 
 ## Lire un appareil depuis un module
 
@@ -93,11 +130,11 @@ Une fois les appareils autorisés, on peut demander par exemple :
 - « Quelle température dans la chambre ? » ;
 - « Dans combien de temps se termine le lave-linge ? ».
 
-Pour une commande, Cornelius relit l’état de l’appareil, vérifie qu’il est autorisé, envoie l’ordre puis guette le nouvel état pendant 3 secondes au plus (beaucoup d’appareils Zigbee, Z-Wave ou Wi-Fi le remontent avec un léger retard). Il ne dit que l’appareil a changé d’état que si Home Assistant le confirme. Sinon, il dit que la commande est acceptée mais pas encore confirmée. Cette confirmation est celle que donne Home Assistant, pas une vérification physique. Une commande interrompue n’est jamais renvoyée automatiquement.
+Pour une commande directe sur un appareil, Cornelius relit l’état de l’appareil, vérifie qu’il est autorisé, envoie l’ordre puis guette le nouvel état pendant 3 secondes au plus (beaucoup d’appareils Zigbee, Z-Wave ou Wi-Fi le remontent avec un léger retard). Il ne dit que l’appareil a changé d’état que si Home Assistant le confirme. Sinon, il dit que la commande est acceptée mais pas encore confirmée. Cette confirmation est celle que donne Home Assistant, pas une vérification physique. Une commande interrompue n’est jamais renvoyée automatiquement.
 
 Pour un capteur, Cornelius relit toujours l’état actuel, jamais une valeur gardée en mémoire. Pour une minuterie, la fin d’un programme (lave-linge, lave-vaisselle…) ou une date, le serveur calcule lui-même l’heure de fin et le temps restant. Un capteur « indisponible » ou « inconnu » est signalé comme tel. L’état est lu jusqu’à 255 caractères, la limite de Home Assistant, et un attribut texte jusqu’à 80 ; au-delà, le texte coupé finit par « … », pour que Cornelius sache que l’information est partielle.
 
-Cornelius ne peut utiliser que les actions marche et arrêt (activer et désactiver un mode, lancer et arrêter un script, activer une scène), la luminosité, la couleur et le blanc, et, si **Régler les thermostats** est activé, la consigne de température. Pour les lecteurs média (`media_player`) cochés : lecture, pause, arrêt, piste suivante ou précédente, volume, mode aléatoire, choix de la source ou de l’enceinte, et lecture du titre en cours. Aucune autre commande, adresse ou donnée ne peut lui être dictée par la conversation.
+Cornelius ne peut utiliser que les actions marche et arrêt (activer et désactiver un mode, lancer et arrêter un script, activer une scène), la luminosité, la couleur et le blanc, et, si **Régler les thermostats** est activé, la consigne de température. Pour les lecteurs média (`media_player`) cochés : lecture, pause, arrêt, piste suivante ou précédente, volume, mode aléatoire, choix de la source ou de l’enceinte, et lecture du titre en cours. Pour les scripts cochés, Cornelius peut aussi transmettre les valeurs des champs déclarés.
 
 ## Connexion et coupures
 

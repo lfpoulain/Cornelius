@@ -144,6 +144,10 @@ export class HomeAssistantSocket {
   dispose() {
     this.stop();
   }
+  /** Seul le domaine script est utilisé, les autres descriptions ne sont pas conservées. */
+  async scriptServices() {
+    return record(record(await this.request('get_services')).script);
+  }
   async request(type: string, fields: Record<string, unknown> = {}): Promise<unknown> {
     await this.ready;
     if (this.closed || !this.authenticated)

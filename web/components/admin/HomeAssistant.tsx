@@ -4,6 +4,7 @@ import {
   controlActions,
   isControllable,
   type HomeAssistantEntity,
+  type HomeAssistantLabels,
   type HomeAssistantView,
 } from '../../../shared/home-assistant';
 import { api, errorMessage } from '../../api';
@@ -16,6 +17,7 @@ import { Switch } from '../ui/switch';
 import { plural } from './format';
 import { ConfirmAction, ModulePanel, SaveBar, SearchInput } from './shared';
 import { AnnounceSettings } from './AnnounceSettings';
+import { HomeAssistantSelection } from './HomeAssistantSelection';
 import { PlayerOutputsSettings } from './PlayerOutputsSettings';
 import type { RunAction } from './types';
 
@@ -27,7 +29,11 @@ const kindLabel = (entity: HomeAssistantEntity) =>
       : entity.domain === 'scene'
         ? 'Scène'
         : entity.domain === 'script'
-          ? 'Script'
+          ? entity.scriptMode === 'fields'
+            ? 'Script avec paramètres'
+            : entity.scriptMode === 'simple'
+              ? 'Script'
+              : 'Paramètres non pris en charge'
           : entity.domain === 'input_boolean'
             ? 'Mode'
             : entity.domain === 'fan'
@@ -128,6 +134,7 @@ export function HomeAssistantSettings({
   const [token, setToken] = useState('');
   // Sélection en cours de modification ; null tant qu’elle suit la sélection enregistrée.
   const [draft, setDraft] = useState<string[] | null>(null);
+  const [draftLabels, setDraftLabels] = useState<HomeAssistantLabels | null>(null);
   const [assistWarning, setAssistWarning] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedOnly, setSelectedOnly] = useState(false);
@@ -143,9 +150,12 @@ export function HomeAssistantSettings({
   const revision = useRef(0);
   const saved = view?.selected ?? [];
   const selected = draft ?? saved;
+  const labels = draftLabels ?? view?.labels ?? {};
   const changes =
-    selected.filter((id) => !saved.includes(id)).length +
-    saved.filter((id) => !selected.includes(id)).length;
+    selected.filter(
+      (id) =>
+        !saved.includes(id) || JSON.stringify(labels[id]) !== JSON.stringify(view?.labels?.[id]),
+    ).length + saved.filter((id) => !selected.includes(id)).length;
   // Vrai dès qu’une lecture a rempli le formulaire : avant cela, une relecture périodique
   // réussie tient lieu de première lecture.
   const loaded = useRef(false);
@@ -156,6 +166,7 @@ export function HomeAssistantSettings({
     setUrl(next.url);
     setToken('');
     setDraft(null);
+    setDraftLabels(null);
     setAssistWarning(null);
     revision.current = next.revision;
   };
@@ -223,7 +234,14 @@ export function HomeAssistantSettings({
           (kind === 'devices' && isControllable(entity)) ||
           (kind === 'media' && entity.domain === 'media_player') ||
           (kind === 'sensors' && !isControllable(entity) && entity.domain !== 'media_player')) &&
-        (entity.name + ' ' + entity.id + ' ' + (entity.aliases ?? []).join(' '))
+        [
+          entity.name,
+          entity.id,
+          ...(entity.aliases ?? []),
+          labels[entity.id]?.name,
+          ...(labels[entity.id]?.aliases ?? []),
+        ]
+          .join(' ')
           .toLocaleLowerCase('fr')
           .includes(search.toLocaleLowerCase('fr')),
     ) ?? [];
@@ -455,6 +473,20 @@ export function HomeAssistantSettings({
             à vérifier et enregistrer ; les réglages Assist ne changent pas. Les boutons Allumer et
             Éteindre restent disponibles ici pour toutes les lumières et prises.
           </p>
+          <HomeAssistantSelection
+            key={view.revision}
+            view={view}
+            selected={selected}
+            labels={labels}
+            apply={(ids, names) => {
+              setDraft(ids);
+              setDraftLabels(names);
+              setAssistWarning(null);
+              setSelectedOnly(true);
+              setKind('all');
+              setSearch('');
+            }}
+          />
           <div className="space-y-2">
             <Label htmlFor="ha-search">Rechercher un appareil</Label>
             <SearchInput
@@ -511,77 +543,104 @@ export function HomeAssistantSettings({
             </p>
           )}
           <div className="max-h-96 space-y-2 overflow-y-auto">
-            {entities.map((entity) => (
-              <div
-                key={entity.id}
-                className="flex flex-wrap items-center gap-3 rounded-lg border p-3"
-              >
-                <label className="flex min-w-0 basis-full items-center gap-3 sm:basis-0 sm:flex-1">
-                  <input
-                    type="checkbox"
-                    aria-label={'Autoriser ' + entity.name}
-                    checked={selected.includes(entity.id)}
-                    onChange={(event) => toggle(entity.id, event.target.checked)}
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">
-                      {entity.name}
-                      {view.newEntities?.includes(entity.id) && (
-                        <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-xs font-normal">
-                          Nouveau
+            {entities.map((raw) => {
+              const label = labels[raw.id];
+              const entity = label ? { ...raw, ...label } : raw;
+              return (
+                <div
+                  key={entity.id}
+                  className="flex flex-wrap items-center gap-3 rounded-lg border p-3"
+                >
+                  <label className="flex min-w-0 basis-full items-center gap-3 sm:basis-0 sm:flex-1">
+                    <input
+                      type="checkbox"
+                      aria-label={'Autoriser ' + entity.name}
+                      checked={selected.includes(entity.id)}
+                      onChange={(event) => toggle(entity.id, event.target.checked)}
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">
+                        {entity.name}
+                        {view.newEntities?.includes(entity.id) && (
+                          <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 text-xs font-normal">
+                            Nouveau
+                          </span>
+                        )}
+                      </span>
+                      {!!entity.aliases?.length && (
+                        <span className="block text-xs text-muted-foreground">
+                          Autres noms : {entity.aliases.join(', ')}
                         </span>
                       )}
-                    </span>
-                    {!!entity.aliases?.length && (
-                      <span className="block text-xs text-muted-foreground">
-                        Autres noms : {entity.aliases.join(', ')}
+                      <span className="block text-xs wrap-anywhere text-muted-foreground">
+                        {entity.id} · {kindLabel(entity)}
                       </span>
-                    )}
-                    <span className="block text-xs wrap-anywhere text-muted-foreground">
-                      {entity.id} · {kindLabel(entity)}
                     </span>
+                  </label>
+                  <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+                    {entity.domain === 'scene'
+                      ? ''
+                      : isControllable(entity)
+                        ? stateLabel(entity.state, entity.domain)
+                        : sensorLabel(entity)}
+                    {isControllable(entity) &&
+                    entity.state === 'on' &&
+                    entity.brightnessPct !== null
+                      ? ' · ' + entity.brightnessPct + ' %'
+                      : ''}
                   </span>
-                </label>
-                <span className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
-                  {entity.domain === 'scene'
-                    ? ''
-                    : isControllable(entity)
-                      ? stateLabel(entity.state, entity.domain)
-                      : sensorLabel(entity)}
-                  {isControllable(entity) && entity.state === 'on' && entity.brightnessPct !== null
-                    ? ' · ' + entity.brightnessPct + ' %'
-                    : ''}
-                </span>
-                {controlActions(entity).map((action) => (
-                  <Button
-                    key={action}
-                    size="sm"
-                    variant="outline"
-                    aria-label={actionLabel(entity, action) + ' ' + entity.name}
-                    onClick={() =>
-                      void run(
-                        actionLabel(entity, action) +
-                          ' « ' +
-                          entity.name +
-                          ' » : commande envoyée.',
-                        async () => {
-                          const result = await api.controlHomeAssistant({
-                            entityId: entity.id,
-                            action,
-                            brightnessPct: null,
-                          });
-                          if (result.status !== 'succeeded') throw new Error(result.summary);
-                          await refreshView();
-                        },
-                        { key: 'home-assistant-control-' + entity.id, payload: action },
-                      )
-                    }
-                  >
-                    {actionLabel(entity, action)}
-                  </Button>
-                ))}
-              </div>
-            ))}
+                  {label && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={'Reprendre les noms de ' + raw.name}
+                      onClick={() => {
+                        const next = { ...labels };
+                        delete next[entity.id];
+                        setDraftLabels(next);
+                      }}
+                    >
+                      Noms d’origine
+                    </Button>
+                  )}
+                  {controlActions(entity)
+                    .filter(
+                      (action) =>
+                        action !== 'turn_on' ||
+                        entity.domain !== 'script' ||
+                        entity.scriptMode === 'simple',
+                    )
+                    .map((action) => (
+                      <Button
+                        key={action}
+                        size="sm"
+                        variant="outline"
+                        aria-label={actionLabel(entity, action) + ' ' + entity.name}
+                        onClick={() =>
+                          void run(
+                            actionLabel(entity, action) +
+                              ' « ' +
+                              entity.name +
+                              ' » : commande envoyée.',
+                            async () => {
+                              const result = await api.controlHomeAssistant({
+                                entityId: entity.id,
+                                action,
+                                brightnessPct: null,
+                              });
+                              if (result.status !== 'succeeded') throw new Error(result.summary);
+                              await refreshView();
+                            },
+                            { key: 'home-assistant-control-' + entity.id, payload: action },
+                          )
+                        }
+                      >
+                        {actionLabel(entity, action)}
+                      </Button>
+                    ))}
+                </div>
+              );
+            })}
             {!entities.length && (
               <p className="text-sm text-muted-foreground">
                 {view.entities.length
@@ -610,11 +669,15 @@ export function HomeAssistantSettings({
                 async () => {
                   const next = await api.selectHomeAssistant({
                     selected,
+                    labels: Object.fromEntries(
+                      Object.entries(labels).filter(([id]) => selected.includes(id)),
+                    ),
                     revision: revision.current,
                   });
                   setView(next);
                   revision.current = next.revision;
                   setDraft(null);
+                  setDraftLabels(null);
                   setAssistWarning(null);
                 },
                 { key: 'home-assistant-selection', payload: selected },
@@ -622,6 +685,7 @@ export function HomeAssistantSettings({
             }
             onCancel={() => {
               setDraft(null);
+              setDraftLabels(null);
               setAssistWarning(null);
             }}
           >

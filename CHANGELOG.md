@@ -8,6 +8,8 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ### V1 en bêta
 
+- **Sélection Home Assistant.** Recherche locale, aide IA facultative et noms personnalisables avant validation. Les appareils non cochés restent hors de portée de la voix ([#86](https://github.com/lfpoulain/Cornelius/issues/86)).
+- **Recherche musicale.** Un script Home Assistant coché peut recevoir un artiste, un titre ou une playlist dans ses champs déclarés ([#83](https://github.com/lfpoulain/Cornelius/issues/83)).
 - **Lecteurs Home Assistant.** Les lecteurs cochés acceptent les commandes vocales de lecture, de volume, de changement de piste et de source. En cas de nom ambigu, Cornelius demande une précision ([#89](https://github.com/lfpoulain/Cornelius/pull/89), par [cynik37](https://github.com/cynik37)).
 - **Capteurs Home Assistant.** Chaque source peut lire les appareils qui lui sont confiés, sans jeton supplémentaire. La restriction aux personnes reconnues protège aussi les relevés mémorisés ([#93](https://github.com/lfpoulain/Cornelius/pull/93), par [CasaMora](https://github.com/CasaMora)).
 - **Affichage sans présence.** Dans **Modules → Sur le miroir**, une option désactivée par défaut permet de laisser les informations du foyer sur le miroir quand la caméra est en veille. Les sources personnelles restent masquées tant qu’aucun visage autorisé n’est reconnu ([#91](https://github.com/lfpoulain/Cornelius/issues/91), par [CasaMora](https://github.com/CasaMora)).

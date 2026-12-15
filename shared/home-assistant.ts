@@ -60,6 +60,8 @@ export interface HomeAssistantEntity {
   maxColorTempKelvin?: number | null;
   /** Lecteurs média, jusqu’à 30 sources ou enceintes proposées par Home Assistant. */
   sourceList?: string[];
+  /** État de la déclaration des champs, dans le catalogue administrateur uniquement. */
+  scriptMode?: 'simple' | 'fields' | 'unsupported';
 }
 
 export function isControllable(entity: Pick<HomeAssistantEntity, 'domain'>): boolean {
@@ -82,15 +84,22 @@ export function isTriggered(entity: Pick<HomeAssistantEntity, 'domain'>): boolea
   return entity.domain === 'script' || entity.domain === 'scene';
 }
 
-export interface HomeAssistantView {
+/** Noms utilisés dans Cornelius pour les appareils cochés, sans modifier Home Assistant. */
+export type HomeAssistantLabels = Record<string, { name: string; aliases: string[] }>;
+
+export interface HomeAssistantSelection {
+  selected: string[];
+  labels?: HomeAssistantLabels;
+  revision: number;
+}
+
+export interface HomeAssistantView extends HomeAssistantSelection {
   url: string;
   hasToken: boolean;
   enabled: boolean;
   connected: boolean;
   error: string | null;
   entities: HomeAssistantEntity[];
-  selected: string[];
-  revision: number;
   /** Luna ne commande ni ne lit la maison sans personne reconnue devant le miroir. */
   knownPeopleOnly: boolean;
   /**

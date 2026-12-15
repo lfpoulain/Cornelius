@@ -331,6 +331,7 @@ test('couleur refusée sans effet : lampe sans couleur, extinction, couleur et b
 
 test('modes, ventilateurs, scripts et scènes : commandés et confirmés à leur façon', async (t) => {
   const f = await fixture(t);
+  f.fake.scriptServices.set('allumage_bureau', { fields: {} });
   const at = new Date(Date.now() - 60_000).toISOString();
   for (const [id, state] of [
     ['input_boolean.mode_nuit', 'off'],
