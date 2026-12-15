@@ -61,6 +61,7 @@ test('les informations restent affichées sans conversation et suivent la reconn
       openaiBlocked: true,
       browserConnected: true,
       activeProfile: alice,
+      dataProfileId: alice.id,
       selection: 'automatic',
       profiles: [alice, bob],
       privacyMode: false,
@@ -195,6 +196,7 @@ test('les informations restent affichées sans conversation et suivent la reconn
     await expect(stale).toHaveCSS('color', 'rgb(224, 194, 140)');
     await page.screenshot({ path: `${screenshots}/ambient-stale-mobile.png` });
     snapshot.state.activeProfile = bob;
+    snapshot.state.dataProfileId = bob.id;
     snapshot.state.presence.people = [{ trackId: 'one', profileId: bob.id, engaged: false }];
     publish();
     await expect(page.getByText('Trajet de Sacha')).toHaveCount(0);
