@@ -162,12 +162,14 @@ export function Addons({
   run,
   status,
   openCommands = false,
+  openAnnouncements = false,
 }: {
   state: MirrorState;
   run: RunAction;
   status: DevicesStatus | null;
   /** Adresse #modules/commandes : le module Commandes HTTP s’ouvre et vient à l’écran. */
   openCommands?: boolean;
+  openAnnouncements?: boolean;
 }) {
   const profiles = state.profiles;
   const [filters, setFilters] = useState(initialFilters);
@@ -178,8 +180,8 @@ export function Addons({
       : 'all';
   const defaultProfileId = owner === 'all' || owner === 'household' ? null : owner;
   useEffect(() => {
-    if (openCommands) setFilters(initialFilters);
-  }, [openCommands]);
+    if (openCommands || openAnnouncements) setFilters(initialFilters);
+  }, [openCommands, openAnnouncements]);
   const [favorites, setFavorites] = useState<string[]>(readFavorites);
   // L’ordre suit les favoris connus à l’ouverture : cliquer une étoile ne déplace pas le
   // module sous le pointeur, le nouvel ordre s’applique à la prochaine visite.
@@ -286,7 +288,14 @@ export function Addons({
     if (entry.builtIn) {
       const props = { hidden, action: favoriteButton(entry.id, entry.builtIn.name) };
       if (entry.id === 'home-assistant')
-        return <HomeAssistantSettings key={entry.id} {...props} run={run} />;
+        return (
+          <HomeAssistantSettings
+            key={entry.id}
+            {...props}
+            run={run}
+            openAnnouncements={openAnnouncements}
+          />
+        );
       if (entry.id === 'commands')
         return (
           <CommandsPanel

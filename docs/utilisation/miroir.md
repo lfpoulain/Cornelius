@@ -54,7 +54,7 @@ Sous le nom « cornelius / », une phrase couleur ambre apparaît seulement quan
 
 | Phrase affichée | Que faire |
 |---|---|
-| « Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur. » | Vérifiez la clé du fournisseur choisi pour la conversation dans la rubrique « Mise en route ». |
+| « Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur. » | Dans **Modèle de conversation → Voix de Cornelius**, vérifiez le fournisseur et sa clé, si le service en demande une. |
 | « Accès aux services IA bloqué depuis l’administration. » | Utilisez « Autoriser les services IA » dans l’administration. |
 | « Conversation arrêtée depuis l’administration. » | Utilisez « Démarrer la session » dans l’administration. Si le mot d’appel est prêt, la phrase se termine par « dites « Cornelius » pour reprendre » : le dire suffit. |
 | « Service caméra arrêté : relancez Cornelius sur cet ordinateur. » | Le service caméra (perception) ne tourne pas. Voir [Dépannage](depannage.md). |

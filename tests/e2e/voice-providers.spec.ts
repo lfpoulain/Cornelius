@@ -17,7 +17,7 @@ test('le fournisseur se prépare sans changer la conversation, ni la mémoire', 
   const headers = { origin };
   try {
     await expect(page.getByLabel('Serveur Live', { exact: true })).toBeHidden();
-    await expect(page.getByLabel('Fournisseur mémoire')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Extraction des souvenirs' })).toHaveCount(0);
     await page.screenshot({ path: screenshots + '/v1-voix.png', fullPage: true });
     for (const [id, label] of [
       ['mistral', 'Mistral'],
@@ -47,6 +47,14 @@ test('le fournisseur se prépare sans changer la conversation, ni la mémoire', 
       if (id === 'mistral') {
         await expect(page.getByText(/voix Marie/)).toBeVisible();
         await expect(page.getByText('Réglages avancés', { exact: true })).toBeHidden();
+        await page.goto('/admin#access/openai');
+        await expect(page).toHaveURL(/#assistant\/openai$/);
+        await expect(provider).toHaveValue('openai');
+        await page.reload();
+        await expect(provider).toHaveValue('openai');
+        expect(await current()).toBe('mistral');
+        await page.goto('/admin#assistant');
+        await expect(provider).toHaveValue('mistral');
       } else if (id === 'xai') {
         const voice = page.getByLabel('Voix de Grok');
         await voice.selectOption('rex');
@@ -153,16 +161,18 @@ test('le serveur personnalisé et OpenAI se choisissent sans partager les adress
     await expect(page.getByLabel('Serveur Live', { exact: true })).toHaveValue(baseUrl);
     await expect(use).toBeEnabled();
     await expect(key).toBeHidden();
-    await page.goto('/admin#access');
-    const saved = page.getByRole('article').filter({ hasText: 'Clé du serveur Live' });
-    await expect(saved).toContainText(baseUrl);
-    await saved.getByRole('button', { name: 'Remplacer' }).click();
-    await saved.getByLabel('Clé du serveur Live').fill('cle-remplacee-1234');
-    await saved.getByRole('button', { name: 'Enregistrer' }).click();
-    await expect(saved).toContainText('1234');
-    await saved.getByRole('button', { name: 'Effacer' }).click();
-    await saved.getByRole('button', { name: 'Effacer' }).click();
-    await expect(saved).toHaveCount(0);
+    // Changer puis retirer la clé du serveur inactif ne doit jamais le réactiver.
+    await credentials.locator('summary').click();
+    await credentials.getByRole('button', { name: 'Remplacer' }).click();
+    await key.fill('cle-remplacee-1234');
+    await credentials.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(credentials).toContainText('1234');
+    expect((await endpoint()).effectiveBaseUrl).toBe(before.effectiveBaseUrl);
+    await credentials.getByRole('button', { name: 'Effacer' }).click();
+    await credentials.getByRole('alertdialog').getByRole('button', { name: 'Effacer' }).click();
+    await expect(key).toHaveValue('');
+    await expect(use).toBeDisabled();
+    expect((await endpoint()).effectiveBaseUrl).toBe(before.effectiveBaseUrl);
   } finally {
     await page.request.patch(url, { headers, data: { baseUrl: before.baseUrl } });
     await page.request.delete('/api/admin/secrets/' + serverKey, {

@@ -188,7 +188,7 @@ export function readinessChecklist(input: ReadinessInput): ReadinessItem[] {
           status: 'todo',
           title: 'Mot de passe administrateur',
           detail:
-            'Le mot de passe de départ est encore utilisé. Changez-le dans « Clés et accès », carte « Mot de passe administrateur ».',
+            'Le mot de passe de départ est encore utilisé. Changez-le dans « Système → Accès et sécurité », carte « Mot de passe administrateur ».',
           action: { kind: 'section', section: 'access' },
         }
       : {

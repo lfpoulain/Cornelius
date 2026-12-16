@@ -242,6 +242,7 @@ test('réseau local : le mot de passe par défaut n’ouvre l’administration q
   });
   assert.equal(remote.statusCode, 403);
   assert.match(remote.json().error, /changez-le d’abord dans l’administration/);
+  assert.match(remote.json().error, /Système → Accès et sécurité/);
   const local = await app.inject({
     method: 'POST',
     url: '/api/login',

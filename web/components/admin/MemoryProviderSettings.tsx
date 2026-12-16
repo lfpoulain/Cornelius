@@ -13,7 +13,7 @@ import { api } from '../../api';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
-import { SecretField } from './Secrets';
+import { SecretField, useServiceKeys } from './Secrets';
 import { CollapsibleSection, Field, ResourceState } from './shared';
 import { useAdminResource } from './useAdminResource';
 import { useUnsavedChanges } from './unsaved';
@@ -21,17 +21,21 @@ import type { RunAction } from './types';
 
 interface Props {
   run: RunAction;
-  secrets: SecretView[];
-  onChanged: (secrets: SecretView[]) => void;
   blocked: boolean;
-  voiceKey: string;
 }
 
 export function MemoryProviderSettings(props: Props) {
   const resource = useAdminResource(api.customProvider);
+  const { resource: keys, setUpdated } = useServiceKeys();
   return (
     <ResourceState resource={resource} loadingLabel="Lecture du fournisseur mémoire…">
-      {(initial) => <MemoryFields {...props} initial={initial} />}
+      {(initial) => (
+        <ResourceState resource={keys} loadingLabel="Lecture de l’accès…">
+          {(secrets) => (
+            <MemoryFields {...props} initial={initial} secrets={secrets} onChanged={setUpdated} />
+          )}
+        </ResourceState>
+      )}
     </ResourceState>
   );
 }
@@ -56,12 +60,16 @@ function MemoryFields({
   run,
   blocked,
   onChanged,
-  voiceKey,
-}: Props & { initial: CustomProviderView }) {
+}: Props & {
+  initial: CustomProviderView;
+  secrets: SecretView[];
+  onChanged: (next: SecretView[]) => void;
+}) {
   const [saved, setSaved] = useState(settings(initial));
   const [form, setForm] = useState(saved);
   const [list, setList] = useState({ url: saved.baseUrl, models: initial.models });
   const [busy, setBusy] = useState(false);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const custom = form.memoryProvider === 'custom';
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   useUnsavedChanges(dirty);
@@ -70,6 +78,27 @@ function MemoryFields({
     secrets.find((item) => item.env === keyFor(provider));
   const secret = secretFor(form.memoryProvider);
   const fallback = custom && form.memoryFallback !== 'none' ? secretFor(form.memoryFallback) : null;
+  const keyField = (key: SecretView) => (
+    <fieldset className="min-w-0 space-y-2" disabled={!!editingKey && editingKey !== key.env}>
+      <legend className="font-medium">{key.label}</legend>
+      {key.env !== 'CUSTOM_OPENAI_API_KEY' && !key.configured && (
+        <p className="text-muted-foreground">
+          Les autres fonctions qui utilisent ce fournisseur partagent cette clé.
+        </p>
+      )}
+      <SecretField
+        key={key.env + String(key.configured)}
+        secret={key}
+        run={run}
+        onDraftChange={(dirty) => setEditingKey(dirty ? key.env : null)}
+        onChanged={(next) => {
+          if (key.env === 'CUSTOM_OPENAI_API_KEY') setList({ url: '', models: [] });
+          onChanged(next);
+          setEditingKey(null);
+        }}
+      />
+    </fieldset>
+  );
   const missingServer = custom && (!form.baseUrl.trim() || !form.memoryModel.trim());
   const invalid = custom && form.baseUrl.trim() && !validCustomProviderSettings(form);
   const available =
@@ -135,16 +164,13 @@ function MemoryFields({
       >
         <p className="text-muted-foreground">
           Pour les personnes qui l’autorisent, ce service reçoit leurs paroles transcrites et leurs
-          souvenirs après la conversation. Modifiez l’autorisation par personne dans{' '}
-          <a href="#memory" className="underline underline-offset-4">
-            Mémoire
-          </a>
-          .
+          souvenirs après la conversation. Le choix du fournisseur vaut pour tout le foyer.
         </p>
         <Field id="custom-memoryProvider" label="Fournisseur mémoire">
           <NativeSelect
             id="custom-memoryProvider"
             wrapperClassName="w-full max-w-sm"
+            disabled={!!editingKey}
             value={form.memoryProvider}
             onChange={(event) => {
               const memoryProvider = event.target.value as MemoryProvider;
@@ -162,19 +188,7 @@ function MemoryFields({
             </NativeSelectOption>
           </NativeSelect>
         </Field>
-        {secret && !secret.configured && (
-          <div className="space-y-2">
-            <p>{secret.label} requise pour extraire les souvenirs.</p>
-            {secret.env === voiceKey ? (
-              <p>
-                Renseignez cette clé dans « Voix de Cornelius » ci-dessus. Elle sert aux deux
-                usages.
-              </p>
-            ) : (
-              <SecretField key={secret.env} secret={secret} run={run} onChanged={onChanged} />
-            )}
-          </div>
-        )}
+        {secret && keyField(secret)}
         {custom && (
           <>
             <Field
@@ -219,7 +233,13 @@ function MemoryFields({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={blocked || !secret?.configured || !form.baseUrl.trim() || !!invalid}
+                  disabled={
+                    blocked ||
+                    !!editingKey ||
+                    !secret?.configured ||
+                    !form.baseUrl.trim() ||
+                    !!invalid
+                  }
                   onClick={() => void discover()}
                 >
                   Détecter les modèles
@@ -239,6 +259,7 @@ function MemoryFields({
             >
               <NativeSelect
                 id="custom-memoryFallback"
+                disabled={!!editingKey}
                 value={form.memoryFallback}
                 onChange={(event) =>
                   setForm({
@@ -252,37 +273,25 @@ function MemoryFields({
                 <NativeSelectOption value="mistral">Mistral</NativeSelectOption>
               </NativeSelect>
             </Field>
-            {fallback && !fallback.configured && (
-              <div className="space-y-2">
-                <p>{fallback.label} requise pour ce secours.</p>
-                {fallback.env === voiceKey ? (
-                  <p>
-                    Renseignez cette clé dans « Voix de Cornelius » ci-dessus. Elle sert aux deux
-                    usages.
-                  </p>
-                ) : (
-                  <SecretField
-                    key={fallback.env}
-                    secret={fallback}
-                    run={run}
-                    onChanged={onChanged}
-                  />
-                )}
-              </div>
-            )}
+            {fallback && keyField(fallback)}
           </>
         )}
         {dirty && (
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
-              disabled={!available}
+              disabled={!available || !!editingKey}
               className="h-auto whitespace-normal"
               onClick={() => void save()}
             >
               Enregistrer la configuration
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setForm(saved)}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!!editingKey}
+              onClick={() => setForm(saved)}
+            >
               Annuler
             </Button>
           </div>

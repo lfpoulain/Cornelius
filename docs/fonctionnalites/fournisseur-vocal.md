@@ -7,9 +7,9 @@ Pour une première conversation, ouvrez **Modèle de conversation → Voix de Co
 1. Terminez la conversation en cours. Choisissez **Distant** pour un service tiers ou **Local / personnalisé** pour votre serveur.
 2. Dans **Fournisseur de la conversation**, choisissez le service à utiliser. Cornelius affiche uniquement les accès de ce service.
 3. Pour un service distant, saisissez sa clé et cliquez sur **Enregistrer**. En cas de changement, validez avec **Utiliser** suivi du nom du service. Pour votre serveur, suivez les étapes [Localive](#utiliser-localive) ou [Serveur compatible Live](#si-vous-hébergez-un-serveur).
-4. Sélectionnez la voix si le service le permet. La carte permet aussi de remplacer ou d’effacer une clé. Les clés des services déjà configurés restent accessibles dans **Clés et accès → Clés et jetons**.
+4. Sélectionnez la voix si le service le permet.
 
-Le choix précédent reste actif jusqu’à la validation. Une clé déjà enregistrée reste disponible même si vous annulez le changement de fournisseur.
+Pour remplacer ou effacer la clé d’un service distant, sélectionnez-le dans **Voix de Cornelius**. S’il s’agit d’un ancien fournisseur, vous pouvez modifier sa clé puis cliquer sur **Annuler** pour conserver le fournisseur actuel. La modification de la clé reste enregistrée et concerne aussi les autres fonctions qui utilisent [la même clé](../utilisation/administration.md#où-renseigner-une-clé-ou-un-jeton).
 
 | Service | Clé à renseigner | Voix |
 | --- | --- | --- |
@@ -49,13 +49,13 @@ Pour revenir au service officiel, choisissez **Distant → OpenAI · GPT Live** 
 
 **Installations existantes.** Si vous aviez enregistré à la fois l’adresse du serveur et la clé OpenAI dans l’administration, un avertissement signale l’accès partagé conservé après la mise à jour. Enregistrez une clé dédiée dans **Clé du serveur Live** avant de modifier la clé OpenAI. Une nouvelle clé OpenAI ne sera jamais transmise automatiquement à l’ancienne adresse. Si vous utilisez `.env`, renseignez `CORNELIUS_LIVE_BASE_URL` et `CORNELIUS_LIVE_API_KEY` ensemble. La clé `OPENAI_API_KEY` du fichier reste réservée à OpenAI. Voir [Configuration](../reference/configuration.md).
 
-**Pour extraire des souvenirs**, ouvrez **Extraction des souvenirs** et choisissez le serveur personnalisé. Il utilise sa propre adresse, son modèle et la clé `CUSTOM_OPENAI_API_KEY`. Vérifiez aussi les réglages des images si vous souhaitez tout traiter en local. Voir [La mémoire](memoire.md#qui-lit-la-conversation).
+**Pour extraire des souvenirs**, ouvrez **Mémoire → Extraction des souvenirs** et choisissez le serveur personnalisé. Il utilise sa propre adresse, son modèle et la clé `CUSTOM_OPENAI_API_KEY`. Vérifiez aussi les réglages des images si vous souhaitez tout traiter en local. Voir [La mémoire](memoire.md#qui-lit-la-conversation).
 
 ## Ce que change Mistral
 
 - **Voix et écoute.** Voxtral transcrit et parle en français, avec la voix Marie. Le choix de la voix GPT-Live ne s’applique pas.
 - **Réponses et outils.** Mistral Small répond et appelle les mêmes outils que GPT-Live : modules, commandes, Home Assistant, agents Hermes, cartes, mémoire, e-mail. Ces outils restent exécutés par Cornelius, avec les mêmes autorisations et confirmations.
-- **Mémoire.** Changer de voix laisse intact le choix dans **Modèle de conversation → Extraction des souvenirs**. Une installation mise à jour peut avoir conservé Mistral. Voir [La mémoire](memoire.md).
+- **Mémoire.** Changer de voix laisse intact le choix dans **Mémoire → Extraction des souvenirs**. Une installation mise à jour peut avoir conservé Mistral. Voir [La mémoire](memoire.md).
 - **Images.** La génération d’images « Avec OpenAI » garde la clé OpenAI.
 - **Recherche web.** Elle est faite par Mistral. Les sources s’affichent sur la carte quand Mistral les renvoie ; aucun lien n’est déduit du texte de sa réponse.
 - **Délégation.** La délégation des recherches et actions, dans **Réglages avancés**, ne concerne que le choix Live.
@@ -107,5 +107,5 @@ Les tests automatiques simulent les fournisseurs. Ils ne prouvent ni l’accès 
 ## Voir aussi
 
 - [Confidentialité](../reference/confidentialite.md) : ce qui part chez chaque fournisseur.
-- [L’administration](../utilisation/administration.md) : les cartes **Clés et jetons** et **Voix de Cornelius**.
+- [Modèle de conversation dans l’administration](../utilisation/administration.md#modèle-de-conversation).
 - [Configuration](../reference/configuration.md) : `OPENAI_API_KEY`, `MISTRAL_API_KEY` et `XAI_API_KEY`.

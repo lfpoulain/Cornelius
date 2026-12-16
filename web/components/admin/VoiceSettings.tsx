@@ -19,10 +19,8 @@ import { api } from '../../api';
 import type { RunAction } from './types';
 import { CollapsibleSection, Field, ResourceState } from './shared';
 import { isSessionActive } from './format';
-import { useAdminResource } from './useAdminResource';
-import { MemoryProviderSettings } from './MemoryProviderSettings';
 import { DelegationSettings } from './DelegationSettings';
-import { SecretField } from './Secrets';
+import { SecretField, useServiceKeys } from './Secrets';
 import { Button } from '../ui/button';
 import { ChoiceGroup } from '../ui/choice-card';
 import { LocaliveSettings } from './LocaliveSettings';
@@ -53,11 +51,10 @@ const choiceName = (id: Choice) =>
   id === 'compatible' ? 'Serveur compatible Live' : voiceProviderName(id);
 const choiceKey = (id: Choice) => (id === 'compatible' ? LIVE_SERVER_KEY : voiceProviderKey(id));
 
-/** Un seul inventaire des clés pour la conversation et la mémoire. */
-export function VoiceSettings({ state, run }: VoiceProps) {
-  const [selected, setSelected] = useState<Choice | null>(null);
-  const keys = useAdminResource(api.secrets);
-  const [updated, setUpdated] = useState<SecretView[] | null>(null);
+export function VoiceSettings({ state, run, openAI }: VoiceProps & { openAI?: boolean }) {
+  // Un lien direct prépare le formulaire, sans activer le fournisseur.
+  const [selected, setSelected] = useState<Choice | null>(openAI ? 'openai' : null);
+  const { resource: keys, setUpdated } = useServiceKeys();
   const provider = state.voiceProvider ?? 'openai';
   const endpoint = useLiveEndpoint(
     provider === 'openai' && !selected && !!state.setup?.voiceKey && !state.openaiBlocked,
@@ -67,32 +64,24 @@ export function VoiceSettings({ state, run }: VoiceProps) {
   const choice = selected ?? active;
   return (
     <ResourceState resource={keys} loadingLabel="Lecture des services vocaux…">
-      {({ secrets }) => {
-        const credentials = { secrets: updated ?? secrets, run, onChanged: setUpdated };
-        return (
-          <>
-            <ResourceState resource={endpoint.resource} loadingLabel="Lecture du serveur Live…">
-              {(initial) => (
-                <Conversation
-                  key={provider}
-                  state={state}
-                  view={view ?? initial}
-                  endpoint={endpoint}
-                  active={active}
-                  choice={choice}
-                  setChoice={(id) => setSelected(id === active ? null : id)}
-                  {...credentials}
-                />
-              )}
-            </ResourceState>
-            <MemoryProviderSettings
-              voiceKey={choiceKey(choice)}
-              {...credentials}
-              blocked={state.openaiBlocked}
+      {(secrets) => (
+        <ResourceState resource={endpoint.resource} loadingLabel="Lecture du serveur Live…">
+          {(initial) => (
+            <Conversation
+              key={provider}
+              state={state}
+              view={view ?? initial}
+              endpoint={endpoint}
+              active={active}
+              choice={choice}
+              setChoice={(id) => setSelected(id === active ? null : id)}
+              run={run}
+              secrets={secrets}
+              onChanged={setUpdated}
             />
-          </>
-        );
-      }}
+          )}
+        </ResourceState>
+      )}
     </ResourceState>
   );
 }

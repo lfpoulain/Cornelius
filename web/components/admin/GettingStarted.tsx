@@ -158,7 +158,13 @@ export function GettingStarted({
                         {lanUrl ? (
                           <code className="font-mono text-xs text-foreground">{lanUrl}/</code>
                         ) : (
-                          'l’adresse donnée dans « Clés et accès », carte « Accès depuis le réseau local »'
+                          <>
+                            l’adresse indiquée dans{' '}
+                            <a className="underline underline-offset-4" href="#access">
+                              Accès et sécurité
+                            </a>
+                            , carte « Accès depuis le réseau local »
+                          </>
                         )}
                         . Il demande une fois le mot de passe administrateur, puis cette étape se
                         coche d’elle-même.

@@ -116,7 +116,7 @@ nano .env
 OPENAI_API_KEY=sk-...
 ```
 
-Le mot de passe de l’administration se change avec `npm run password`, dans le dossier de Cornelius : il compte aussitôt, sans redémarrage, comme celui choisi dans **Clés et accès**. Après une modification de `.env`, redémarrez le serveur pour qu’il lise le fichier :
+Pour changer le mot de passe de l’administration, ouvrez **Système → Accès et sécurité → Mot de passe administrateur** ou lancez `npm run password` dans le dossier de Cornelius. Le changement prend effet immédiatement. Si vous modifiez le fichier `.env`, redémarrez le serveur pour qu’il le relise.
 
 ```sh
 systemctl --user restart cornelius        # avec les services systemd

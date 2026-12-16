@@ -244,7 +244,7 @@ function MemoryPanel({
           </p>
           <p className="text-xs leading-relaxed text-muted-foreground">
             Après la conversation, ce que {name} a dit et ses souvenirs actuels sont envoyés au
-            fournisseur vocal choisi, qui propose quoi retenir. Le texte de la conversation est
+            fournisseur de mémoire choisi, qui propose quoi retenir. Le texte de la conversation est
             ensuite effacé : seul reste le nombre de phrases à l’origine de chaque souvenir. À
             plusieurs, ou si la caméra ne sait pas qui parle, rien n’est retenu.
           </p>

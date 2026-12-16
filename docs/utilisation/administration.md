@@ -7,7 +7,7 @@ Cette page fait le tour de l’administration de Cornelius : la connexion, le pa
 L’administration est une page web servie par Cornelius, à l’adresse `http://127.0.0.1:3000/admin` (le port est celui de `PORT` dans le fichier `.env`, 3000 par défaut).
 
 - **Depuis la maison seulement.** Sur cet ordinateur, à `http://127.0.0.1:3000/admin` ; depuis un téléphone ou un autre ordinateur du réseau local, à `https://<adresse de l’ordinateur>:3443/admin` (voir [Accès depuis le réseau local](reseau-local.md)). Une adresse Internet est toujours refusée.
-- **Mot de passe.** L’écran « Espace administration » demande le « Mot de passe administrateur », défini au départ par `CORNELIUS_ADMIN_PASSWORD` dans le fichier `.env` (`cornelius` après `npm run setup`). Changez-le dans **Clés et accès**, carte « Mot de passe administrateur » (8 caractères au moins) : il remplace aussitôt celui de `.env`, sans redémarrage, et les autres navigateurs connectés doivent se reconnecter. Tant que le mot de passe de départ reste en place, la rubrique « Mise en route » le signale.
+- **Mot de passe.** L’écran « Espace administration » demande le « Mot de passe administrateur », défini au départ par `CORNELIUS_ADMIN_PASSWORD` dans le fichier `.env` (`cornelius` après `npm run setup`). Changez-le dans **Système → Accès et sécurité → Mot de passe administrateur** (8 caractères au moins). Il remplace aussitôt celui de `.env`, sans redémarrage, et les autres navigateurs connectés doivent se reconnecter. Tant que le mot de passe de départ reste en place, la rubrique « Mise en route » le signale.
 - **Tentatives limitées.** Dix essais par minute au plus, réglables avec `CORNELIUS_LOGIN_RATE_LIMIT` dans `.env`.
 - **Durée de la session.** Une connexion reste valable une heure, et chaque action la prolonge d’une heure. Elle se perd aussi quand le serveur redémarre. L’écran de connexion revient alors avec « Votre session a expiré ou le serveur a redémarré. Reconnectez cet espace. ».
 
@@ -50,16 +50,33 @@ Les réglages sont gardés sur le serveur et conservés après un redémarrage. 
 
 ## Les rubriques
 
-La barre latérale range les rubriques en six groupes, dans l’ordre où l’on s’en sert :
+La barre latérale range les rubriques en six groupes.
 
 | Groupe | Rubriques | Ce qu’on y fait |
 |---|---|---|
-| **Pour commencer** | Mise en route · Clés et accès | Installer : les étapes avant la première conversation, les clés, le mot de passe, le réseau local |
+| **Pour commencer** | Mise en route | Préparer la première conversation |
 | **Conversation** | Quand il écoute · Modèle de conversation · Personnaliser Cornelius | Régler quand Cornelius parle, avec quelle voix et sur quel ton |
 | **Les personnes** | Le foyer et les visages · Mémoire | Les membres du foyer, leur visage et leurs souvenirs |
-| **Ce qu’il sait faire** | Modules · Agents | Les sources de ses réponses, la maison, ses capacités, les agents personnels |
+| **Ce qu’il sait faire** | Modules · Installer des modules · Agents | Les sources de ses réponses, la maison, ses capacités, les agents personnels |
 | **Le miroir** | Micro et haut-parleurs · Caméra et reconnaissance · Orbe et écran de veille · Satellites audio | Le matériel et l’affichage |
-| **Diagnostic** | État du système · Journal | Comprendre ce qui ne répond pas |
+| **Système** | [Accès et sécurité](#accès-et-sécurité) · État du système · Journal | Gérer le mot de passe et les appareils autorisés, accéder à Cornelius à distance et diagnostiquer un problème |
+
+### Où renseigner une clé ou un jeton
+
+Ouvrez directement la fonction qui demande la clé.
+
+| Pour | Ouvrez |
+|---|---|
+| Parler à Cornelius | [Modèle de conversation](#modèle-de-conversation) → Voix de Cornelius, puis choisissez le fournisseur |
+| Extraire les souvenirs | [Mémoire](#mémoire) → Extraction des souvenirs |
+| Générer une image avec OpenAI | [Modules](#modules) → Génération d’image → Avec OpenAI |
+| Déclencher une conversation ou une annonce depuis Home Assistant | Modules → Home Assistant → Annonces et déclenchement à distance |
+| Envoyer un e-mail | Modules → E-mail |
+| Configurer une source | Modules → [module installé](../modules/README.md#les-jetons-des-fournisseurs) |
+
+**Clés partagées.** Si vous utilisez OpenAI pour la conversation, la mémoire et les images, la même clé sert aux trois fonctions. Mistral partage aussi sa clé entre la conversation et la mémoire. Remplacer ou effacer une clé partagée concerne tous ses usages.
+
+La clé enregistrée dans l’administration a priorité sur celle de `.env`. Pour reconnaître une clé d’au moins douze caractères, vous pouvez en voir les quatre derniers. **Effacer** retire la valeur enregistrée dans l’administration après confirmation. Si la clé existe aussi dans `.env`, celle du fichier reprend effet. Pour la retirer du fichier, modifiez celui-ci puis redémarrez Cornelius.
 
 ## Mise en route
 
@@ -74,21 +91,10 @@ La carte « Avant la première conversation » (« Tout est prêt » une fois fi
 5. **Micro et son du miroir**. Le micro et le son autorisés dans le navigateur du miroir.
 6. **Visage enregistré** ou **Visage ou voix du foyer**. Cliquez sur **Configurer le foyer** si vous réservez l’ouverture à certaines personnes. Pour simplement répondre à « Cornelius », cette étape est facultative.
 7. **Mot d’appel « Cornelius »** : seulement si le mot « Cornelius » ouvre la conversation. Le modèle doit se trouver dans `models/cornelius.onnx`. Bouton « Guide du mot d’appel ».
-8. **Mot de passe administrateur** : bouton « Changer le mot de passe », qui ouvre **Clés et accès**, s’il vaut encore celui de départ.
+8. **Mot de passe administrateur**. Si vous utilisez encore le mot de passe de départ, cliquez sur **Changer le mot de passe** pour ouvrir **Système → Accès et sécurité**.
 9. **Accès aux services IA** : bouton « Autoriser les services IA » s’il a été bloqué.
 
 La liste se met à jour d’elle-même. Le parcours complet est décrit dans [Premier démarrage](../installation/premier-demarrage.md).
-
-## Clés et accès
-
-*Pour commencer.* Renseignez la clé de conversation dans **Modèle de conversation → Voix de Cornelius**. Si vous activez la mémoire avec un autre fournisseur, ajoutez sa clé dans **Extraction des souvenirs**.
-
-**Clés et jetons** regroupe les accès IA déjà configurés, y compris ceux du fichier `.env`. **Accès des modules** ouvre la liste des modules installés. Ouvrez le module concerné pour ajouter, remplacer ou effacer son jeton. Par exemple, le jeton de déclenchement se trouve dans **Modules → Home Assistant → Annonces et déclenchement à distance** et le mot de passe SMTP dans **Modules → E-mail**.
-
-- **Remplacer** applique immédiatement la nouvelle valeur. Une clé de l’administration est conservée dans la base locale et passe avant celle du fichier. Seuls les quatre derniers caractères sont affichés, et seulement à partir de douze caractères.
-- **Effacer** demande confirmation et retire la valeur enregistrée dans l’administration. Celle du fichier, si elle existe, reprend effet. Pour retirer une clé lue dans le fichier, modifiez ce dernier puis redémarrez Cornelius.
-- **Mot de passe administrateur** : le mot de passe de cet espace, 8 caractères au moins. Tant qu’il vaut celui de départ, aucun autre appareil ne peut se connecter.
-- **Accès depuis le réseau local** : l’adresse HTTPS à ouvrir depuis un téléphone ou un autre ordinateur de la maison. Voir [Accès depuis le réseau local](reseau-local.md).
 
 ## Quand il écoute
 
@@ -128,7 +134,7 @@ Ouvrez **Réglages avancés** pour choisir le modèle des recherches, des cartes
 
 Un modèle choisi pour un serveur personnalisé n’est jamais envoyé à OpenAI : en revenant à OpenAI, le mode reprend la main. Cette carte est masquée avec Mistral, Grok et le choix direct Localive.
 
-**Extraction des souvenirs** est facultative et indépendante de la conversation. Vous pouvez choisir OpenAI, Mistral ou votre serveur, et décider si vous autorisez un secours en cas d’échec de ce dernier. **Détecter les modèles** interroge l’adresse indiquée sans changer le service enregistré. Réglez l’autorisation par personne dans **Mémoire**. Voir [La mémoire](../fonctionnalites/memoire.md#qui-lit-la-conversation).
+Pour choisir qui reçoit les transcriptions après la conversation, ouvrez [Mémoire → Extraction des souvenirs](#mémoire).
 
 **Temps de conversation** résume la journée, le mois en cours et le précédent. Les prix saisis pour Mistral et Grok servent à estimer leurs minutes, hors outils et recherches. Les annonces de Home Assistant sont comptées séparément.
 
@@ -156,13 +162,15 @@ L’enregistrement d’un visage demande le service caméra. Quel que soit le mo
 
 ## Mémoire
 
-*Les personnes.* Les souvenirs de chaque personne, à consulter, corriger ou oublier.
+*Les personnes.* Choisissez le service chargé de l’extraction pour le foyer et gérez les souvenirs de chaque personne.
+
+Ouvrez **Extraction des souvenirs** pour choisir OpenAI, Mistral ou votre serveur et renseigner la clé du fournisseur. Ce choix est indépendant du service de conversation. Pour votre serveur, **Détecter les modèles** envoie sa clé à l’adresse indiquée sans modifier le choix enregistré. Vérifiez l’adresse avant de lancer la détection. Vous pouvez aussi autoriser un service de secours. Voir [Qui lit la conversation](../fonctionnalites/memoire.md#qui-lit-la-conversation).
 
 - **Souvenirs de** : la personne à afficher.
 - **Mémoire de …** : l’interrupteur « Autoriser la mémoire », la recherche « Rechercher un souvenir », la liste des souvenirs (« Sujet », « Souvenir », « Durée », « Expiration ») avec « Oublier » pour chacun et « Tout oublier ».
 - **Ce que Cornelius a retenu récemment** : le résultat de l’analyse après chaque conversation. Le texte de la conversation n’est pas conservé.
 
-Les souvenirs ne sont retenus qu’après une conversation avec une seule personne, reconnue par la caméra. Voir [La mémoire](../fonctionnalites/memoire.md).
+Sur le miroir, la mémoire exige une personne seule, reconnue par la caméra. Un satellite utilise le profil qui lui est associé ou celui que sa caméra reconnaît. Dans les deux cas, la personne doit avoir autorisé la mémoire. Voir [La mémoire](../fonctionnalites/memoire.md).
 
 ## Modules
 
@@ -259,9 +267,17 @@ Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 - Un satellite qui entend mal « Cornelius » se vérifie dans le diagnostic du mot d’appel, rubrique **Micro et haut-parleurs** (lien dans la description de la page).
 - Le formulaire « Pièce du nouveau satellite » crée un accès pour un satellite configuré à la main (développement) : le jeton est affiché une seule fois, avec les adresses et l’empreinte de la clé.
 
+## Accès et sécurité
+
+*Système.* Gérez l’accès à l’administration et au miroir.
+
+- **Mot de passe administrateur**. Choisissez un mot de passe d’au moins huit caractères. Tant que vous gardez celui de départ, aucun autre appareil ne peut se connecter.
+- **[Accès depuis le réseau local](reseau-local.md)**. Retrouvez l’adresse HTTPS à ouvrir depuis un téléphone ou un autre ordinateur de la maison, vérifiez l’empreinte du certificat ou retirez les autorisations des appareils.
+- **[Cornelius portable](../fonctionnalites/cornelius-portable.md)** apparaît uniquement si Tailscale est configuré pour Cornelius. Connectez vos téléphones pour accéder à Cornelius hors de la maison.
+
 ## État du système
 
-*Diagnostic.* À consulter quand quelque chose ne répond pas.
+*Système.* À consulter quand quelque chose ne répond pas.
 
 La rubrique montre, sans rien modifier : l’« État des services » (connexion de l’administration, navigateur du miroir, session, microphone, caméra, présence, cartes en cours), le « Dernier signal » du serveur, l’état de la génération d’image et de la description de la scène, les « Sources et modules » avec leur dernier relevé, et les « Dernières exécutions d’actions ». « Actualiser » relit les sources et les actions. Hors connexion, la rubrique reste lisible et dit de quelle heure datent les valeurs.
 
@@ -271,7 +287,7 @@ Voir [Dépannage](depannage.md).
 
 ## Journal
 
-*Diagnostic.* Tout ce que fait Cornelius, dans l’ordre, à joindre à une demande d’aide.
+*Système.* Tout ce que fait Cornelius, dans l’ordre, à joindre à une demande d’aide.
 
 La carte « Journal détaillé » montre les 1 000 derniers événements depuis le démarrage, mis à jour toutes les 2 secondes. On peut filtrer par origine, cocher « Problèmes seulement », chercher un mot, mettre en « Pause » et « Exporter le journal filtré ». Le détail est dans [Dépannage](depannage.md#lire-et-exporter-le-journal).
 
@@ -281,7 +297,7 @@ Sous 760 pixels de large (une petite fenêtre, un écran de tablette), la barre 
 
 Sur un téléphone du réseau local, l’administration s’ouvre par l’adresse HTTPS : voir [Accès depuis le réseau local](reseau-local.md).
 
-Chaque rubrique a sa propre adresse (par exemple `http://127.0.0.1:3000/admin#voice`, `#access` pour « Clés et accès », `#assistant` pour « Modèle de conversation », ou `#modules/commandes`, qui ouvre le module Commandes HTTP) : un rechargement ou le bouton Précédent ramène au même endroit.
+Chaque rubrique a sa propre adresse. À la fin de `http://127.0.0.1:3000/admin`, ajoutez `#access` pour « Accès et sécurité », `#assistant` pour « Modèle de conversation », `#memory` pour « Mémoire » ou `#modules/commandes` pour « Commandes HTTP ». Un rechargement ou le bouton Précédent ramène au même endroit.
 
 ## Voir aussi
 

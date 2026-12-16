@@ -96,7 +96,11 @@ export function Satellites({
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
                 L’accès depuis le réseau local est désactivé : un satellite ne peut pas se
-                connecter. Voir la carte « Accès depuis le réseau local » dans Clés et accès.
+                connecter. Voir la carte « Accès depuis le réseau local » dans{' '}
+                <a className="underline underline-offset-4" href="#access">
+                  Accès et sécurité
+                </a>
+                .
               </span>
             </p>
           )}

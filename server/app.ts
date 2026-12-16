@@ -262,7 +262,7 @@ export async function createApp(
   const defaultPassword = () => adminPassword.isDefault();
   if (defaultPassword())
     logs.write('warn', 'local', 'Mot de passe administrateur par défaut', {
-      conseil: 'Le changer dans l’administration, Clés et accès.',
+      conseil: 'Changez-le dans l’administration, sous Système → Accès et sécurité.',
     });
   // Clés des fournisseurs et jetons des modules : administration prioritaire sur .env.
   const preferences = new SessionPreferences(db);
@@ -1455,7 +1455,7 @@ export async function createApp(
       if (defaultPassword() && !fromMachine(request))
         return reply.code(403).send({
           error:
-            'Mot de passe par défaut : changez-le d’abord dans l’administration, sur l’ordinateur du miroir (Clés et accès), ou dans un terminal de cet ordinateur avec npm run password.',
+            'Le mot de passe par défaut est encore utilisé. Sur l’ordinateur du miroir, changez-le d’abord dans l’administration (Système → Accès et sécurité) ou dans un terminal avec npm run password.',
         });
       purgeSessions();
       const existing = request.cookies[adminCookie];

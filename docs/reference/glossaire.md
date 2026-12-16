@@ -24,7 +24,7 @@ Cette page définit les mots employés dans l’administration, la documentation
 
 **Information permanente.** Information d’une source (heure, météo, passages) affichée sur le miroir sans demande vocale, quand **Afficher en permanence sur le miroir** est coché.
 
-**Jeton.** Code d’accès personnel à un service (Météo Concept, PRIM, Home Assistant, Hermes). Les jetons des modules se renseignent directement dans le module, sous **Clés et accès** ou dans `.env`. Voir [Les jetons des fournisseurs](../modules/README.md#les-jetons-des-fournisseurs).
+**Jeton.** Code d’accès personnel à un service (Météo Concept, PRIM, Home Assistant, Hermes). Dans **Modules**, ouvrez le module installé pour saisir son jeton. Certains modules acceptent aussi un jeton par source ou une valeur dans `.env`. Voir [Les jetons des fournisseurs](../modules/README.md#les-jetons-des-fournisseurs).
 
 **LFM3-VL-2B.** Modèle de Liquid AI qui décrit la scène et répond aux questions visuelles sur l’ordinateur du miroir. Voir [La vision locale](../fonctionnalites/vision-locale.md).
 

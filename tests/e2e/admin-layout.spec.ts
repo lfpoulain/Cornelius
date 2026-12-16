@@ -53,11 +53,18 @@ test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile
     'Les personnes',
     'Ce qu’il sait faire',
     'Le miroir',
-    'Diagnostic',
+    'Système',
+  ]);
+  const system = page
+    .locator('.admin-nav-group')
+    .filter({ has: page.getByText('Système', { exact: true }) });
+  await expect(system.getByRole('button')).toHaveText([
+    'Accès et sécurité',
+    'État du système',
+    'Journal',
   ]);
   const sections = [
     'Mise en route',
-    'Clés et accès',
     'Quand il écoute',
     'Modèle de conversation',
     'Le foyer et les visages',
@@ -66,6 +73,7 @@ test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile
     'Micro et haut-parleurs',
     'Caméra et reconnaissance',
     'Orbe et écran de veille',
+    'Accès et sécurité',
     'État du système',
     'Journal',
   ];

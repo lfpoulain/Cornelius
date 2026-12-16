@@ -1,15 +1,40 @@
 import { expect, test } from '@playwright/test';
 import { login, origin } from './env';
 
+for (const portable of [false, true]) {
+  test(`Accès et sécurité n’expose aucune clé, ${portable ? 'avec' : 'sans'} Cornelius portable`, async ({
+    page,
+  }) => {
+    const requests: string[] = [];
+    await page.route('**/api/admin/portable', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), configured: portable, state: 'stopped' },
+      });
+    });
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith('/api/admin/secrets')) requests.push(path);
+    });
+    await login(page, '/admin#access');
+    await expect(page.getByRole('heading', { level: 1, name: 'Accès et sécurité' })).toBeVisible();
+    const access = page.locator('.admin-settings');
+    await expect(access.locator('[data-slot="card-title"]')).toHaveText([
+      'Mot de passe administrateur',
+      'Accès depuis le réseau local',
+      ...(portable ? [/^Cornelius portable/] : []),
+    ]);
+    await expect(access.locator('#secrets')).toHaveCount(0);
+    expect(requests).toEqual([]);
+    await access.screenshot({
+      path: `.local/screenshots/admin-access${portable ? '-portable' : ''}.png`,
+    });
+  });
+}
+
 test('le jeton reste gérable dans son seul module, même après rechargement', async ({ page }) => {
-  await login(page, '/admin#access');
-  const access = page.locator('#secrets');
-  await expect(access.getByRole('heading', { name: 'Clés et jetons' })).toBeVisible();
-  await expect(access.getByRole('button', { name: 'Ajouter une clé' })).toHaveCount(0);
-  await expect(access.locator('select, input[type="password"]')).toHaveCount(0);
-  await expect(access).not.toContainText('Météo Concept');
-  await access.screenshot({ path: '.local/screenshots/admin-keys.png' });
-  await access.getByRole('link', { name: 'Accès des modules' }).click();
+  await login(page, '/admin#modules');
   const card = page.locator('#module-weather');
   await card.locator('summary').first().click();
   const field = card.getByLabel('Jeton Météo Concept', { exact: true });
@@ -40,11 +65,14 @@ test('le jeton reste gérable dans son seul module, même après rechargement', 
     await expect(saved.getByRole('button', { name: 'Effacer' })).toBeFocused();
     await card.screenshot({ path: '.local/screenshots/admin-keys-saved.png' });
     await expect(card.getByRole('button', { name: 'Ajouter une source' })).toBeEnabled();
-    await page.getByRole('button', { name: 'Clés et accès', exact: true }).click();
-    await expect(access.getByRole('link', { name: 'Accès des modules' })).toBeVisible();
+    await page.getByRole('button', { name: 'Accès et sécurité', exact: true }).click();
+    const access = page.locator('.admin-settings');
+    await expect(
+      access.getByRole('heading', { name: 'Mot de passe administrateur' }),
+    ).toBeVisible();
     await expect(access).not.toContainText('Météo Concept');
-    await expect(access).not.toContainText('1234');
-    await access.getByRole('link', { name: 'Accès des modules' }).click();
+    await expect(access).not.toContainText('se termine par 1234');
+    await page.getByRole('button', { name: 'Modules', exact: true }).click();
     await card.locator('summary').first().click();
     await saved.getByRole('button', { name: 'Effacer' }).click();
     await saved.getByRole('alertdialog').getByRole('button', { name: 'Effacer' }).click();
@@ -57,7 +85,20 @@ test('le jeton reste gérable dans son seul module, même après rechargement', 
   }
 });
 
-test('un lien de module cible un seul service et laisse intactes les clés du fichier', async ({
+test('l’ancien lien des annonces ouvre leur jeton dans le module Home Assistant', async ({
+  page,
+}) => {
+  await login(page, '/admin#access/annonces');
+  await expect(page).toHaveURL(/#modules\/annonces$/);
+  const module = page.locator('#module-home-assistant');
+  const token = module.getByLabel('Jeton de déclenchement', { exact: true });
+  await expect(token).toBeInViewport();
+  await expect(page.locator('#secrets')).toHaveCount(0);
+  await page.reload();
+  await expect(token).toBeInViewport();
+});
+
+test('l’ancien lien OpenAI mène à la conversation et permet de remplacer la clé du fichier', async ({
   page,
 }) => {
   await page.route('**/api/admin/secrets', async (route) => {
@@ -69,15 +110,12 @@ test('un lien de module cible un seul service et laisse intactes les clés du fi
     }
     await route.fulfill({ response, json: data });
   });
-  await login(page, '/admin#access/annonces');
-  const card = page.locator('#secrets');
-  await expect(card.getByLabel('Service à configurer')).toHaveCount(0);
-  const saved = card.getByRole('article').filter({ hasText: 'Clé OpenAI' });
+  await login(page, '/admin#access/openai');
+  await expect(page).toHaveURL(/#assistant\/openai$/);
+  await expect(page.getByLabel('Fournisseur de la conversation')).toHaveValue('openai');
+  const saved = page.locator('[data-slot="card"]').filter({ hasText: 'Voix de Cornelius' });
   await expect(saved).toContainText('Dans le fichier .env (se termine par u7Qa)');
   await expect(saved.getByRole('button', { name: 'Effacer' })).toHaveCount(0);
-  await card.getByLabel('Jeton de déclenchement', { exact: true }).fill('test-only-discarded');
-  await card.getByRole('button', { name: 'Annuler' }).click();
-  await expect(card.locator('input[type="password"]')).toHaveCount(0);
   await saved.getByRole('button', { name: 'Remplacer' }).click();
   await expect(saved.getByLabel('Clé OpenAI', { exact: true })).toHaveValue('');
   await expect(saved).toContainText('priorité sur le fichier .env');
@@ -141,8 +179,7 @@ for (const width of [390, 1440]) {
           ).ok(),
         ).toBe(true);
       }
-      await page.goto('/admin#access');
-      await page.locator('#secrets').getByRole('link', { name: 'Modèle de conversation' }).click();
+      await page.goto('/admin#memory');
       const fold = page.getByRole('heading', { name: 'Extraction des souvenirs' });
       await fold.click();
       const memory = page.getByRole('group', { name: 'Fournisseur des souvenirs', exact: true });
@@ -174,6 +211,13 @@ for (const width of [390, 1440]) {
       );
       await expect(memory.getByLabel('Fournisseur mémoire', { exact: true })).toHaveValue('custom');
       await expect(secours).toHaveValue('mistral');
+      const backup = memory.getByRole('group', { name: 'Clé Mistral', exact: true });
+      await backup.getByRole('button', { name: 'Remplacer' }).click();
+      await backup.getByLabel('Clé Mistral', { exact: true }).fill('test-only-backup-key-9876');
+      await expect(secours).toBeDisabled();
+      await backup.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+      await expect(backup).toContainText('se termine par 9876');
+      await expect(secours).toBeEnabled();
       await memory.getByLabel('Fournisseur mémoire', { exact: true }).selectOption('openai');
       await expect(secours).toHaveCount(0);
       await memory.getByLabel('Fournisseur mémoire', { exact: true }).selectOption('custom');
@@ -213,8 +257,32 @@ for (const width of [390, 1440]) {
   });
 }
 
-test('la clé mémoire active la découverte sans exposer sa valeur', async ({ page }) => {
-  await login(page, '/admin#assistant');
+test('la conversation et la mémoire partagent la même clé OpenAI', async ({ page }) => {
+  await login(page, '/admin#memory');
+  await page.getByRole('heading', { name: 'Extraction des souvenirs' }).click();
+  const memory = page.getByRole('group', { name: 'Fournisseur des souvenirs', exact: true });
+  await expect(memory.getByLabel('Fournisseur mémoire', { exact: true })).toHaveValue('openai');
+  await memory.getByLabel('Clé OpenAI', { exact: true }).fill('test-only-shared-key-abcd');
+  try {
+    await memory.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await expect(memory).toContainText('se termine par abcd');
+    await page.goto('/admin#assistant');
+    const voice = page.locator('[data-slot="card"]').filter({ hasText: 'Voix de Cornelius' });
+    await expect(voice).toContainText('se termine par abcd');
+    await voice.getByRole('button', { name: 'Remplacer' }).click();
+    await voice.getByLabel('Clé OpenAI', { exact: true }).fill('test-only-shared-key-efgh');
+    await voice.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await expect(voice).toContainText('se termine par efgh');
+    await page.goto('/admin#memory');
+    await page.getByRole('heading', { name: 'Extraction des souvenirs' }).click();
+    await expect(memory).toContainText('se termine par efgh');
+  } finally {
+    await page.request.delete('/api/admin/secrets/OPENAI_API_KEY', { headers: { origin } });
+  }
+});
+
+test('la clé mémoire se remplace et s’efface sans exposer sa valeur', async ({ page }) => {
+  await login(page, '/admin#memory');
   const key = 'custom-memory-e2e-only-0123456789';
   await page.getByRole('heading', { name: 'Extraction des souvenirs' }).click();
   const memory = page.getByRole('group', { name: 'Fournisseur des souvenirs', exact: true });
@@ -243,6 +311,15 @@ test('la clé mémoire active la découverte sans exposer sa valeur', async ({ p
     await memory.getByLabel('URL de base').fill('http://127.0.0.1:11435/v1');
     await expect(memory.locator('datalist option')).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText(key);
+    await memory.getByRole('button', { name: 'Remplacer' }).click();
+    await expect(field).toHaveValue('');
+    await field.fill('custom-memory-replaced-4321');
+    await memory.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await expect(memory).toContainText('se termine par 4321');
+    await memory.getByRole('button', { name: 'Effacer', exact: true }).click();
+    await memory.getByRole('alertdialog').getByRole('button', { name: 'Effacer' }).click();
+    await expect(field).toHaveValue('');
+    await expect(memory.getByRole('button', { name: 'Détecter les modèles' })).toBeDisabled();
   } finally {
     await page.request.delete('/api/admin/secrets/CUSTOM_OPENAI_API_KEY', {
       headers: { origin: new URL(page.url()).origin },

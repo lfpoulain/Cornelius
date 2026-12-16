@@ -48,7 +48,7 @@ Dans **Modèle de conversation → Voix de Cornelius**, **Distant** propose Open
 
 Les conversations sont ouvertes avec l’option `store: false` d’OpenAI, qui demande de ne pas conserver la réponse pour la consulter ensuite. Cette option ne dit rien des autres règles de conservation d’OpenAI : voir les conditions de votre compte. Avec Mistral, chaque fermeture de conversation supprime la session chez Mistral ; ses autres règles de conservation dépendent aussi des conditions de votre compte. Avec xAI, la fermeture coupe la connexion : xAI ne propose pas de supprimer une session. D’après ses [conditions pour l’API](https://x.ai/legal/terms-of-service-enterprise), xAI n’entraîne pas ses modèles sur l’audio et le texte reçus, sauf réglage contraire de votre compte, et les supprime au plus tard 30 jours après la fin de la session ; une option sans conservation (« Zero Data Retention ») existe sur demande. Vérifiez ces conditions et les réglages de données de votre compte dans la console xAI. La mémoire ne passe jamais par xAI : elle garde son propre fournisseur.
 
-**Après une conversation**, le fournisseur mémoire reçoit les paroles admissibles transcrites avec le contexte des réponses et les souvenirs existants. Sur le miroir, il faut une personne seule, reconnue à l’image au moment où elle parle, et son autorisation de mémoire. Une empreinte vocale seule ne suffit pas. Le choix du fournisseur mémoire est indépendant du service vocal. Un secours OpenAI ou Mistral pour votre serveur personnalisé doit être explicitement choisi. Voir [La mémoire](../fonctionnalites/memoire.md).
+**Après une conversation**, le fournisseur mémoire reçoit les paroles admissibles transcrites avec le contexte des réponses et les souvenirs existants. Sur le miroir, il faut une personne seule, reconnue à l’image au moment où elle parle, et son autorisation de mémoire. Une empreinte vocale seule ne suffit pas. Choisissez ce fournisseur dans **Mémoire → Extraction des souvenirs**, indépendamment du service vocal. Un secours OpenAI ou Mistral pour votre serveur personnalisé doit être explicitement choisi. Voir [La mémoire](../fonctionnalites/memoire.md).
 
 **Serveurs personnalisés.** Le serveur compatible Live reçoit sa clé dédiée (`CORNELIUS_LIVE_API_KEY` dans `.env`), y compris pour demander sa liste de modèles. Un ancien accès partagé avec OpenAI est conservé uniquement si la clé et l’adresse étaient toutes deux enregistrées dans l’administration. Dans ce cas, un avertissement apparaît. [Enregistrez une clé dédiée](../fonctionnalites/fournisseur-vocal.md#si-vous-hébergez-un-serveur) avant de modifier la clé OpenAI. Le serveur mémoire reçoit `CUSTOM_OPENAI_API_KEY` dès que vous demandez la détection à l’adresse saisie. Vérifiez le destinataire et utilisez une clé qui lui est destinée. Une adresse locale pour la voix ne change pas la destination des souvenirs ou des images.
 
@@ -85,7 +85,7 @@ Tout est sur l’ordinateur du miroir, dans le dossier `data/` (voir [Configurat
 | Trois dernières images créées | `data/generated-images/`, vidé à chaque démarrage |
 | Images de l’écran de veille (vos photos et les peintures) | `data/screensaver/` ; leur titre dans la base |
 | Source Google Photos de l’écran de veille | lien partagé et réglages dans la base et ses sauvegardes ; liste et images relayées uniquement en mémoire |
-| Mot de passe de l’administration | le fichier `.env` au départ ; s’il est changé dans **Clés et accès**, une empreinte (scrypt) dans la base, jamais le mot de passe lui-même |
+| Mot de passe de l’administration | le fichier `.env` au départ. Après un changement dans **Système → Accès et sécurité**, la base conserve uniquement une empreinte (scrypt) du nouveau mot de passe |
 | Secrets des commandes (`CORNELIUS_SECRET_*`) | le fichier `.env`, jamais dans la base |
 | Clés OpenAI, Mistral, xAI, du serveur compatible Live et du serveur mémoire, jetons de Localive, des modules et de déclenchement, mot de passe SMTP | la base locale s’ils sont saisis dans l’administration (ils y passent avant ceux de `.env`), sinon le fichier `.env`. Pour un module, la clé de la source est prioritaire sur la clé commune. L’administration affiche les quatre derniers caractères uniquement à partir de douze caractères. Le journal masque les valeurs. |
 
@@ -134,7 +134,7 @@ Il ne contient donc ni la parole, ni les images, ni le texte des conversations. 
 
 ## L’administration
 
-L’administration demande le mot de passe administrateur (celui de `.env`, ou celui choisi dans **Clés et accès**). La connexion reste ouverte une heure après la dernière action, puis il faut se reconnecter. Un redémarrage du serveur ferme toutes les connexions.
+L’administration demande le mot de passe administrateur (celui de `.env`, ou celui choisi dans **Système → Accès et sécurité**). La connexion reste ouverte une heure après la dernière action, puis il faut se reconnecter. Un redémarrage du serveur ferme toutes les connexions.
 
 Le miroir, lui, ne demande aucun mot de passe. Le miroir et l’administration répondent à l’ordinateur lui-même et, en HTTPS, aux appareils du réseau local (désactivable avec `CORNELIUS_LAN=0`), jamais à Internet. Un autre appareil n’ouvre le miroir qu’après avoir été autorisé une fois avec le mot de passe administrateur.
 

@@ -122,14 +122,28 @@ export function HomeAssistantSettings({
   run,
   hidden,
   action,
+  openAnnouncements = false,
 }: {
   run: RunAction;
   hidden?: boolean;
   action?: ReactNode;
+  openAnnouncements?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(openAnnouncements);
   const [view, setView] = useState<HomeAssistantView | null>(null);
   const [loadError, setLoadError] = useState('');
+  const announcements = useRef<HTMLDivElement>(null);
+  const loading = !view && !loadError;
+  useEffect(() => {
+    if (!openAnnouncements) return;
+    setOpen(true);
+    // La sélection des appareils apparaît au-dessus des annonces après lecture.
+    if (loading) return;
+    const frame = requestAnimationFrame(() =>
+      announcements.current?.scrollIntoView({ block: 'start' }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [openAnnouncements, loading]);
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
   // Sélection en cours de modification ; null tant qu’elle suit la sélection enregistrée.
@@ -712,9 +726,15 @@ export function HomeAssistantSettings({
           )}
         </>
       )}
-      <Fold summary="Annonces et déclenchement à distance">
-        <AnnounceSettings run={run} />
-      </Fold>
+      <div ref={announcements}>
+        <Fold
+          key={String(openAnnouncements)}
+          defaultOpen={openAnnouncements}
+          summary="Annonces et déclenchement à distance"
+        >
+          <AnnounceSettings run={run} />
+        </Fold>
+      </div>
     </ModulePanel>
   );
 }

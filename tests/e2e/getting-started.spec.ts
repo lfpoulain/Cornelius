@@ -185,9 +185,7 @@ test('une étape à faire mène à la bonne rubrique', async ({ page }) => {
   ).toBeVisible();
 });
 
-test('la voix se configure dès la première étape et les clés restent accessibles', async ({
-  page,
-}) => {
+test('la voix et sa clé se configurent dès la première étape', async ({ page }) => {
   await login(page);
   const steps = page.getByRole('list', { name: 'Étapes de la mise en route' });
   await steps
@@ -198,13 +196,22 @@ test('la voix se configure dès la première étape et les clés restent accessi
   await expect(page).toHaveURL(/#assistant$/);
   await expect(page.getByLabel('Fournisseur de la conversation')).toHaveValue('openai');
   await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Clés et accès', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Clés et accès' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Extraction des souvenirs' })).toHaveCount(0);
+});
+
+test('la mise en route mène au mot de passe dans Accès et sécurité', async ({ page }) => {
+  await simulate(page, { ...devices('cam'), defaultPassword: true });
+  await login(page);
+  const steps = page.getByRole('list', { name: 'Étapes de la mise en route' });
+  await expect(steps).toContainText('Système → Accès et sécurité');
+  await steps.getByRole('button', { name: 'Changer le mot de passe' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Accès et sécurité' })).toBeVisible();
   await expect(page).toHaveURL(/#access$/);
   const titles = page.locator('.admin-settings [data-slot="card-title"]');
-  await expect(titles.first()).toHaveText('Clés et jetons');
-  await expect(titles.filter({ hasText: 'Mot de passe administrateur' })).toBeVisible();
-  await expect(titles.filter({ hasText: 'Accès depuis le réseau local' })).toBeVisible();
+  await expect(titles.first()).toHaveText('Mot de passe administrateur');
+  await page.goBack();
+  await expect(page).toHaveURL(/#start$/);
+  await expect(steps).toBeVisible();
 });
 
 test('quand tout est prêt, l’arrivée reste « Quand il écoute »', async ({ page }) => {

@@ -27,7 +27,7 @@ import { VoiceSettings } from './admin/VoiceSettings';
 import { VoiceUsageCard } from './admin/VoiceUsage';
 import { OrbScaleSettings } from './admin/OrbScaleSettings';
 import { ScreensaverSettings } from './admin/ScreensaverSettings';
-import { Secrets } from './admin/Secrets';
+import { MemoryProviderSettings } from './admin/MemoryProviderSettings';
 import { NetworkAccess } from './admin/NetworkAccess';
 import { PortableAccess } from './admin/PortableAccess';
 import { Satellites } from './admin/Satellites';
@@ -84,12 +84,6 @@ const sections = [
     description: 'Ce qu’il reste à faire avant la première conversation, étape par étape.',
   },
   {
-    id: 'access',
-    group: 'Pour commencer',
-    label: 'Clés et accès',
-    description: 'Gérez vos clés, votre mot de passe et l’accès à distance.',
-  },
-  {
     id: 'voice',
     group: 'Conversation',
     label: 'Quand il écoute',
@@ -118,7 +112,7 @@ const sections = [
     id: 'memory',
     group: 'Les personnes',
     label: 'Mémoire',
-    description: 'Les souvenirs de chaque personne, à consulter, corriger ou oublier.',
+    description: 'Choisissez le fournisseur de mémoire et gérez les souvenirs de chaque personne.',
   },
   {
     id: 'modules',
@@ -165,20 +159,26 @@ const sections = [
     description: 'Les micros et haut-parleurs des autres pièces, qui répondent à « Cornelius ».',
   },
   {
+    id: 'access',
+    group: 'Système',
+    label: 'Accès et sécurité',
+    description: 'Gérez le mot de passe administrateur, le réseau local et l’accès à distance.',
+  },
+  {
     id: 'diagnostic',
-    group: 'Diagnostic',
+    group: 'Système',
     label: 'État du système',
     description: 'À consulter quand quelque chose ne répond pas.',
   },
   {
     id: 'logs',
-    group: 'Diagnostic',
+    group: 'Système',
     label: 'Journal',
     description: 'Tout ce que fait Cornelius, dans l’ordre, à joindre à une demande d’aide.',
   },
 ] as const;
 type Section = (typeof sections)[number]['id'];
-type ModuleView = 'information' | 'commands';
+type SectionView = 'commandes' | 'annonces' | 'openai' | null;
 const groups = [...new Set(sections.map((item) => item.group))];
 // Rubriques de lecture seule : hors connexion, leurs filtres, leur recherche et leur export
 // restent utilisables. Ailleurs, les réglages sont grisés tant que le serveur ne répond pas.
@@ -187,7 +187,7 @@ const readingSections: ReadonlySet<Section> = new Set(['diagnostic', 'logs']);
 // La rubrique vit dans l’adresse (#modules, #modules/commandes) : un rechargement, une
 // reconnexion ou le bouton Précédent ramènent au même endroit. Sans rubrique dans l’adresse,
 // l’arrivée attend l’état du miroir (voir landing).
-function readLocation(): { section: Section; moduleView: ModuleView; known: boolean } {
+function readLocation() {
   // Les identifiants sont en ASCII. Un lien tronqué ne doit pas faire échouer le rendu.
   let hash = location.hash.slice(1);
   try {
@@ -195,17 +195,30 @@ function readLocation(): { section: Section; moduleView: ModuleView; known: bool
   } catch {
     hash = '';
   }
-  const [id, view] = hash.split('/');
+  // Les anciens favoris de la carte des clés ouvrent le formulaire correspondant.
+  const redirect =
+    hash === 'access/annonces'
+      ? 'modules/annonces'
+      : hash === 'access/openai'
+        ? 'assistant/openai'
+        : null;
+  const [id, view] = (redirect ?? hash).split('/');
   const match = sections.find((item) => item.id === id)?.id;
   const section = match ?? 'start';
+  const target: SectionView =
+    (section === 'modules' && (view === 'commandes' || view === 'annonces')) ||
+    (section === 'assistant' && view === 'openai')
+      ? view
+      : null;
   return {
     known: !!match,
     section,
-    moduleView: section === 'modules' && view === 'commandes' ? 'commands' : 'information',
+    target,
+    redirect,
   };
 }
-function hashOf(section: Section, moduleView: ModuleView): string {
-  return '#' + section + (section === 'modules' && moduleView === 'commands' ? '/commandes' : '');
+function hashOf(section: Section, target: SectionView = null): string {
+  return '#' + section + (target ? '/' + target : '');
 }
 
 export function Admin({
@@ -218,7 +231,7 @@ export function Admin({
   loggingOut: boolean;
 }) {
   const [section, setSection] = useState<Section>(() => readLocation().section);
-  const [moduleView, setModuleView] = useState<ModuleView>(() => readLocation().moduleView);
+  const [target, setTarget] = useState<SectionView>(() => readLocation().target);
   // Arrivée sans rubrique dans l’adresse : « Mise en route » s’il reste une étape, sinon
   // « Quand il écoute ». Le choix attend l’état du miroir et celui des périphériques.
   const [landing, setLanding] = useState(() => !readLocation().known);
@@ -237,8 +250,8 @@ export function Admin({
   // nouvelle rubrique et la tabulation repart du haut du contenu.
   const focusHeading = useRef(false);
   const picked = useRef(false);
-  const latest = useRef({ section, moduleView });
-  latest.current = { section, moduleView };
+  const latest = useRef({ section, target });
+  latest.current = { section, target };
   const { state, fresh, devices } = connection;
   const current = sections.find((item) => item.id === section)!;
   const readiness = useMemo(
@@ -282,7 +295,7 @@ export function Admin({
 
   useEffect(() => {
     if (!landing || !readiness || (!devices && !devicesLate)) return;
-    history.replaceState(null, '', hashOf(home, 'information'));
+    history.replaceState(null, '', hashOf(home));
     setSection(home);
     setLanding(false);
   }, [landing, readiness, devices, devicesLate, home]);
@@ -347,40 +360,39 @@ export function Admin({
       // Ancre interne (lien d’évitement…) : pas un changement de rubrique.
       if (!next.known) return;
       setLanding(false);
-      if (next.section === previous.section && next.moduleView === previous.moduleView) return;
-      if (next.section !== previous.section && !confirmLeave()) {
-        history.pushState(null, '', hashOf(previous.section, previous.moduleView));
+      if (next.redirect) history.replaceState(null, '', '#' + next.redirect);
+      if (next.section === previous.section && next.target === previous.target) return;
+      if (!confirmLeave()) {
+        history.pushState(null, '', hashOf(previous.section, previous.target));
         return;
       }
       if (next.section !== previous.section) focusHeading.current = true;
       setSection(next.section);
-      setModuleView(next.moduleView);
+      setTarget(next.target);
       setNotice(null);
       setError(null);
       if (next.section !== previous.section) showTop();
     };
+    sync();
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
   }, []);
 
-  const go = (
-    next: Section,
-    view: ModuleView = next === 'modules' ? moduleView : 'information',
-  ) => {
+  const go = (next: Section) => {
     // Un choix fait avant l’arrivée automatique l’emporte sur elle.
     if (landing) {
       setLanding(false);
-      if (next === section) history.replaceState(null, '', hashOf(next, view));
+      if (next === section) history.replaceState(null, '', hashOf(next));
     }
     if (next === section) {
       showTop();
       return;
     }
     if (!confirmLeave()) return;
-    history.pushState(null, '', hashOf(next, view));
+    history.pushState(null, '', hashOf(next));
     focusHeading.current = true;
     setSection(next);
-    setModuleView(view);
+    setTarget(null);
     setNotice(null);
     setError(null);
     showTop();
@@ -423,7 +435,7 @@ export function Admin({
         </a>
         <aside className="admin-sidebar">
           <a
-            href={hashOf(home, 'information')}
+            href={hashOf(home)}
             className="admin-brand"
             onClick={(event) => {
               event.preventDefault();
@@ -631,7 +643,6 @@ export function Admin({
                       }
                     />
                   )}
-                  {section === 'access' && <Secrets run={run} />}
                   {section === 'access' && devices && (
                     <AdminPasswordCard defaultPassword={devices.defaultPassword} run={run} />
                   )}
@@ -643,7 +654,14 @@ export function Admin({
                     />
                   )}
                   {section === 'access' && <PortableAccess run={run} />}
-                  {section === 'assistant' && <VoiceSettings state={state} run={run} />}
+                  {section === 'assistant' && (
+                    <VoiceSettings
+                      key={target}
+                      state={state}
+                      run={run}
+                      openAI={target === 'openai'}
+                    />
+                  )}
                   {section === 'assistant' && (
                     <VoiceUsageCard
                       phase={state.session.phase}
@@ -689,14 +707,20 @@ export function Admin({
                         state={state}
                         run={run}
                         status={devices}
-                        openCommands={moduleView === 'commands'}
+                        openCommands={target === 'commandes'}
+                        openAnnouncements={target === 'annonces'}
                       />
                     </Suspense>
                   )}
                   {section === 'satellites' && (
                     <Satellites profiles={state.profiles} network={devices?.network} run={run} />
                   )}
-                  {section === 'memory' && <Memory profiles={state.profiles} run={run} />}
+                  {section === 'memory' && (
+                    <>
+                      <MemoryProviderSettings run={run} blocked={state.openaiBlocked} />
+                      <Memory profiles={state.profiles} run={run} />
+                    </>
+                  )}
                   {section === 'agents' && <Agents profiles={state.profiles} run={run} />}
                   {section === 'catalogue' && <ModuleStore run={run} />}
                   {section === 'diagnostic' && <CoreUpdateCard run={run} />}

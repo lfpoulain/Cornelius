@@ -1,6 +1,6 @@
 # Cornelius portable
 
-Cornelius portable met Cornelius sur votre téléphone, à la maison comme ailleurs, sans l’ouvrir à Internet. Le serveur et vos téléphones rejoignent un réseau privé chiffré, [Tailscale](https://tailscale.com) (gratuit pour un usage personnel) : seuls vos appareils voient Cornelius. Tout se règle depuis l’administration, rubrique **Clés et accès**, carte **Cornelius portable**.
+Cornelius portable met Cornelius sur votre téléphone, à la maison comme ailleurs, sans l’ouvrir à Internet. Le serveur et vos téléphones rejoignent un réseau privé chiffré, [Tailscale](https://tailscale.com) (gratuit pour un usage personnel). Seuls vos appareils voient Cornelius. Dans l’administration, ouvrez **Système → Accès et sécurité → Cornelius portable**.
 
 L’adresse privée a un vrai certificat, reconnu par les navigateurs : plus d’avertissement comme sur le [réseau local](../utilisation/reseau-local.md), et « Installer l’application » devient possible. Cornelius s’ouvre alors en plein écran depuis l’écran d’accueil du téléphone.
 

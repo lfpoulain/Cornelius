@@ -6,7 +6,7 @@ Le premier essai se fait sans créer de profil. Gardez les réglages avancés po
 
 Après l’installation [Linux](linux.md), [Windows](windows.md) ou [Home Assistant](home-assistant.md), démarrez Cornelius et ouvrez [l’administration](http://127.0.0.1:3000/admin) sur l’ordinateur du miroir. Si vous avez changé `PORT`, adaptez l’adresse. Pour une tablette ou un téléphone, suivez le guide [Réseau local](../utilisation/reseau-local.md).
 
-Saisissez le mot de passe choisi à l’installation et cliquez sur **Ouvrir cet espace**. Si vous utilisez encore `cornelius`, changez-le dans **Clés et accès → Mot de passe administrateur**. La nouvelle valeur remplace celle de `.env` sans redémarrage. La commande `npm run password` permet aussi de le changer.
+Saisissez le mot de passe choisi à l’installation et cliquez sur **Ouvrir cet espace**. Si vous utilisez encore `cornelius`, changez-le dans **Système → Accès et sécurité → Mot de passe administrateur**. La nouvelle valeur remplace celle de `.env` sans redémarrage. La commande `npm run password` permet aussi de le changer.
 
 ## 2. Choisir qui répond
 
@@ -16,7 +16,7 @@ Dans **Mise en route**, cliquez sur **Choisir le fournisseur**. Si la clé est d
 - **Local / personnalisé → Localive** pour votre passerelle. Si les deux programmes sont sur la même machine, gardez l’adresse proposée. Ouvrez **Jeton Localive** seulement si votre serveur exige un jeton. Cliquez sur **Vérifier la connexion**, sélectionnez une voix puis cliquez sur **Utiliser Localive**.
 - **Local / personnalisé → Serveur compatible Live** pour un autre serveur vocal. Vérifiez son adresse, saisissez sa clé dédiée puis cliquez sur **Utiliser ce serveur**. [Configurer un serveur compatible](../fonctionnalites/fournisseur-vocal.md#si-vous-hébergez-un-serveur).
 
-Un seul service vocal suffit. Les souvenirs sont facultatifs. Si vous les autorisez, vérifiez qui reçoit le texte après la conversation dans **Modèle de conversation → Extraction des souvenirs**. Changer de voix ou de fournisseur vocal ne modifie pas ce choix.
+Un seul service vocal suffit. Les souvenirs sont facultatifs. Si vous les autorisez, vérifiez qui reçoit le texte après la conversation dans **Mémoire → Extraction des souvenirs**. Changer de voix ou de fournisseur vocal ne modifie pas ce choix.
 
 ## 3. Choisir comment l’appeler
 
