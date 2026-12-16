@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, ChevronDown, CircleDot, Lock, Plus, ScanFace } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  ChevronDown,
+  CircleDot,
+  House,
+  Lock,
+  Plus,
+  RotateCcw,
+  ScanFace,
+  UserRoundPlus,
+} from 'lucide-react';
 import type { Profile } from '../../../shared/types';
 import {
   DEFAULT_DIRECT_GUIDANCE,
@@ -15,22 +26,13 @@ import { voiceProviderLabel } from '../../../shared/voice-provider';
 import { api } from '../../api';
 import type { RunAction } from './types';
 import { useAdminResource } from './useAdminResource';
-import {
-  CollapsibleSection,
-  KeepHeight,
-  LoadError,
-  LoadingCard,
-  PersonPicker,
-  SaveBar,
-  StableMessage,
-} from './shared';
+import { CollapsibleSection, KeepHeight, LoadError, LoadingCard, SaveBar } from './shared';
 import { Label } from '../ui/label';
 import { personFromHash, personHref } from './person-links';
 import { faceHref } from './FaceEnrollment';
 import { Button } from '../ui/button';
 import { Textarea } from '../ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
-import { Alert, AlertDescription } from '../ui/alert';
 
 // Idées insérées d’un clic dans les consignes : un point de départ pour qui ne sait pas
 // quoi écrire. Rien n’est enregistré avant « Enregistrer », dans la barre commune.
@@ -61,6 +63,98 @@ const personalIdeas: Idea[] = [
   { label: 'Ton direct', text: 'Sois direct, sans formules de politesse inutiles.' },
 ];
 
+function withIdea(current: string, { text, opposite }: Idea) {
+  const kept = opposite
+    ? current
+        .split(opposite)
+        .join('')
+        .split('\n')
+        .map((line) => line.trimEnd())
+        .filter((line, index, lines) => line || (index > 0 && lines[index - 1]))
+        .join('\n')
+        .trim()
+    : current.trimEnd();
+  return kept ? kept + '\n' + text : text;
+}
+
+function PersonalityScope({
+  profiles,
+  value,
+  disabled,
+  onChange,
+}: {
+  profiles: Profile[];
+  value: string | null;
+  disabled: boolean;
+  onChange: (id: string | null) => void;
+}) {
+  const options = [{ id: null, name: 'Tout le foyer' }, ...profiles];
+  return (
+    <fieldset data-person-picker="" disabled={disabled} className="min-w-0">
+      <legend className="sr-only">Personnaliser pour</legend>
+      <div className="personality-scopes">
+        {options.map(({ id, name }) => (
+          <label key={id ?? 'household'} className="personality-scope">
+            <input
+              type="radio"
+              name="personality-scope"
+              value={id ?? ''}
+              checked={value === id}
+              onChange={() => onChange(id)}
+            />
+            <span className="personality-choice">
+              <span className="personality-avatar" aria-hidden="true">
+                {id ? Array.from(name)[0]?.toLocaleUpperCase('fr') : <House className="size-4" />}
+              </span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+              {value === id &&
+                (disabled ? <Lock aria-hidden="true" /> : <Check aria-hidden="true" />)}
+            </span>
+          </label>
+        ))}
+        {!profiles.length && (
+          <a
+            className="inline-flex min-h-11 items-center gap-2 px-2 text-sm text-primary hover:underline"
+            href="#profiles"
+          >
+            <UserRoundPlus className="size-4 shrink-0" aria-hidden="true" />
+            Ajouter une personne au foyer
+          </a>
+        )}
+      </div>
+    </fieldset>
+  );
+}
+
+function HouseholdStyle({ style }: { style: string }) {
+  if (!style.trim()) return null;
+  const content = <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{style}</p>;
+  const label = (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+      <House className="size-3.5" aria-hidden="true" />
+      Style du foyer
+    </span>
+  );
+  return (
+    <section
+      aria-label="Style du foyer"
+      className="border-l-2 border-primary/50 pl-3 text-sm leading-relaxed"
+    >
+      {style.length > 180 || style.split('\n').length > 3 ? (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">{label}</summary>
+          {content}
+        </details>
+      ) : (
+        <>
+          {label}
+          {content}
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Personality({
   profiles,
   run,
@@ -74,49 +168,37 @@ export function Personality({
   const [focusContext, setFocusContext] = useState(() => location.hash.endsWith('/reperes'));
   const [dirty, setDirty] = useState(false);
   const selected = profiles.find((profile) => profile.id === profileId);
-  const scope = selected?.id ?? null;
+  const missing = profileId !== null && !selected;
   return (
     <div className="space-y-5">
-      <PersonPicker
-        id="personality-scope"
-        label="Personnaliser pour"
-        value={scope ?? ''}
-        onChange={(value) => {
-          setProfileId(value || null);
-          setFocusContext(false);
-          replaceHash(value ? personHref('personality', value) : '#personality');
-        }}
+      <PersonalityScope
         profiles={profiles}
-        options={[{ value: '', label: 'Tout le foyer' }]}
-        disabled={dirty}
-        description={
-          selected
-            ? `Quand le profil de ${selected.name} est actif, ses préférences priment sur le style du foyer.`
-            : 'Le style du foyer s’applique à tout le monde. Choisissez un prénom pour personnaliser les réponses.'
-        }
-        help={
-          <StableMessage
-            active={dirty ? 1 : 0}
-            options={[
-              'Changer de personne affiche ses réglages, sans rien modifier.',
-              <span className="inline-flex items-start gap-1.5 text-warning">
-                <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                Enregistrez ou annulez vos modifications avant de changer de personne.
-              </span>,
-            ]}
-          />
-        }
+        disabled={dirty && !missing}
+        value={profileId}
+        onChange={(id) => {
+          setProfileId(id);
+          setDirty(false);
+          setFocusContext(false);
+          replaceHash(id ? personHref('personality', id) : '#personality');
+        }}
       />
-      <KeepHeight holdKey={scope ?? 'household'}>
-        <PersonalityLoader
-          key={scope ?? 'household'}
-          profileId={scope}
-          name={selected?.name ?? null}
-          focusContext={scope !== null && focusContext}
-          run={run}
-          onDirty={setDirty}
-        />
-      </KeepHeight>
+      {missing ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Ce profil n’est plus disponible. Choisissez une personne ou « Tout le foyer » pour
+          continuer.
+        </p>
+      ) : (
+        <KeepHeight holdKey={profileId ?? 'household'}>
+          <PersonalityLoader
+            key={profileId ?? 'household'}
+            profileId={profileId}
+            name={selected?.name ?? null}
+            focusContext={profileId !== null && focusContext}
+            run={run}
+            onDirty={setDirty}
+          />
+        </KeepHeight>
+      )}
     </div>
   );
 }
@@ -211,26 +293,14 @@ function PersonalityForm({
   const dirty = styleDirty || contextDirty || changedPrompts > 0;
   // La barre d’enregistrement garde la sortie de rubrique ; le choix de la personne se verrouille.
   useEffect(() => {
-    onDirty(dirty);
-  }, [dirty, onDirty]);
+    onDirty(dirty || saving);
+  }, [dirty, saving, onDirty]);
   const example = personal
-    ? 'Tutoie-moi. Sois direct, avec un humour discret. Donne d’abord la réponse courte, puis développe si je le demande.'
-    : 'Sois un compagnon de maison curieux, chaleureux et malicieux. Fais preuve d’un humour léger, sans sarcasme. Évite les formules répétitives.';
+    ? 'Tutoie-moi et commence par une réponse courte.'
+    : 'Parle avec chaleur et ajoute une touche d’humour. Donne des réponses courtes.';
   const ideas = personal ? personalIdeas : householdIdeas;
-  const addIdea = ({ text, opposite }: Idea) => {
-    setStyle((current) => {
-      const kept = opposite
-        ? current
-            .split(opposite)
-            .join('')
-            .split('\n')
-            .map((line) => line.trimEnd())
-            .filter((line, index, lines) => line || (index > 0 && lines[index - 1]))
-            .join('\n')
-            .trim()
-        : current.trimEnd();
-      return kept ? kept + '\n' + text : text;
-    });
+  const addIdea = (idea: Idea) => {
+    setStyle((current) => withIdea(current, idea));
     requestAnimationFrame(() => {
       const input = styleInput.current;
       if (!input) return;
@@ -239,20 +309,20 @@ function PersonalityForm({
     });
   };
   const note = personal
-    ? `L’enregistrement s’applique aussitôt ; une conversation en cours avec ${name} redémarre.`
-    : 'L’enregistrement s’applique aussitôt ; une conversation en cours redémarre.';
+    ? `Seuls les réglages de ${name} changeront. Une conversation en cours avec cette personne redémarrera.`
+    : 'Ces modifications concernent tout le foyer. Une conversation en cours redémarrera.';
   const styleCleared = styleDirty && !style.trim();
   const contextCleared = contextDirty && !context.trim();
   // Ce qu’un champ vidé changera, dit dans la barre avant l’enregistrement.
   const cleared =
     styleCleared && contextCleared
-      ? `Style et repères vidés : ${name} suivra le style du foyer, sans repères.`
+      ? `Après enregistrement, ${name} suivra le style du foyer et ses repères seront effacés.`
       : styleCleared
         ? personal
-          ? `Style vidé : ${name} suivra le style du foyer après enregistrement.`
-          : 'Style vidé : caractère par défaut après enregistrement.'
+          ? `${name} suivra le style du foyer après enregistrement.`
+          : 'Cornelius retrouvera son style par défaut après enregistrement.'
         : contextCleared
-          ? 'Repères vidés : ils seront supprimés à l’enregistrement.'
+          ? 'Ces repères seront supprimés à l’enregistrement.'
           : null;
 
   // Un seul bouton pour la personne, mais deux enregistrements côté serveur : le style est
@@ -287,173 +357,156 @@ function PersonalityForm({
   };
 
   return (
-    <div className="space-y-5">
-      <Card>
-        <CardHeader>
-          <CardTitle>{personal ? `Réglages de ${name}` : 'Style commun du foyer'}</CardTitle>
-          <CardDescription>
-            {personal
-              ? `Indiquez comment parler à ${name} et quels repères utiliser pour comprendre ses demandes.`
-              : 'Le ton, l’humour, le tutoiement ou le vouvoiement et la longueur des réponses, pour toute la maison.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          {personal && hasFace === false && saved.profileId && (
-            <Alert role="status">
-              <AlertDescription className="gap-3">
-                <p className="flex items-start gap-2">
-                  <ScanFace className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-                  <span>
-                    Aucun visage mémorisé pour {name}. Cette étape est facultative. Une voix
-                    reconnue au mot d’appel ou un satellite associé peut aussi activer ce profil.
-                  </span>
-                </p>
-                <Button asChild size="sm" variant="outline">
-                  <a href={faceHref(saved.profileId)}>Mémoriser le visage de {name}</a>
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-          <div className="space-y-6">
-            <TextBlock
-              id="personality-instructions"
-              label={personal ? `Comment parler à ${name}` : 'Comment parler à tout le monde'}
-              description={
-                personal
-                  ? 'Tutoiement ou vouvoiement, longueur des réponses, ton, humour.'
-                  : 'S’applique à toute la maison, y compris aux personnes que Cornelius ne reconnaît pas.'
-              }
-              action={
+    <div className="space-y-5 @container/personality">
+      <div className={personal ? 'personality-fields grid gap-5' : undefined}>
+        <Card className="min-w-0">
+          <CardHeader>
+            <CardTitle className="[overflow-wrap:anywhere]">
+              <label htmlFor="personality-instructions">
+                {personal ? `Style de ${name}` : 'Style du foyer'}
+              </label>
+            </CardTitle>
+            <CardDescription id="personality-style-help">
+              {personal
+                ? 'Ces préférences ont priorité sur le style du foyer.'
+                : 'Le ton et la longueur des réponses pour tout le monde, y compris les visiteurs.'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Textarea
+                id="personality-instructions"
+                aria-describedby="personality-style-help"
+                ref={styleInput}
+                rows={4}
+                maxLength={PERSONALITY_MAX_LENGTH}
+                value={style}
+                disabled={saving}
+                onChange={(event) => setStyle(event.target.value)}
+                placeholder={'Par exemple, « ' + example + ' »'}
+              />
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Idées à ajouter">
+                {ideas.map((idea) => {
+                  const added = style.includes(idea.text);
+                  const replacing = idea.opposite && style.includes(idea.opposite);
+                  return (
+                    <Button
+                      key={idea.label}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      title={idea.text}
+                      aria-label={
+                        (added ? 'Déjà ajouté : ' : replacing ? 'Remplacer par : ' : 'Ajouter : ') +
+                        idea.text
+                      }
+                      disabled={
+                        saving || added || withIdea(style, idea).length > PERSONALITY_MAX_LENGTH
+                      }
+                      onClick={() => addIdea(idea)}
+                    >
+                      {added ? <Check /> : <Plus />}
+                      {idea.label}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              {style ? (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={!style}
-                  title="Vide le champ ; enregistrez ensuite pour confirmer."
+                  disabled={saving}
                   onClick={() => setStyle('')}
                 >
+                  <RotateCcw />
                   {personal ? 'Revenir au style du foyer' : 'Revenir au caractère par défaut'}
                 </Button>
-              }
-              footer={
-                <Counter
-                  length={style.length}
-                  max={PERSONALITY_MAX_LENGTH}
-                  hint={
-                    personal
-                      ? 'Laissez vide pour suivre simplement le style du foyer.'
-                      : 'Laissez vide pour garder le caractère par défaut.'
-                  }
-                />
-              }
-            >
-              {personal && !savedStyle.trim() && (
-                <section
-                  aria-label="Hérité du foyer"
-                  className="space-y-1.5 rounded-lg border border-dashed px-4 py-3"
-                >
-                  <p className="admin-eyebrow">Hérité du foyer</p>
-                  <p className="text-xs text-muted-foreground">
-                    Tant que rien n’est enregistré ici, Cornelius parle à {name} avec le style du
-                    foyer :
-                  </p>
-                  {saved.household.trim() ? (
-                    <p className="text-sm break-words whitespace-pre-wrap">{saved.household}</p>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      Aucun style commun : le caractère par défaut de Cornelius.
-                    </p>
-                  )}
-                </section>
+              ) : (
+                <span className="inline-flex min-h-10 items-center">
+                  {personal ? 'Style du foyer appliqué' : 'Style par défaut'}
+                </span>
               )}
-              <div
-                className="flex flex-wrap items-center gap-2"
-                role="group"
-                aria-label="Idées à ajouter"
-              >
-                <span className="text-xs text-muted-foreground">Idées :</span>
-                {ideas.map((idea) => (
-                  <Button
-                    key={idea.label}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    title={idea.text}
-                    aria-label={
-                      (idea.opposite && style.includes(idea.opposite)
-                        ? 'Remplacer par : '
-                        : 'Ajouter : ') + idea.text
-                    }
-                    disabled={style.includes(idea.text)}
-                    onClick={() => addIdea(idea)}
-                  >
-                    <Plus />
-                    {idea.label}
-                  </Button>
-                ))}
-              </div>
-              <Textarea
-                id="personality-instructions"
-                ref={styleInput}
-                rows={5}
-                maxLength={PERSONALITY_MAX_LENGTH}
-                value={style}
-                onChange={(event) => setStyle(event.target.value)}
-                placeholder={'Par exemple : ' + example}
-              />
-            </TextBlock>
+              <CharacterCount length={style.length} max={PERSONALITY_MAX_LENGTH} />
+            </div>
+            {personal && <HouseholdStyle style={saved.household} />}
+          </CardContent>
+        </Card>
 
-            {personal && (
-              <div className="border-t pt-6">
-                <TextBlock
+        {saved.profileId && (
+          <Card className="min-w-0">
+            <CardHeader>
+              <CardTitle className="[overflow-wrap:anywhere]">
+                <label htmlFor="personal-context">Repères de {name}</label>
+              </CardTitle>
+              <CardDescription id="personality-context-help">
+                Le sens d’un surnom, le nom d’une pièce ou un lieu familier.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Textarea
                   id="personal-context"
-                  label={`Ce qu’il faut savoir sur ${name}`}
-                  description="Des faits, pas des consignes : lieux, surnoms, correspondances entre vos mots et vos pièces. Cornelius s’en sert pour comprendre, sans les réciter."
-                  action={
-                    <div className="flex flex-wrap gap-1">
-                      <Button asChild type="button" variant="ghost" size="sm">
-                        <a href={personHref('memory', saved.profileId!)}>
-                          <BookOpen />
-                          Voir ce que Cornelius a retenu
-                        </a>
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={!context}
-                        title="Vide le champ ; enregistrez ensuite pour confirmer."
-                        onClick={() => setContext('')}
-                      >
-                        Effacer les repères
-                      </Button>
-                    </div>
-                  }
-                  footer={
-                    <Counter
-                      length={context.length}
-                      max={PERSONAL_CONTEXT_MAX_LENGTH}
-                      hint="Ces repères suivent les droits d’accès du profil. Ils n’autorisent aucun appareil supplémentaire."
-                    />
-                  }
-                >
-                  <Textarea
-                    id="personal-context"
-                    ref={contextInput}
-                    rows={4}
-                    maxLength={PERSONAL_CONTEXT_MAX_LENGTH}
-                    value={context}
-                    onChange={(event) => setContext(event.target.value)}
-                    placeholder={
-                      'Par exemple :\nQuand je dis « mon bureau », je parle de la pièce appelée Pivoine.\n« Le grand » désigne mon fils Noé.'
-                    }
-                  />
-                </TextBlock>
+                  aria-describedby="personality-context-help"
+                  ref={contextInput}
+                  rows={4}
+                  maxLength={PERSONAL_CONTEXT_MAX_LENGTH}
+                  value={context}
+                  disabled={saving}
+                  onChange={(event) => setContext(event.target.value)}
+                  placeholder="Par exemple, « Mon bureau est la pièce appelée Pivoine. »"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  {context && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={saving}
+                      onClick={() => setContext('')}
+                    >
+                      <RotateCcw />
+                      Effacer les repères
+                    </Button>
+                  )}
+                  <CharacterCount length={context.length} max={PERSONAL_CONTEXT_MAX_LENGTH} />
+                </div>
               </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Ces repères restent liés au profil et ne donnent aucun droit d’accès supplémentaire.
+              </p>
+              <a
+                href={personHref('memory', saved.profileId)}
+                className="inline-flex min-h-10 items-center gap-2 text-sm text-primary hover:underline"
+              >
+                <BookOpen className="size-4 shrink-0" aria-hidden="true" />
+                Voir ce que Cornelius a retenu
+              </a>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {hasFace === false && saved.profileId && (
+        <div
+          className="flex items-start gap-2 px-1 text-xs leading-relaxed text-muted-foreground"
+          role="status"
+        >
+          <ScanFace className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p className="min-w-0 [overflow-wrap:anywhere]">
+            Aucun visage mémorisé pour {name}. Une voix reconnue au mot d’appel ou un satellite
+            associé peut aussi activer ce profil.{' '}
+            <a
+              href={faceHref(saved.profileId)}
+              className="font-medium text-primary hover:underline"
+            >
+              Mémoriser le visage de {name}
+            </a>
+          </p>
+        </div>
+      )}
 
       <PromptPreview
         saved={saved}
@@ -479,7 +532,9 @@ function PersonalityForm({
             <span>{cleared}</span>
           </p>
         )}
-        <p className="text-xs leading-relaxed text-muted-foreground">{note}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+          {note}
+        </p>
       </SaveBar>
     </div>
   );
@@ -518,13 +573,19 @@ function TextBlock({
   );
 }
 
+function CharacterCount({ length, max }: { length: number; max: number }) {
+  return (
+    <span className={length > max * 0.9 ? 'ml-auto text-warning' : 'ml-auto'}>
+      {length.toLocaleString('fr-FR')} / {max.toLocaleString('fr-FR')} caractères
+    </span>
+  );
+}
+
 function Counter({ length, max, hint }: { length: number; max: number; hint: string }) {
   return (
     <span className="flex flex-wrap justify-between gap-x-4 gap-y-1">
       <span>{hint}</span>
-      <span className={length > max * 0.9 ? 'text-warning' : undefined}>
-        {length.toLocaleString('fr-FR')} / {max.toLocaleString('fr-FR')} caractères
-      </span>
+      <CharacterCount length={length} max={max} />
     </span>
   );
 }

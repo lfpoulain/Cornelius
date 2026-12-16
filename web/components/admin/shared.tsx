@@ -590,7 +590,7 @@ export function ConfirmAction({
 }
 
 /**
- * « Pour qui ? » : le choix de la personne en tête d’une rubrique (Personnaliser, Modules,
+ * « Pour qui ? » : le choix de la personne en tête d’une rubrique (Modules,
  * Agents, Mémoire), avec la même présentation partout. Le titre est commun ; le libellé du
  * champ dit ce qui change avec la personne (« Souvenirs de ») et nomme la liste pour un
  * lecteur d’écran. `options` place des choix avant les personnes (« Tout le foyer »).

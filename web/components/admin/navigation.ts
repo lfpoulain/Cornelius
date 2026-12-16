@@ -47,7 +47,7 @@ export const sections = [
     icon: SlidersHorizontal,
     group: 'Conversation',
     label: 'Personnaliser Cornelius',
-    description: 'Le style de chacun et les consignes du modèle de conversation.',
+    description: 'Choisissez le style du foyer ou adaptez les réponses à une personne.',
   },
   {
     id: 'profiles',

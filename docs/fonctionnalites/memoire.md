@@ -93,7 +93,7 @@ Voir aussi [Confidentialité](../reference/confidentialite.md).
 
 ## Souvenirs et repères
 
-La mémoire et les repères de **Personnaliser Cornelius → Ce qu’il faut savoir sur …** sont deux choses différentes :
+Dans **Personnaliser Cornelius**, choisissez un prénom pour retrouver ses **Repères**. Le tableau compare ces informations aux souvenirs issus des conversations.
 
 | | Souvenirs | Repères |
 | --- | --- | --- |

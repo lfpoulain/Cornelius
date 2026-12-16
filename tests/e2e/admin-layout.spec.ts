@@ -168,9 +168,7 @@ test('quitter l’administration demande confirmation s’il reste une saisie, p
   await mirror.close();
 });
 
-test('« Pour qui ? » : le même choix de la personne en tête des quatre rubriques personnelles', async ({
-  page,
-}) => {
+test('la personne se choisit en tête des quatre rubriques personnelles', async ({ page }) => {
   await login(page);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const created = await page.request.post('/api/admin/profiles', {
@@ -189,6 +187,12 @@ test('« Pour qui ? » : le même choix de la personne en tête des quatre rubri
       await open(page, section);
       const picker = page.locator('[data-person-picker]');
       await expect(picker).toHaveCount(1);
+      if (section === 'Personnaliser Cornelius') {
+        await expect(picker).toHaveAccessibleName(label);
+        await expect(picker.getByRole('radio', { name: 'Tout le foyer' })).toBeChecked();
+        await expect(picker.getByRole('radio', { name: 'Camille pour qui' })).toBeVisible();
+        continue;
+      }
       if (section === 'Modules') await expect(picker.locator('#module-owner')).toBeVisible();
       else await expect(picker.getByRole('heading', { level: 2 })).toHaveText('Pour qui ?');
       // Le libellé dit ce qui change avec la personne et nomme la liste.

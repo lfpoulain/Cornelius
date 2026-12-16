@@ -142,12 +142,12 @@ Pour choisir qui reçoit les transcriptions après la conversation, ouvrez [Mém
 
 *Conversation.* Son caractère pour toute la maison, et sa façon de parler à chacun. Sa voix se choisit dans « Modèle de conversation ».
 
-- **Personnaliser pour** : « Tout le foyer », ou une personne. Changer de personne affiche ses réglages sans rien modifier.
-- **Style commun du foyer** : « Comment parler à tout le monde », avec des idées à ajouter d’un clic (« Tutoiement », « Vouvoiement », « Réponses courtes », « Humour léger », « Sans répétitions »). « Revenir au caractère par défaut » vide le champ.
-- **Réglages de …** (pour une personne) : « Comment parler à … », qui l’emporte sur le style du foyer en cas de désaccord, et « Ce qu’il faut savoir sur … » : des faits (lieux, surnoms, noms de pièces), transmis seulement quand la caméra reconnaît la personne. « Effacer les repères » vide ce champ ; « Voir ce que Cornelius a retenu » mène à sa mémoire.
-- **Ce que Cornelius reçoit** : le texte complet transmis au modèle au début de chaque conversation, vos réglages surlignés à la fin.
+- Sélectionnez **Tout le foyer** pour régler le ton de Cornelius dans **Style du foyer**. Les idées sous le champ ajoutent une phrase au brouillon.
+- Sélectionnez un **prénom** pour adapter les réponses à cette personne. Son style complète celui du foyer et prend la priorité en cas de désaccord.
+- Dans **Repères de …**, indiquez les lieux, surnoms ou noms de pièces utiles à cette personne. **Voir ce que Cornelius a retenu** mène à sa mémoire.
+- Dépliez **Ce que Cornelius reçoit** pour consulter les textes envoyés au modèle. Seule la sélection **Tout le foyer** permet de modifier les consignes communes.
 
-Chaque texte compte 4 000 caractères au plus. Enregistrer s’applique aussitôt : une conversation en cours redémarre. Voir [La personnalité](../fonctionnalites/personnalite.md).
+Le style et les repères acceptent chacun 4 000 caractères. Enregistrez ou annulez vos modifications avant de changer de personne. Une conversation concernée par l’enregistrement redémarre immédiatement. Voir [La personnalité](../fonctionnalites/personnalite.md).
 
 ## Membres du foyer
 

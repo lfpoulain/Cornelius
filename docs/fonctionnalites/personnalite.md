@@ -6,12 +6,9 @@ Cette page explique comment régler le caractère de Cornelius pour toute la mai
 
 Dans l’administration, ouvrez **Personnaliser Cornelius**. Depuis **Membres du foyer**, le lien **Personnaliser** ouvre directement les réglages d’une personne. Pour le style commun, choisissez **Personnaliser Cornelius pour le foyer**.
 
-En haut de la rubrique, la liste **Personnaliser pour** choisit ce que vous réglez :
+En haut de la page, sélectionnez **Tout le foyer** pour le style commun ou un **prénom** pour les réglages de cette personne. Une coche indique votre choix. Si vous n’avez pas encore de profil, **Ajouter une personne au foyer** ouvre la rubrique **Membres du foyer**.
 
-- **Tout le foyer** pour le style commun et les consignes du modèle de conversation.
-- le prénom d’une personne : ses préférences et ses repères.
-
-Changer de personne affiche ses réglages, sans rien modifier. Tant que des modifications ne sont pas enregistrées, la liste est verrouillée : enregistrez ou annulez d’abord.
+Changer de sélection affiche les réglages enregistrés. Pour éviter de perdre une saisie, Cornelius verrouille la sélection tant que vous n’avez pas choisi **Enregistrer** ou **Annuler**.
 
 ## Le caractère par défaut
 
@@ -21,28 +18,24 @@ Cornelius prononce les heures, les dates et les nombres à la française. Il cha
 
 ## Le style du foyer
 
-Avec **Tout le foyer**, la carte **Style commun du foyer** propose le champ **Comment parler à tout le monde** : le ton, l’humour, le tutoiement ou le vouvoiement, la longueur des réponses.
+Sélectionnez **Tout le foyer**. Dans **Style du foyer**, décrivez le ton, l’humour et la longueur des réponses. Ce style concerne aussi les visiteurs. Si vous laissez le champ vide, Cornelius garde son caractère par défaut.
 
-Ce style s’applique à toute la maison, y compris aux personnes que Cornelius ne reconnaît pas. Laissé vide, Cornelius garde son caractère par défaut ; le bouton **Revenir au caractère par défaut** vide le champ.
-
-Des **Idées** ajoutent une consigne d’un clic : Tutoiement, Vouvoiement, Réponses courtes, Humour léger, Sans répétitions. Choisir Tutoiement remplace Vouvoiement, et inversement.
+Les boutons sous le texte ajoutent une idée au brouillon. Choisir **Tutoiement** remplace **Vouvoiement**, et inversement. Pour effacer le style commun, choisissez **Revenir au caractère par défaut**, puis **Enregistrer**.
 
 ## Le style d’une personne
 
-Avec le prénom d’une personne, la carte **Réglages de …** propose deux champs. Le premier, **Comment parler à …**, règle le style pour cette personne : tutoiement ou vouvoiement, longueur des réponses, ton, humour. Les idées proposées sont Tutoiement, Vouvoiement, Réponse courte d’abord, Plus de détails et Ton direct.
+Sélectionnez un prénom, par exemple Camille. **Style de Camille** permet de personnaliser ses réponses. Le style du foyer reste visible en lecture seule si vous en avez défini un. Vous pouvez déplier le texte s’il est long.
 
-Le style d’une personne s’ajoute à celui du foyer. En cas de désaccord, il l’emporte.
-
-Tant que rien n’est enregistré pour elle, l’encadré **Hérité du foyer** montre le style qu’elle reçoit : celui du foyer, ou le caractère par défaut s’il n’y a pas de style commun. Le bouton **Revenir au style du foyer** vide le champ.
+Les préférences de Camille complètent le style commun et sont prioritaires en cas de désaccord. Si le foyer demande le tutoiement, vous pouvez écrire « Vouvoie-moi » pour Camille. Les autres personnes continueront d’être tutoyées. **Revenir au style du foyer** efface uniquement le style personnel.
 
 Cornelius applique ce style lorsque la caméra reconnaît la personne, lorsque [sa voix est reconnue au mot d’appel](reconnaissance-de-la-voix.md) ou lorsqu’elle utilise un satellite associé à son profil. Mémoriser un visage reste facultatif pour le style.
 
 ## Ce qu’il faut savoir sur une personne
 
-Le second champ, **Ce qu’il faut savoir sur …**, contient des repères : des faits, pas des consignes. Par exemple :
+Dans **Repères de Camille**, indiquez les noms, lieux et expressions qui aideront Cornelius à comprendre ses demandes. Voici deux exemples.
 
-- « Quand je dis « mon bureau », je parle de la pièce appelée Pivoine. »
-- « « Le grand » désigne mon fils Noé. »
+- « Mon bureau est la pièce appelée Pivoine. »
+- « J’appelle mon fils Noé le grand. »
 
 Cornelius utilise ces repères seulement lorsqu’il a accès aux données du profil. Avec **La voix ouvre, la caméra confirme**, le style peut s’appliquer dès le mot d’appel, mais les repères attendent la confirmation du visage.
 
@@ -55,7 +48,7 @@ Le bouton **Effacer les repères** vide le champ ; enregistrez ensuite pour conf
 - Chaque champ accepte 4 000 caractères au plus. Un compteur l’indique sous le champ.
 - Le style règle la manière de parler. Il ne change jamais les règles de silence, la confidentialité ni les confirmations demandées avant une action.
 - Ces textes sont des préférences déclarées, pas des faits observés ni des souvenirs.
-- Ils sont transmis à la conversation et au modèle qui fait les recherches et les actions pour Cornelius.
+- Cornelius les transmet au modèle de conversation et, si la délégation est active, au modèle chargé des recherches et des actions.
 
 ## Enregistrer et effet sur une conversation en cours
 

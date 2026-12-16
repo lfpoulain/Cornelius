@@ -1441,6 +1441,102 @@
 }
 
 /* Personnaliser Cornelius */
+/* Aligner les deux champs même quand un prénom ou une description occupe deux lignes. */
+@container personality (min-width: 54rem) {
+  .personality-fields {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .personality-fields > [data-slot='card'] {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .personality-fields [data-slot='card-header'] {
+    align-self: start;
+  }
+}
+.personality-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+.personality-scope {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.personality-scope input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.personality-choice {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--input);
+  border-radius: 14px;
+  background: var(--card);
+  font-size: 14px;
+  font-weight: 500;
+}
+.personality-choice > svg {
+  width: 16px;
+  height: 16px;
+}
+.personality-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-weight: 600;
+}
+.personality-scope input:enabled:hover + .personality-choice {
+  border-color: var(--primary);
+}
+.personality-scope input:checked + .personality-choice {
+  border-color: var(--primary);
+  background: #38b4a019;
+  color: var(--primary);
+}
+.personality-scope input:checked + .personality-choice .personality-avatar {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.personality-scope input:focus-visible + .personality-choice {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.personality-scope input:disabled {
+  cursor: not-allowed;
+}
+.personality-scope input:disabled:not(:checked) + .personality-choice {
+  opacity: 0.6;
+}
+@media (max-width: 600px) {
+  .personality-scope {
+    flex: 1 1 calc(50% - 5px);
+  }
+  .personality-scope:first-child {
+    flex-basis: 100%;
+  }
+  .personality-choice {
+    padding: 8px;
+    gap: 6px;
+  }
+}
 .admin-shell [data-slot='card-header'] > .admin-eyebrow {
   margin: 0 0 2px;
   color: var(--primary);
