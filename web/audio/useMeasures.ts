@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import type { MirrorState } from '../../shared/types';
 import { reportMeasure } from '../diagnostics';
+import { observeDisplayRate } from '../frame-timing';
 import type { AudioLevels } from './session';
 import { ConversationMeasures } from './measures';
 
-/** Reports the recipe latencies and the display frame rate while a real session is ready. */
+/** Latences de conversation et cadence du navigateur quand le miroir est visible. */
 export function useMeasures(
   state: MirrorState | null,
   fresh: boolean,
@@ -18,8 +19,10 @@ export function useMeasures(
     measures.current = new ConversationMeasures((name, value) =>
       reportMeasure(name, value, currentId.current),
     );
-  const live = fresh;
+  const live = fresh && state?.session.phase === 'ready' && !state.session.satellite;
   const phase = state?.voice.phase ?? 'idle';
+  const signals = state?.voiceSignals;
+  const provider = state?.voiceProvider;
 
   useEffect(() => {
     if (!live) return;
@@ -30,23 +33,16 @@ export function useMeasures(
   }, [live, readAudio]);
 
   useEffect(() => {
-    if (live) measures.current?.onPhase(phase, Date.now());
-    else measures.current?.reset();
-  }, [live, phase]);
+    measures.current?.reset();
+  }, [interactionId]);
 
   useEffect(() => {
-    if (!live) return;
-    let frames = 0;
-    let last = performance.now();
-    let handle = requestAnimationFrame(function loop(at) {
-      frames++;
-      if (at - last >= 5_000) {
-        reportMeasure('images', Math.round((frames * 1000) / (at - last)), currentId.current);
-        frames = 0;
-        last = at;
-      }
-      handle = requestAnimationFrame(loop);
-    });
-    return () => cancelAnimationFrame(handle);
-  }, [live]);
+    if (live) measures.current?.onPhase(phase, Date.now(), signals, provider);
+    else measures.current?.reset(signals);
+  }, [live, phase, signals, provider, interactionId]);
+
+  useEffect(() => {
+    if (!fresh) return;
+    return observeDisplayRate(window, (fps) => reportMeasure('images', fps, currentId.current));
+  }, [fresh]);
 }

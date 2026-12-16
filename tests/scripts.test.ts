@@ -39,6 +39,29 @@ function installation(t: TestContext) {
   return root;
 }
 
+test('le bilan donne la fréquence minimale du navigateur et la durée maximale de vision', (t) => {
+  const path = join(installation(t), 'mesures.log');
+  const entries = [
+    ...[60, 49, 22, 60].map((value) => ({
+      details: { event: 'mesure', name: 'images', message: JSON.stringify({ value }) },
+    })),
+    ...[150, 400].map((durationMs) => ({
+      source: 'mesure',
+      event: 'vision_tool',
+      details: { durationMs },
+    })),
+  ];
+  writeFileSync(path, entries.map((entry) => JSON.stringify(entry)).join('\n'));
+  const report = spawnSync(
+    process.execPath,
+    ['--import', import.meta.resolve('tsx'), join(scripts, 'mesures.ts'), path],
+    { encoding: 'utf8' },
+  );
+  assert.equal(report.status, 0, report.stderr);
+  assert.match(report.stdout, /moyenne 48 i\/s, minimum 22 \(n=4\)/u);
+  assert.match(report.stdout, /pire 400 ms \(n=2\)/u);
+});
+
 function setup(cwd: string) {
   const launch = spawnSync(
     process.execPath,

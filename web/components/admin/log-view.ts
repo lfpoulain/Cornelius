@@ -9,6 +9,7 @@ export const levelLabels: Record<LogLevel, string> = {
 
 const sourceLabels: Record<string, string> = {
   local: 'Serveur',
+  debug: 'Débogage complet',
   session: 'Conversation',
   openai: 'OpenAI',
   navigateur: 'Navigateur',
@@ -57,6 +58,16 @@ function text(value: unknown): string {
  */
 export function logSummary(entry: LogEntry): string {
   const details = entry.details;
+  if (entry.source === 'debug') {
+    const message = text(details.message) || text(details.name);
+    return [
+      message.length > 200 ? message.slice(0, 200) + '…' : message,
+      text(details.status),
+      typeof details.durationMs === 'number' ? details.durationMs + ' ms' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
   if (entry.source === 'http')
     return [
       [text(details.method), text(details.url) || text(details.route)].filter(Boolean).join(' '),

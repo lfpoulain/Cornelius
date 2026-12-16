@@ -17,7 +17,7 @@ import { useAdminResource } from './useAdminResource';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 
 /**
- * Localive seulement : le micro est ignoré de la fin de la demande au début de la réponse.
+ * Localive seulement : le micro est ignoré de la fin de la demande à la fin de la lecture.
  * Localive l’applique lui-même, au moment où il valide la fin de la phrase.
  */
 export function WaitForReplyField({ enabled, run }: { enabled: boolean; run: RunAction }) {
@@ -32,8 +32,8 @@ export function WaitForReplyField({ enabled, run }: { enabled: boolean; run: Run
           const next = event.target.checked;
           void run(
             next
-              ? 'Cornelius reprendra l’écoute dès le début de sa réponse.'
-              : 'Cornelius écoute aussi pendant qu’il réfléchit.',
+              ? 'Dès la prochaine conversation, l’écoute reprendra à la fin de chaque réponse.'
+              : 'Pause désactivée pour la prochaine conversation. Localive peut encore l’imposer.',
             () => api.waitForReply(next),
             { key: 'wait-for-reply', payload: { enabled: next } },
           );
@@ -45,8 +45,8 @@ export function WaitForReplyField({ enabled, run }: { enabled: boolean; run: Run
           <span className="admin-checkbox" aria-hidden="true" />
         </span>
         <span className="admin-mode-detail" id="wait-for-reply-detail">
-          Avec cette option, Cornelius ignore toutes les voix pendant sa recherche. Vous pouvez
-          l’interrompre dès qu’il commence à répondre.
+          Localive ignore les voix, même « stop », pendant la réflexion et jusqu’à la fin de la
+          lecture. Pour pouvoir l’interrompre, désactivez aussi cette pause dans Localive.
         </span>
       </span>
     </label>

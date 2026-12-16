@@ -107,6 +107,44 @@ function converse(state: StateEvent['state']) {
   };
 }
 
+test('Localive montre la pause pendant toute la lecture puis la reprise réelle', async ({
+  page,
+}) => {
+  const fixture = await mirrorFixture(page, () => {});
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () =>
+      new AudioContext().createMediaStreamDestination().stream;
+  });
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Activer la voix' }).click();
+    await expect(page.locator('.mirror-hint')).toHaveCount(0);
+    fixture.publish((state) => {
+      converse(state);
+      state.voiceMicrophone = 'held';
+      state.voice = { phase: 'thinking', startedAt: Date.now(), endsAt: null };
+    });
+    const label = page.locator('.mirror-voice-state');
+    await expect(label).toHaveText('Écoute en pause');
+    await expect(label).toBeVisible();
+    fixture.publish((state) => {
+      state.voice = { phase: 'speaking', startedAt: Date.now(), endsAt: Date.now() - 1 };
+    });
+    await expect(label).toHaveText('Écoute en pause');
+    fixture.publish((state) => {
+      state.voiceMicrophone = 'open';
+      state.voice = { phase: 'listening', startedAt: Date.now(), endsAt: null };
+    });
+    await expect(label).toHaveText('À l’écoute');
+    fixture.publish((state) => {
+      state.session.phase = 'idle';
+    });
+    await expect(label).toHaveCount(0);
+  } finally {
+    fixture.close();
+  }
+});
+
 async function expectCenteredMirror(page: Page) {
   await expect(
     page.locator(

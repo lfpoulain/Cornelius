@@ -44,7 +44,9 @@ Avec **La voix ouvre, la caméra confirme**, le prénom peut servir à l’accue
 
 Avec « Cornelius » pour tout le monde, une case supplémentaire apparaît : **Reconnaître la personne pendant la conversation**. Elle est décochée au départ.
 
-Sauf avec le démarrage de la caméra au mot d’appel, cocher cette case laisse la caméra allumée en veille. Les images restent sur cet ordinateur, et la personne est reconnue dès « Cornelius », sans attendre que la caméra démarre. Si une seule personne enregistrée est face à elle dans les 8 secondes, ses informations rejoignent la conversation sans la rouvrir : ses sources, sa mémoire, ses agents et Home Assistant quand il est réservé aux personnes reconnues. Sinon, la conversation reste celle du foyer. À la fin de la conversation, le profil est retiré.
+Sauf avec le démarrage de la caméra au mot d’appel, cocher cette case laisse la caméra allumée en veille. Les images restent sur cet ordinateur. Le miroir cherche un seul visage connu pendant les 8 secondes qui suivent la première image valide, au plus tard 15 secondes après l’ouverture. Une caméra qui se reconnecte une minute plus tard ne peut donc plus rattacher un profil à cette conversation.
+
+Si une personne est reconnue à temps, ses sources, sa mémoire, ses agents et Home Assistant quand il est réservé aux personnes reconnues rejoignent la conversation. Sinon, la conversation reste celle du foyer. À la fin de la conversation, le profil est retiré.
 
 Avec la présence pour tout le monde, la reconnaissance se fait aussi en cours de route : la conversation s’ouvre pour une personne inconnue, puis les informations de la personne s’ajoutent dès qu’elle est reconnue, sans rouvrir la conversation.
 

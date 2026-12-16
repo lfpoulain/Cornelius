@@ -90,13 +90,22 @@ Dans l’administration, rubrique **Journal**, carte « Journal détaillé » :
 - la case « Problèmes seulement », pour ne garder que les avertissements et les erreurs ;
 - une recherche (« OpenAI, microphone, interaction… ») ;
 - « Pause » pour figer la liste pendant la lecture, puis « Reprendre » ;
-- **Exporter le journal filtré**, qui télécharge les événements affichés dans un fichier `cornelius-journal.jsonl`. L’export marche même quand le serveur ne répond plus.
+- **Exporter le journal filtré**, qui télécharge les événements affichés dans un fichier `cornelius-journal.jsonl`. Le journal technique reste exportable hors connexion. L’export de traces privées nécessite une connexion à l’administration.
 
 Une copie est aussi écrite sur le disque, dans `data/logs/cornelius.log`. Au-delà de 5 Mo, le fichier est archivé en `cornelius.log.1`, `.2` puis `.3` : les démarrages précédents restent consultables.
 
-Les clés, le mot de passe et les jetons sont masqués dans le journal. Le son, les images, les signatures des visages et le texte des conversations n’y sont pas écrits.
+Le journal technique masque les clés et jetons connus et ne conserve ni enregistrement sonore, ni image, ni signature de visage, ni transcription de la conversation. Pour chaque appel Home Assistant, il indique le type d’action, le statut, la durée et un identifiant d’appel.
 
 La rubrique **État du système** complète le journal : état des services, dernier signal, santé de chaque source et dernières exécutions de commandes.
+
+## Débogage complet
+
+1. Prévenez les personnes présentes. Dans **Administration → Journal → Débogage complet**, choisissez **Activer pour 15 min** avant d’ouvrir une nouvelle conversation.
+2. Reproduisez le problème, puis recherchez le texte entendu ou l’identifiant de conversation (`interactionId`). Le journal rassemble les transcriptions disponibles, les réponses, les paramètres et résultats des outils, ainsi que l’état du micro. Les champs `turn` et `callId` relient les étapes d’un même tour ou appel.
+3. Si nécessaire, choisissez **Exporter le journal filtré** avant l’expiration. Relisez le fichier avant de le partager. Il peut contenir des noms, des messages, des informations sur votre maison et des secrets prononcés à voix haute. Le masquage automatique ne peut pas tout détecter.
+4. Choisissez **Arrêter et effacer**. Les traces détaillées restent uniquement en mémoire sur le serveur pendant 15 minutes au maximum. La pause de l’affichage ne suspend pas la capture. L’arrêt, l’expiration ou le redémarrage du serveur effacent ces traces. Les fichiers déjà exportés restent sur votre appareil.
+
+Les administrateurs connectés peuvent consulter ces traces. La capture ne modifie pas les préférences de mémoire du profil. Avec Localive, elle demande à Parakeet de transcrire les demandes même si la mémoire est désactivée. Le modèle de conversation écoute l’audio directement. Une transcription peut être approximative, tardive ou absente. La version récente de Localive fournit aussi les délais de fin de parole, de calcul et de préparation du premier son.
 
 ## Mesurer la latence
 

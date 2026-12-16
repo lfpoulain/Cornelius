@@ -38,11 +38,14 @@ test('vision : un modèle unique, installation confirmée, reprise et activation
   };
   let socket: WebSocketRoute | undefined;
   let last: { status: DevicesStatus } | null = null;
+  let deferred = false;
   const patch = (status: DevicesStatus) => {
     const vision = status.perception.vision;
     Object.assign(vision, { modelId: fake.modelId, device: fake.device, mode: fake.mode });
     vision.downloads = fake.downloads;
     vision.enabled = fake.mode !== 'off' && fake.downloads['2b'].state === 'ready';
+    vision.deferred = deferred;
+    vision.detail = deferred ? 'La vision se chargera à la fin de la conversation.' : null;
   };
   const publish = () => {
     if (!last) return;
@@ -141,6 +144,17 @@ test('vision : un modèle unique, installation confirmée, reprise et activation
   await expect(when.locator('option[value="scene"]')).toBeEnabled();
   await when.selectOption('tool');
   await expect.poll(() => modes).toEqual(['tool']);
+
+  // Un changement en conversation est expliqué même quand les détails sont repliés.
+  await module.getByText('Détails techniques', { exact: true }).click();
+  deferred = true;
+  publish();
+  await expect(module.locator(':scope > summary')).toContainText('En attente');
+  await expect(module.getByText(/fin de la conversation/)).toBeVisible();
+  deferred = false;
+  publish();
+  await expect(module.getByText(/fin de la conversation/)).toHaveCount(0);
+  await module.getByText('Détails techniques', { exact: true }).click();
 
   // Le calcul est indépendant d’une installation, même quand les poids manquent.
   await module.getByLabel('Calcul').selectOption('cpu');

@@ -75,7 +75,8 @@ function summary(values: number[]) {
     median: Math.round(percentile(values, 50)),
     mean: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0,
     p95: Math.round(percentile(values, 95)),
-    worst: values.length ? Math.round(Math.max(...values)) : 0,
+    min: values.length ? Math.round(Math.min(...values)) : 0,
+    max: values.length ? Math.round(Math.max(...values)) : 0,
   };
 }
 
@@ -149,7 +150,7 @@ for (const [name, label] of [
 ] as const) {
   const result = summary(values(name));
   const detail = result.count
-    ? `médiane ${result.median} ms, p95 ${result.p95} ms, pire ${result.worst} ms (n=${result.count})`
+    ? `médiane ${result.median} ms, p95 ${result.p95} ms, pire ${result.max} ms (n=${result.count})`
     : 'aucun échantillon';
   console.log(`| ${label} | suivi | ${detail} | informatif |`);
 }
@@ -179,7 +180,7 @@ console.log(
   `| Présence | ≥ 19/20 engagements ; ≤ 1/50 ouverture injustifiée | ${openings.length} ouvertures, ${recognizedOpenings} avec profil reconnu | à compter manuellement |`,
 );
 console.log(
-  `| Affichage | ≥ 30 images/s | moyenne ${images.mean} i/s, minimum ${images.worst} (n=${images.count}) | ${verdict(images.count > 0 && images.mean >= 30)} |`,
+  `| Affichage du navigateur | ≥ 30 images/s en moyenne | moyenne ${images.mean} i/s, minimum ${images.min} (n=${images.count}) | ${verdict(images.count > 0 && images.mean >= 30)} |`,
 );
 console.log(
   `| Fermetures | suivi | ${closures.length} fermetures, dont ${timeouts.length} connexions trop longues | informatif |`,

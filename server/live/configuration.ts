@@ -64,13 +64,14 @@ export interface LiveFeatures {
   /** Formules de fin propres au foyer, données au modèle avec l’outil conversation__end. */
   endPhrases?: string[];
   /**
-   * Localive : ignorer le micro de la fin de la demande au début de la réponse. Option propre
+   * Localive : ignorer le micro de la fin de la demande à la fin de la lecture. Option propre
    * à Localive (`session.localive.wait_for_reply`), à ne jamais envoyer à OpenAI ; absente :
    * rien n’est envoyé et le réglage du serveur s’applique.
    */
   waitForReply?: boolean;
-  /** Transcription utilisateur demandée par la mémoire, uniquement sur Localive. */
+  /** Transcription utilisateur demandée par la mémoire ou le diagnostic, uniquement sur Localive. */
   transcription?: boolean;
+  metrics?: boolean;
 }
 
 /** Consignes ajoutées en voix seule : elles priment sur toutes celles qui parlent de cartes. */
@@ -246,6 +247,7 @@ Les identifiants exacts des sources et des commandes autorisées sont dans la de
       localive: {
         ...(features.waitForReply !== undefined && { wait_for_reply: features.waitForReply }),
         ...(features.transcription !== undefined && { transcription: features.transcription }),
+        ...(features.metrics && { metrics: true }),
       },
     });
   return config;

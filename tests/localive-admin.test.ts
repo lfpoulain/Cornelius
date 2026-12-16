@@ -87,6 +87,29 @@ async function fixture(t: TestContext, config: Partial<AppConfig> = {}) {
   return { ...services, requests, server, baseUrl, read, write, configuration };
 }
 
+test('le débogage complet ne peut être activé et consulté que par un administrateur', async (t) => {
+  const f = await fixture(t);
+  const url = '/api/admin/logs/debug';
+  const logs = '/api/admin/logs';
+  assert.equal(
+    (await f.app.inject({ method: 'PATCH', url, headers: { origin }, payload: { enabled: true } }))
+      .statusCode,
+    401,
+  );
+  assert.equal((await f.read(logs)).debugUntil, null);
+  assert.equal((await f.write('PATCH', { enabled: 'true' }, url)).statusCode, 400);
+  const response = await f.write('PATCH', { enabled: true }, url);
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers['cache-control'], 'no-store');
+  assert.ok(response.json().debugUntil > Date.now());
+  f.logs.debug.record(f.logs.debug.current(), 'Demande', { message: 'contenu privé' });
+  assert.equal((await f.app.inject({ url: logs })).statusCode, 401);
+  assert.match(JSON.stringify(await f.read(logs)), /contenu privé/);
+  assert.doesNotMatch((await f.app.inject({ url: '/api/state' })).body, /contenu privé/);
+  assert.doesNotMatch((await f.write('PATCH', { enabled: false }, url)).body, /contenu privé/);
+  assert.equal((await f.read(logs)).debugUntil, null);
+});
+
 test('Localive exige une session admin et valide la destination et la voix avant tout appel', async (t) => {
   const f = await fixture(t);
   const { baseUrl } = f;

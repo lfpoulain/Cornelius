@@ -1,11 +1,16 @@
 import { appendFileSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { LogEntry, LogLevel } from '../shared/logs.js';
+import { ConversationDebug } from './conversation-debug.js';
 
 /** Only pass technical metadata. Never pass request bodies, media or provider event payloads. */
 export class DiagnosticLog {
   private entries: LogEntry[] = [];
   private sequence = 0;
+  readonly debug = new ConversationDebug(
+    () => ++this.sequence,
+    () => this.options.secrets ?? [],
+  );
   private diskFailed = false;
   /** Taille du fichier courant, suivie en mémoire ; null tant qu’il n’a pas été préparé. */
   private fileBytes: number | null = null;
@@ -127,6 +132,15 @@ export class DiagnosticLog {
     }
     appendFileSync(file, line, { mode: 0o600 });
     this.fileBytes += bytes;
+  }
+  adminSnapshot() {
+    const { entries, debugUntil } = this.debug.snapshot();
+    const normal = this.snapshot();
+    return {
+      ...normal,
+      debugUntil,
+      entries: [...normal.entries, ...entries].sort((a, b) => a.id - b.id).slice(-1000),
+    };
   }
   snapshot() {
     return {

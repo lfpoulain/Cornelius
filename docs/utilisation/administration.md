@@ -122,7 +122,7 @@ Dans la carte **Voix de Cornelius**, terminez la conversation en cours avant de 
 - **Local / personnalisé → Localive**. Vérifiez l’adresse, choisissez une des voix de votre serveur et cliquez sur **Utiliser Localive**. Le jeton est facultatif et indépendant d’OpenAI. Les noms et le moteur s’affichent si Localive les fournit. Voir [Utiliser Localive](../fonctionnalites/fournisseur-vocal.md#utiliser-localive).
 - **Local / personnalisé → Serveur compatible Live**. Saisissez l’adresse et la clé dédiée à ce serveur. Cliquez sur **Utiliser ce serveur**, ou sur **Enregistrer** pour un serveur actif. Si une ancienne installation partageait la clé OpenAI, un avertissement vous invite à fournir une clé dédiée. Voir [Configurer un serveur compatible](../fonctionnalites/fournisseur-vocal.md#si-vous-hébergez-un-serveur).
 - **Voix** (OpenAI seulement) : l’une des 24 voix proposées pour GPT-Live. Brise (féminine) et Sillage (masculine) sont les voix françaises du [catalogue OpenAI](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Cedar reste la voix par défaut. Le rendu et l’accent varient selon la voix : écoutez un essai pour choisir le timbre. La nouvelle voix s’entend à la conversation suivante. Avec Mistral, la voix est Marie. L’ancienne connexion à Localive via une adresse personnalisée conserve son réglage par genre.
-- **Attendre la réponse avant de réécouter** (Localive seulement, désactivé par défaut) : une fois la demande comprise, Localive ignore le micro pendant que Cornelius réfléchit. Une voix dans la pièce ne peut ni interrompre ni remplacer la demande. Une phrase d’attente (« Je cherche ça… ») ne rouvre pas le micro, et l’orbe reste sur « Je réfléchis ». Le premier son de la réponse rouvre le micro : on peut alors la couper. Un tour sans réponse parlée ou en erreur rouvre aussi le micro. S’applique à la conversation suivante, au miroir comme aux satellites. Ce choix remplace le réglage du même nom dans l’administration de Localive, qui ne sert qu’aux autres clients.
+- **Attendre la réponse avant de réécouter** concerne Localive. Dès la conversation suivante, l’écoute reste en pause pendant la réflexion, les recherches et toute la lecture. Même « stop » est ignoré pendant cette période. Sous l’orbe, un micro barré et « Écoute en pause » indiquent quand patienter. « À l’écoute » indique quand reprendre la parole. Ces indications nécessitent une version de Localive qui transmet l’état du micro. Pour pouvoir interrompre une réponse, désactivez cette attente dans les deux applications.
 
 Ouvrez **Réglages avancés** pour choisir le modèle des recherches, des cartes et des commandes. Les choix dépendent du serveur Live.
 
@@ -294,6 +294,8 @@ Voir [Dépannage](depannage.md).
 *Système.* Tout ce que fait Cornelius, dans l’ordre, à joindre à une demande d’aide.
 
 La carte « Journal détaillé » montre les 1 000 derniers événements depuis le démarrage, mis à jour toutes les 2 secondes. On peut filtrer par origine, cocher « Problèmes seulement », chercher un mot, mettre en « Pause » et « Exporter le journal filtré ». Le détail est dans [Dépannage](depannage.md#lire-et-exporter-le-journal).
+
+Pour retrouver une demande mal comprise, activez le [débogage complet](depannage.md#débogage-complet) avant une nouvelle conversation. Les traces privées sont effacées après 15 minutes ou dès que vous arrêtez la capture.
 
 ## Dans une fenêtre étroite
 

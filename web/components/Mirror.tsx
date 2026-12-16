@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { Mic, MicOff, TriangleAlert } from 'lucide-react';
 import { mirrorBlocker, type MirrorBlockerId } from '../../shared/readiness';
 import type { DisplayCard, SessionPhase, VoiceActivity } from '../../shared/types';
 import type { MirrorConnection } from '../useMirror';
@@ -361,7 +361,19 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
   const heldVoiceLabel = useHeldLabel(
     voice && (!voice.endsAt || voice.endsAt > now) ? (voiceLabels[voice.phase] ?? null) : null,
   );
-  const voiceLabel = fresh && phase === 'ready' ? heldVoiceLabel : null;
+  const microphone = voice && !satelliteName && !interrupted ? state?.voiceMicrophone : undefined;
+  const paused = microphone === 'held' || microphone === 'muted';
+  const listening =
+    microphone === 'open' && voice && (voice.phase === 'listening' || voice.phase === 'idle');
+  const voiceLabel = paused
+    ? microphone === 'muted'
+      ? 'Micro coupé'
+      : 'Écoute en pause'
+    : listening
+      ? 'À l’écoute'
+      : voice
+        ? heldVoiceLabel
+        : null;
   const engagedPeople = useHeldEngagement(
     (state?.presence.people ?? [])
       .filter((person) => person.engaged)
@@ -476,7 +488,12 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
       />
       {/* Une ligne au plus, sous l’orbe ; l’invite d’activation, quand elle est là, passe avant. */}
       {voiceLabel && !activationShown && (
-        <p className="mirror-voice-state" aria-hidden="true">
+        <p
+          className="mirror-voice-state"
+          data-mic={paused ? 'paused' : listening ? 'open' : undefined}
+          aria-hidden="true"
+        >
+          {paused ? <MicOff size="1.05em" /> : listening ? <Mic size="1.05em" /> : null}
           {voiceLabel}
         </p>
       )}

@@ -594,7 +594,7 @@ export function Admin({
                   )}
                   {section === 'diagnostic' && <CoreUpdateCard run={run} />}
                   {section === 'diagnostic' && <RestartServerCard run={run} />}
-                  {section === 'logs' && <Logs />}
+                  {section === 'logs' && <Logs fresh={fresh} />}
                 </fieldset>
               </>
             )}

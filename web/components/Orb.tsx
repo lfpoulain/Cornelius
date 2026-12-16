@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { SessionPhase, VoiceActivity } from '../../shared/types';
+import { orbFrameTime } from '../frame-timing';
 import { createOrbRenderer, ORB_SIZE, type SceneLayout } from './orb-renderer';
 import type { PresencePose } from './orb-presence';
 
@@ -121,11 +122,9 @@ export const Orb = memo(function Orb({
     const draw = (timestamp: number) => {
       if (document.hidden || contextLost) return;
       frame = requestAnimationFrame(draw);
-      const interval = motion.matches ? 250 : 1000 / 30;
-      if (timestamp - last < interval - 0.5) return;
-      last = Number.isFinite(last)
-        ? timestamp - Math.max(0, (timestamp - last) % interval)
-        : timestamp;
+      const next = orbFrameTime(last, timestamp, motion.matches);
+      if (next === null) return;
+      last = next;
       const viewport = layout();
       if (width !== viewport.width || height !== viewport.height || ratio !== devicePixelRatio) {
         width = viewport.width;

@@ -26,7 +26,7 @@ En cas d’échec, **Réessayer** reprend l’installation en conservant les fic
 
 Au début de la conversation, Cornelius reçoit en silence deux ou trois phrases sur le premier plan, les vêtements, les gestes, les objets montrés et les textes lisibles. Il utilise ces détails quand ils aident à répondre. La description ne sert pas à déterminer l’identité des personnes.
 
-Changer ce réglage redémarre la conversation en cours avec le nouveau choix.
+Vous pouvez changer de mode sans interrompre une conversation. Si le nouveau choix nécessite de charger le modèle, le module l’indique et attend la fin de la conversation. La vision sera alors disponible pour la prochaine demande une fois le modèle prêt.
 
 ## Calcul sur la carte graphique ou le processeur
 

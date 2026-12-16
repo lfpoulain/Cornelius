@@ -158,8 +158,7 @@ export interface MirrorState {
   /** Formules de fin propres au foyer, en plus de celles reconnues d’office. */
   endPhrases?: string[];
   /**
-   * Localive : le micro est ignoré de la fin de la demande au début de la réponse (une phrase
-   * d’attente ne le rouvre pas) ; absent : non.
+   * Demande de pause du micro jusqu’à la fin de la lecture. Localive peut aussi l’imposer.
    */
   waitForReply?: boolean;
   /** Mode voix : la caméra s’allume au mot d’appel pour reconnaître la personne. */
@@ -193,6 +192,10 @@ export interface MirrorState {
   /** Le micro du miroir enregistre une voix. Les anciens serveurs ne publient pas ce champ. */
   voiceEnrollment?: boolean;
   voice: VoiceActivity;
+  /** État effectif de l’entrée de Localive, indépendant de l’animation de l’orbe. */
+  voiceMicrophone?: 'held' | 'open' | 'muted';
+  /** Compteurs confirmés par le fournisseur dans la conversation en cours, indépendants de l’orbe. */
+  voiceSignals?: { turn: number; silenceMs: number; interruptions: number };
   /** Recherche web hébergée en cours pour la conversation Live active. */
   webSearchActive?: boolean;
   diagnostic: string | null;
@@ -335,6 +338,8 @@ export interface VisionStatus {
   device: VisionDevice;
   /** État du chargement de LFM3-VL-2B. */
   model: 'unknown' | 'loading' | 'ready' | 'unavailable';
+  /** Le modèle sera chargé après la conversation en cours. */
+  deferred?: boolean;
   /** « GPU CUDA », « GPU DirectML », « CPU »… renseigné par le worker après chargement. */
   provider: string | null;
   detail: string | null;

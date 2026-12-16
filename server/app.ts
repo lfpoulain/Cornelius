@@ -556,8 +556,7 @@ export async function createApp(
       playerOutputs: playerOutputsBridge,
       personality: (id) => personality.get(id),
       delegationModel,
-      // Option propre à Localive : jamais envoyée à OpenAI. Envoyée active comme inactive, elle
-      // remplace le réglage par défaut du serveur Localive : Cornelius décide.
+      // Localive peut aussi imposer la pause. Ne jamais transmettre cette option à OpenAI.
       waitForReply: () =>
         voice.provider === 'localive' || usesCompatibleServer()
           ? controller.isWaitForReply()
@@ -1374,7 +1373,10 @@ export async function createApp(
       },
     );
   });
-  app.get('/api/admin/logs', { preHandler: requireAdmin }, async () => logs.snapshot());
+  app.get('/api/admin/logs', { preHandler: requireAdmin }, async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return logs.adminSnapshot();
+  });
   type ClientLog = {
     event: string;
     stage: string;
@@ -2122,6 +2124,14 @@ export async function createApp(
     required: ['enabled'],
     properties: { enabled: { type: 'boolean' } },
   });
+  app.patch('/api/admin/logs/debug', { preHandler: requireAdmin }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    if (!enabledSchema(request.body))
+      return reply.code(400).send({ error: 'Option de débogage invalide.' });
+    if (request.body.enabled) logs.debug.start(() => live.stopDebug());
+    else logs.debug.stop();
+    return logs.adminSnapshot();
+  });
   app.patch('/api/admin/admission-sound', { preHandler: requireAdmin }, async (request, reply) => {
     if (!isAdmissionSound(request.body))
       return reply.code(400).send({ error: 'Réglage du son d’ouverture invalide.' });
@@ -2459,6 +2469,7 @@ export async function createApp(
   heartbeatTimer?.unref();
   controllerTimer?.unref();
   app.addHook('onClose', async () => {
+    logs.debug.stop();
     homeSelector.cancel();
     voice.clear();
     if (updateTimer) clearTimeout(updateTimer);

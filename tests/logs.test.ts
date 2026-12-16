@@ -5,6 +5,67 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DiagnosticLog } from '../server/logs.js';
 
+test('débogage temporaire réservé à l’administration, avec effacement, masquage et expiration', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'cornelius-debug-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, 'test.log');
+  const logs = new DiagnosticLog({ file, secrets: ['cle-privee'] });
+  logs.write('info', 'session', 'ouverture');
+  const trace = logs.debug;
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  let stops = 0;
+  assert.equal(trace.current(), null);
+  trace.start(() => stops++);
+  const id = trace.current();
+  trace.record(id, 'Demande', { message: 'Ouvre le ' });
+  trace.record(id, 'Demande', { message: 'portail cle-privee' });
+  trace.record(id, 'Paramètres', {
+    input: {
+      authorization: 'contenu-secret',
+      nested: [{ password: 'mdp-secret' }],
+      token: 'jeton-secret',
+      url: 'https://example.test/t?code=secret-url',
+      image: 'contenu-image',
+    },
+  });
+  const report = logs.adminSnapshot();
+  assert.equal(report.entries.length, 3);
+  assert.match(JSON.stringify(report), /Ouvre le portail/);
+  assert.doesNotMatch(
+    JSON.stringify(report),
+    /cle-privee|contenu-secret|mdp-secret|jeton-secret|secret-url|contenu-image/,
+  );
+  assert.doesNotMatch(JSON.stringify(logs.snapshot()) + readFileSync(file, 'utf8'), /portail/);
+  t.mock.timers.tick(15 * 60_000);
+  assert.equal(stops, 1);
+  assert.equal(logs.adminSnapshot().debugUntil, null);
+  trace.start(() => stops++);
+  trace.record(id, 'Demande', { message: 'hors capture' });
+  assert.equal(logs.adminSnapshot().entries.length, 1);
+  trace.stop();
+  assert.equal(stops, 2);
+});
+
+test('les secrets coupés entre deux fragments restent masqués même si un autre événement arrive', () => {
+  const logs = new DiagnosticLog({ secrets: ['valeurconnue'] });
+  logs.debug.start(() => {});
+  const key = logs.debug.current();
+  for (const [before, after] of [
+    ['Authorization: Bearer abc', 'defghijk'],
+    ['https://127.0.0.1/?token=', 'exemple-confidentiel'],
+    ['exemple valeur', 'connue'],
+  ] as const) {
+    logs.debug.record(key, 'Réponse', { message: before, itemId: before.length });
+    logs.debug.record(key, 'État de la voix', { state: 'speaking' });
+    logs.debug.record(key, 'Réponse', { message: after, itemId: before.length });
+  }
+  assert.doesNotMatch(
+    JSON.stringify(logs.adminSnapshot()),
+    /defghijk|exemple-confidentiel|valeurconnue/,
+  );
+  logs.debug.stop();
+});
+
 test('logs mask secrets and sensitive fields in errors, nested details and files', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'cornelius-logs-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

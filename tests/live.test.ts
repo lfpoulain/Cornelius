@@ -15,6 +15,7 @@ import type { LiveGateway } from '../server/live/gateway.js';
 import { createVoiceGateway } from '../server/voice/live-bridge.js';
 import type { VoiceEvent } from '../server/voice/provider.js';
 import { liveConfiguration } from '../server/live/configuration.js';
+import { toolFailure } from '../shared/addons.js';
 import type { DelegationMode } from '../shared/delegation.js';
 import type { ImageCard } from '../shared/types.js';
 
@@ -118,6 +119,122 @@ function fixture(
     fail: () => handlers.failure(),
   };
 }
+test('Localive transmet les vraies pauses, distingue le diagnostic de la mémoire et relie chaque appel', async (t) => {
+  const f = fixture(t, {
+    integrations: {
+      isLocalive: () => true,
+      homeAssistant: {
+        tools: () => [],
+        handles: (name) => name === 'home_assistant__control',
+        run: async () => toolFailure('Pièce ambiguë', 'ambiguous'),
+      },
+    },
+  });
+  f.logs.debug.start(() => f.live.stopDebug());
+  await f.ready();
+  assert.deepEqual((f.configs[0] as unknown as { localive: unknown }).localive, {
+    metrics: true,
+    transcription: true,
+  });
+  f.emit({ type: 'voice.user_turn', turn_id: 4, microphone: 'held', silence_ms: 222 });
+  f.emit({ type: 'voice.state', state: 'speaking', microphone: 'held' });
+  f.advance(1400);
+  assert.equal(f.controller.snapshot().state.voiceMicrophone, 'held');
+  f.emit({
+    type: 'session.input_transcript.delta',
+    memory_only: true,
+    turn_id: 4,
+    delta: 'Allume la pièce',
+  });
+  f.emit({
+    type: 'response.event',
+    delegation_id: 'd',
+    event: {
+      type: 'response.output_item.done',
+      item: {
+        type: 'function_call',
+        name: 'home_assistant__control',
+        call_id: 'abc',
+        arguments: '{"action":"turn_on","room":"pièce de test"}',
+      },
+    },
+  });
+  await setImmediate();
+  f.emit({ type: 'session.output_transcript.delta', turn_id: 4, delta: 'Quelle pièce ?' });
+  f.emit({ type: 'voice.state', state: 'listening', microphone: 'open' });
+  f.emit({
+    type: 'localive.turn',
+    turn_id: 4,
+    silence_ms: 222,
+    smart_turn_score: 0.91,
+    ignored: 'secret inconnu',
+  });
+  assert.equal(f.controller.snapshot().state.voiceMicrophone, 'open');
+  const debug = f.logs.adminSnapshot().entries.filter((e) => e.source === 'debug');
+  assert.ok(debug.length >= 6);
+  assert.ok(debug.every((e) => e.details.turn === 4));
+  assert.match(
+    JSON.stringify(debug),
+    /Allume la pièce.*pièce de test.*Pièce ambiguë.*Quelle pièce.*0.91/,
+  );
+  assert.doesNotMatch(JSON.stringify(debug), /secret inconnu/);
+  const normal = f.logs.snapshot().entries;
+  assert.doesNotMatch(
+    JSON.stringify(normal),
+    /Allume la pièce|pièce de test|Pièce ambiguë|Quelle pièce/,
+  );
+  const ha = normal.find((e) => e.event === 'Bilan de l’appel')!;
+  assert.equal(ha.details.status, 'failed');
+  assert.equal(ha.details.action, 'turn_on');
+  assert.equal(ha.details.callId, 'abc');
+  assert.equal(debug.find((e) => e.event === 'Résultat d’outil')?.level, 'warn');
+  f.logs.debug.stop();
+  assert.deepEqual(f.sent.at(-1), {
+    type: 'session.update',
+    session: { localive: { transcription: false, metrics: false } },
+  });
+  f.controller.close('Fin');
+  assert.equal(f.controller.snapshot().state.voiceMicrophone, undefined);
+});
+
+test('le diagnostic reste local et n’ajoute aucune extension à OpenAI', async (t) => {
+  const f = fixture(t);
+  f.logs.debug.start(() => f.live.stopDebug());
+  await f.ready();
+  assert.ok(!('localive' in f.configs[0]!));
+  f.emit({ type: 'session.input_transcript.delta', delta: 'Demande test' });
+  f.emit({ type: 'session.output_transcript.delta', delta: 'Première réponse' });
+  f.emit({ type: 'session.input_transcript.delta', delta: 'Autre ' });
+  f.emit({ type: 'session.input_transcript.delta', delta: 'demande' });
+  const messages = f.logs.adminSnapshot().entries.filter((e) => e.source === 'debug');
+  assert.deepEqual(
+    messages.map((e) => e.details.turn),
+    [1, 1, 2],
+  );
+  assert.equal(messages.at(-1)?.details.message, 'Autre demande');
+  for (const phase of ['added', 'done'])
+    f.emit({
+      type: 'response.event',
+      delegation_id: 'd',
+      event: {
+        type: 'response.output_item.' + phase,
+        item: {
+          type: 'web_search_call',
+          id: 'w',
+          status: phase === 'added' ? 'in_progress' : 'completed',
+          action: { query: 'test recherche' },
+        },
+      },
+    });
+  assert.match(JSON.stringify(f.logs.adminSnapshot()), /test recherche.*Résultat d’outil/);
+  assert.match(JSON.stringify(f.logs.adminSnapshot()), /Demande test/);
+  f.logs.debug.stop();
+  assert.equal(
+    f.sent.some((event) => event.type === 'session.update' && 'localive' in event.session),
+    false,
+  );
+});
+
 test('Hermes Live : résultat tardif écarté après changement de profil, sans annuler la tâche distante', async (t) => {
   let resolve!: (value: import('../shared/addons.js').ToolResult) => void;
   let input: Parameters<import('../server/agents.js').Agents['run']>[0] | undefined;
@@ -1425,6 +1542,28 @@ test('un serveur compatible reconnu comme Localive est identifié dans le journa
   for (const event of ['session.started', 'response.completed'])
     assert.equal(entries.find((entry) => entry.event === event)?.source, 'localive');
   assert.equal(f.live.provider(), 'openai');
+});
+
+test('les compteurs audio suivent les tours et coupures confirmés par Localive', async (t) => {
+  const f = fixture(t);
+  await f.ready();
+  const signals = () => f.controller.snapshot().state.voiceSignals;
+  f.emit({ type: 'session.started', session: { id: 'local', model: 'localive' } });
+  f.emit({ type: 'voice.user_turn', silence_ms: 304 });
+  f.emit({ type: 'voice.state', state: 'speaking', interjection: true });
+  f.emit({ type: 'voice.state', state: 'listening' });
+  f.emit({ type: 'voice.turn_completed' });
+  assert.deepEqual(signals(), { turn: 1, silenceMs: 304, interruptions: 0 });
+  f.emit({ type: 'voice.user_turn' });
+  f.emit({ type: 'voice.interrupted' });
+  assert.deepEqual(signals(), { turn: 2, silenceMs: 0, interruptions: 1 });
+  f.emit({ type: 'voice.user_turn', silence_ms: -1 });
+  assert.deepEqual(signals(), { turn: 3, silenceMs: 0, interruptions: 1 });
+  f.controller.command({ type: 'stop' });
+  f.emit({ type: 'voice.interrupted' });
+  assert.equal(signals()?.interruptions, 1);
+  f.emit(closed);
+  assert.equal(signals(), undefined);
 });
 
 test('le blocage persiste et refuse toute nouvelle offre OpenAI', (t) => {

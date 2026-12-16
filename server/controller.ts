@@ -144,6 +144,9 @@ const endWordMaxMs = 10_000;
 const endWordBusyMaxMs = 30_000;
 // Mode voix : délai laissé à la caméra pour reconnaître la personne après le mot d’appel.
 const voiceIdentityWindowMs = 8000;
+// La première image peut tarder, mais une caméra rallumée en pleine discussion ne doit pas
+// attribuer les données du nouveau visage à la conversation anonyme déjà en cours.
+const voiceIdentityMaxMs = 15_000;
 
 /**
  * Chemins d’ouverture : présence (automatic), bouton (manual), mot d’appel (wake), et reprise
@@ -215,6 +218,8 @@ export class SessionController {
     this.voiceEnrollmentProjection = project;
   }
   private voice: VoiceActivity = { phase: 'idle', startedAt: 0, endsAt: null };
+  private voiceSignals: MirrorState['voiceSignals'];
+  private voiceMicrophone: MirrorState['voiceMicrophone'];
   private setup: MirrorSetup = { openaiKey: false, perception: false };
 
   /**
@@ -318,7 +323,7 @@ export class SessionController {
   /** Mot d’appel en attente d’un visage reconnu (voix non reconnue), jusqu’à cette date. */
   private wakeCheckUntil: number | null = null;
   private replyClose = false;
-  /** Localive : micro ignoré de la fin de la demande au début de la réponse. */
+  /** Localive : pause du micro jusqu’à la fin de la lecture. */
   private waitForReply = false;
   // Fermeture après la première réponse : la personne a parlé, puis Cornelius lui a répondu.
   private userTurnHeard = false;
@@ -658,6 +663,8 @@ export class SessionController {
       cards: visibleCards,
       ambientDisplays: [],
       voice: this.voice,
+      voiceMicrophone: this.voiceMicrophone,
+      voiceSignals: this.voiceSignals,
       webSearchActive: this.webSearchActive,
       imageGeneration: this.imageActivity ? { ...this.imageActivity } : null,
       diagnostic: this.diagnostic,
@@ -929,7 +936,7 @@ export class SessionController {
       !this.voiceIdentityCameraSeen
     ) {
       this.voiceIdentityCameraSeen = true;
-      this.voiceIdentityUntil = Math.max(this.voiceIdentityUntil, now + voiceIdentityWindowMs);
+      this.voiceIdentityUntil = Math.min(this.voiceIdentityUntil, now + voiceIdentityWindowMs);
     }
     // Vie privée : une conversation rattachée à une personne se ferme devant plusieurs personnes.
     this.crowdedFrames =
@@ -1800,7 +1807,7 @@ export class SessionController {
     // Mode voix : la caméra s’allume avec la conversation et peut reconnaître la personne.
     this.voiceIdentityUntil =
       this.session.mode === 4 && this.voiceRecognition && !satellite
-        ? this.now() + voiceIdentityWindowMs
+        ? this.session.startedAt! + voiceIdentityMaxMs
         : null;
     this.voiceIdentityCameraSeen = false;
     try {
@@ -1868,6 +1875,7 @@ export class SessionController {
   }
 
   close(reason: string): void {
+    this.voiceMicrophone = undefined;
     this.resetSilence();
     if (this.voice.phase !== 'idle')
       this.voice = { phase: 'idle', startedAt: this.now(), endsAt: null };
@@ -1912,6 +1920,8 @@ export class SessionController {
   /** Retour au repos après la clôture confirmée ou abandonnée ; relance si elle était demandée. */
   private release(reason?: string): void {
     const released = this.session.satellite;
+    this.voiceSignals = undefined;
+    this.voiceMicrophone = undefined;
     this.voice = { phase: 'idle', startedAt: this.now(), endsAt: null };
     this.resetSilence();
     this.session = {
@@ -2199,6 +2209,35 @@ export class SessionController {
     if (!this.userSpeaking && !this.assistantBusy && this.assistantOutputUntil === null)
       this.silenceSince = this.now();
     return true;
+  }
+
+  /** Un retour à l'écoute ou une phrase d'attente ne constitue pas un nouveau tour. */
+  noteVoiceSignal(scope: Scope, event: 'turn' | 'interruption', silenceMs?: unknown): void {
+    if (!this.current(scope) || this.session.phase !== 'ready') return;
+    const previous = this.voiceSignals ?? { turn: 0, silenceMs: 0, interruptions: 0 };
+    this.voiceSignals =
+      event === 'turn'
+        ? {
+            ...previous,
+            turn: previous.turn + 1,
+            silenceMs:
+              typeof silenceMs === 'number' &&
+              Number.isFinite(silenceMs) &&
+              silenceMs >= 0 &&
+              silenceMs <= 10_000
+                ? Math.round(silenceMs)
+                : 0,
+          }
+        : { ...previous, interruptions: previous.interruptions + 1 };
+    this.publish();
+  }
+
+  setVoiceMicrophone(scope: Scope, state: unknown): void {
+    if (!this.current(scope) || !['connecting', 'ready'].includes(this.session.phase)) return;
+    if (state !== 'held' && state !== 'open' && state !== 'muted') return;
+    if (this.voiceMicrophone === state) return;
+    this.voiceMicrophone = state;
+    this.publish();
   }
 
   setVoiceActivity(scope: Scope, phase: VoiceActivity['phase'], durationMs = 0): boolean {

@@ -75,7 +75,7 @@ Ouvrir **Membres du foyer** ou suivre le lien **Tester la reconnaissance** ne r�
 
 **L’empreinte aide à choisir le profil à l’ouverture. Elle ne filtre pas le son de la conversation.** Si Alice dit « Cornelius » puis que Paul pose une question à côté, le service vocal peut entendre Paul et lui répondre dans la conversation d’Alice. Lorsque les deux parlent ensemble, le micro peut capter les deux voix.
 
-La confirmation par le visage limite l’accès aux données avant confirmation. Elle ne détermine pas qui prononce chaque phrase. Avec **Attendre la réponse avant de réécouter**, Localive ignore toutes les voix entre la fin de votre demande et le début de la réponse. Si une conversation privée commence à côté du miroir, terminez la session. Augmenter le seuil de reconnaissance ne supprimera pas les voix voisines.
+La confirmation par le visage limite l’accès aux données avant confirmation. Elle ne détermine pas qui prononce chaque phrase. Avec **Attendre la réponse avant de réécouter**, Localive ignore toutes les voix entre la fin de votre demande et la fin de la lecture. Si une conversation privée commence à côté du miroir, terminez la session. Augmenter le seuil de reconnaissance ne supprimera pas les voix voisines.
 
 ## Limites
 

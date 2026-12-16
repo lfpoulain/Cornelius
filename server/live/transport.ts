@@ -4,6 +4,7 @@ import type { HomeAssistant } from '../home-assistant.js';
 import { sameScope, type Agents } from '../agents.js';
 import { agentTaskLabels, type AgentTaskView } from '../../shared/agents.js';
 import type { DiagnosticLog } from '../logs.js';
+import { LiveDiagnostics } from './diagnostics.js';
 import type { PersonalMemory } from '../memory.js';
 import type { ConnectClientEvent, ConnectServerEvent } from 'openai/resources/live/sideband';
 import type { LiveCreateResponse } from 'openai/resources/live/live';
@@ -172,6 +173,7 @@ export function withRoomArgument(
 }
 
 interface ActiveSession {
+  diagnostics: LiveDiagnostics;
   scope: Scope;
   gateway: LiveGateway | null;
   browserOutput?: (pcm: Buffer | null | 'ready') => void;
@@ -211,6 +213,7 @@ interface ActiveSession {
   localive: boolean;
   transcription: boolean;
   sentTranscription?: boolean;
+  sentMetrics?: boolean;
   /** Mot de fin : ce que la personne dit depuis la dernière réponse de Cornelius. */
   userTurn: string;
   /** Transcription arrivée après le début de la réponse : examinée après un court silence. */
@@ -458,6 +461,7 @@ export class LiveTransport implements SessionTransport {
     if (this.active && !this.active.finalized) throw new Error('Une session Live reste ouverte.');
     const satellite = this.controller.sessionState().satellite ?? null;
     this.active = {
+      diagnostics: new LiveDiagnostics(this.logs, scope.interactionId, this.now),
       scope: { ...scope },
       gateway: this.gateway,
       abort: new AbortController(),
@@ -542,24 +546,41 @@ export class LiveTransport implements SessionTransport {
     };
   }
   private openMemory(active: ActiveSession) {
+    active.diagnostics.begin();
     this.memory?.open(active.scope, (enabled) => {
       active.transcription = enabled;
       this.syncTranscription(active);
     });
-    if (active.localive) active.sentTranscription = active.transcription;
+    if (active.localive) {
+      active.sentMetrics = active.diagnostics.enabled;
+      active.sentTranscription = active.transcription || active.sentMetrics;
+    }
+  }
+  stopDebug() {
+    const active = this.active;
+    if (!active || active.closing || active.finalized) return;
+    active.diagnostics.stop();
+    this.syncTranscription(active);
   }
   private syncTranscription(active: ActiveSession) {
+    const metrics = active.diagnostics.enabled;
+    const transcription = active.transcription || metrics;
     if (
       this.active !== active ||
       !active.localive ||
       !active.attached ||
-      active.sentTranscription === active.transcription
+      (active.sentTranscription === transcription && (active.sentMetrics ?? false) === metrics)
     )
       return;
     // Extension du schéma Live réservée à Localive.
     const update: ConnectClientEvent = { type: 'session.update', session: {} };
-    Object.assign(update.session, { localive: { transcription: active.transcription } });
-    if (this.deliver(active, update)) active.sentTranscription = active.transcription;
+    Object.assign(update.session, {
+      localive: { transcription, ...((metrics || active.sentMetrics) && { metrics }) },
+    });
+    if (this.deliver(active, update)) {
+      active.sentTranscription = transcription;
+      active.sentMetrics = metrics;
+    }
   }
   private connectServerAudio(active: ActiveSession) {
     const gateway = active.gateway;
@@ -698,7 +719,10 @@ export class LiveTransport implements SessionTransport {
           this.integrations.delegationModel?.() ?? this.controller.getDelegationModel(),
         endPhrases: this.controller.getEndPhrases(),
         waitForReply: this.integrations.waitForReply?.(),
-        transcription: this.active?.localive ? this.active.transcription : undefined,
+        transcription: this.active?.localive
+          ? this.active.transcription || this.active.diagnostics.enabled
+          : undefined,
+        metrics: this.active?.localive && this.active.diagnostics.enabled,
       },
     );
   }
@@ -1177,6 +1201,8 @@ export class LiveTransport implements SessionTransport {
   }
   private receive(active: ActiveSession, event: ConnectServerEvent) {
     if (this.disposed || this.active !== active || active.finalized || active.blocked) return;
+    if (!active.closing) active.diagnostics.receive(object(event));
+    if (object(event).type === 'localive.turn') return;
     let cameraContextError = false;
     if (event.type === 'session.thinking.appended' && event.client_event_id)
       active.contextAppends.get(event.client_event_id)?.(true);
@@ -1194,9 +1220,16 @@ export class LiveTransport implements SessionTransport {
       });
       return;
     }
+    if (
+      active.localive &&
+      !active.closing &&
+      ['voice.user_turn', 'voice.state'].includes(event.type)
+    )
+      this.controller.setVoiceMicrophone(active.scope, object(event).microphone);
     if (object(event).type === 'voice.user_turn' && !active.closing) {
       active.heardUserTranscript = true;
       this.controller.noteUserTranscript(active.scope);
+      this.controller.noteVoiceSignal(active.scope, 'turn', object(event).silence_ms);
       return;
     }
     if (event.type === 'session.input_transcript.delta' && object(event).memory_only === true) {
@@ -1246,7 +1279,10 @@ export class LiveTransport implements SessionTransport {
       );
     }
     const internal = object(event);
-    if (internal.type === 'voice.interrupted') active.browserOutput?.(null);
+    if (internal.type === 'voice.interrupted') {
+      active.browserOutput?.(null);
+      this.controller.noteVoiceSignal(active.scope, 'interruption');
+    }
     if (internal.type === 'voice.turn_completed')
       this.controller.setAssistantBusy(active.scope, false);
     if (internal.type === 'voice.state') {
@@ -1430,6 +1466,7 @@ export class LiveTransport implements SessionTransport {
     this.send(active, { type: 'response.create' });
   }
   private sendItem(active: ActiveSession, callId: string, output: unknown) {
+    active.diagnostics.finishTool(callId, output);
     if (active.finalized || active.closing || active.blocked || !active.attached) return;
     this.send(active, {
       type: 'response.item.create',
@@ -1523,6 +1560,13 @@ export class LiveTransport implements SessionTransport {
           ? item.id
           : null;
     if (
+      webSearchId &&
+      item.type === 'web_search_call' &&
+      (eventType === 'response.output_item.added' || eventType === 'response.output_item.done')
+    ) {
+      active.diagnostics.webSearch(webSearchId, item, eventType === 'response.output_item.added');
+    }
+    if (
       (event.type === 'response.web_search_call.in_progress' ||
         event.type === 'response.web_search_call.searching' ||
         event.type === 'response.output_item.added') &&
@@ -1573,6 +1617,7 @@ export class LiveTransport implements SessionTransport {
         return;
       }
       const name = typeof item.name === 'string' ? item.name : '';
+      active.diagnostics.startTool(item.call_id, name, item.arguments);
       // Contrôler aussi les appels périmés ou non proposés par la session du satellite.
       if (active.satelliteId && !satelliteAllowsTool(name, active.toolsProfileId)) {
         this.beginTool(active, delegation);
@@ -2066,6 +2111,7 @@ export class LiveTransport implements SessionTransport {
     let result: ToolResult;
     // Une personne reconnue (ou choisie dans l’administration) doit être active à l’appel.
     const recognized = this.controller.dataProfile() !== null;
+    const startedAt = this.now();
     try {
       result = await this.integrations.homeAssistant!.run(
         args,
@@ -2076,6 +2122,29 @@ export class LiveTransport implements SessionTransport {
     } catch {
       result = toolFailure('Home Assistant indisponible.');
     }
+    const action = object(args).action;
+    this.logs?.write(
+      result.status === 'failed' ? 'warn' : 'info',
+      'home-assistant',
+      'Bilan de l’appel',
+      {
+        interactionId: active.scope.interactionId,
+        callId,
+        name,
+        action:
+          typeof action === 'string' &&
+          /^(read|turn_on|turn_off|toggle|volume_up|volume_down|volume_set|play|pause|stop|mute|unmute|next|previous|shuffle_on|shuffle_off|select_source)$/.test(
+            action,
+          )
+            ? action
+            : 'autre',
+        status: result.status,
+        code: result.error?.code,
+        confirmed:
+          typeof result.result?.confirmed === 'boolean' ? result.result.confirmed : undefined,
+        durationMs: this.now() - startedAt,
+      },
+    );
     this.sendItem(active, callId, result);
     this.finishTool(active, delegation);
   }

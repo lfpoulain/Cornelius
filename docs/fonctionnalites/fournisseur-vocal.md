@@ -32,7 +32,7 @@ Chez OpenAI, Cornelius demande désormais `gpt-live-1.1`. Vous gardez votre clé
 
 **Changer de serveur.** Saisissez d’abord la nouvelle adresse puis son jeton si nécessaire. Modifier l’adresse efface la saisie du jeton. Le nouveau serveur ne reçoit jamais celui du précédent. Vous pouvez vérifier la connexion puis annuler sans modifier la configuration enregistrée. Après validation, la nouvelle adresse et son accès remplacent les précédents. Si vous avez défini `LOCALIVE_API_KEY` dans le fichier `.env`, ce jeton reste réservé à l’adresse de Localive enregistrée à sa première lecture.
 
-Avec **Attendre la réponse avant de réécouter**, Localive ignore toutes les voix, y compris la vôtre, entre la fin de votre demande et le début de la réponse. Dès que Cornelius commence à répondre, vous pouvez l’interrompre. Cette option ne distingue pas les personnes par leur voix.
+Avec **Attendre la réponse avant de réécouter**, Localive ignore toutes les voix, même « stop », jusqu’à la fin de la lecture. Le miroir affiche « Écoute en pause » puis « À l’écoute » si Localive lui indique l’état du micro. Pour interrompre la réponse, désactivez cette attente dans Cornelius et dans Localive. Le choix de Cornelius prend effet à la prochaine conversation.
 
 Les [annonces de Home Assistant](home-assistant.md) sont indisponibles avec ce choix. La version vérifiée de Localive fournit la conversation Live sans route de synthèse de texte seul. Cornelius ne transfère pas ces annonces à un autre service.
 

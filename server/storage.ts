@@ -481,7 +481,7 @@ ${googlePhotosMigration}`,
     enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1))
   ) STRICT;
   INSERT OR IGNORE INTO home_assistant_climate (id) VALUES (1);`,
-  // Localive : micro ignoré de la fin de la demande au début de la réponse ; désactivé.
+  // Localive : pause du micro jusqu’à la fin de la lecture, désactivée côté Cornelius.
   `CREATE TABLE IF NOT EXISTS wait_for_reply_preferences (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1))
@@ -1119,7 +1119,7 @@ export class SessionPreferences {
       .prepare('UPDATE end_word_preferences SET enabled = ? WHERE id = 1')
       .run(Number(enabled));
   }
-  /** Localive : attendre le début de la réponse avant de réécouter. */
+  /** Localive : attendre la fin de la réponse avant de réécouter. */
   getWaitForReply(): boolean {
     return (
       this.db.prepare('SELECT enabled FROM wait_for_reply_preferences WHERE id = 1').get()

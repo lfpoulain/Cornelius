@@ -68,6 +68,7 @@ function statusLabel(vision: VisionStatus, download?: ModelDownload) {
   if (download?.state === 'failed') return 'Échec';
   if (!isInstalled(download)) return 'À installer';
   if (vision.mode === 'off') return 'Désactivée';
+  if (vision.deferred) return 'En attente';
   if (vision.model === 'unavailable') return 'Indisponible';
   return 'Activée';
 }
@@ -127,7 +128,11 @@ export function VisionSettings({
       badge={
         vision && (
           <Badge
-            variant={vision.enabled && vision.model !== 'unavailable' ? 'secondary' : 'outline'}
+            variant={
+              vision.enabled && !vision.deferred && vision.model !== 'unavailable'
+                ? 'secondary'
+                : 'outline'
+            }
           >
             {statusLabel(vision, download)}
           </Badge>
@@ -205,6 +210,11 @@ export function VisionSettings({
             </NativeSelect>
             <p className="text-sm text-muted-foreground">{modes[mode].detail}</p>
           </div>
+          {vision.deferred && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {vision.detail}
+            </p>
+          )}
           {vision.lastDescription && (
             <p className="text-sm wrap-anywhere">
               <span className="text-muted-foreground">
@@ -266,7 +276,7 @@ export function VisionSettings({
             </Badge>
             {vision.pending > 0 && <Badge variant="secondary">Analyse en cours</Badge>}
           </div>
-          {vision.detail && (
+          {!vision.deferred && vision.detail && (
             <p className="text-xs text-muted-foreground wrap-anywhere">{vision.detail}</p>
           )}
           {installed && (

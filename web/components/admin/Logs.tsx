@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { LogEntry, LogLevel } from '../../../shared/logs';
 import { request, errorMessage } from '../../api';
 import { plural } from './format';
-import { Pause, Play, Download } from 'lucide-react';
+import { Bug, Pause, Play, Download, ShieldAlert } from 'lucide-react';
 import {
   ALL_SOURCES,
   filterLog,
@@ -19,16 +19,40 @@ import { Label } from '../ui/label';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 
-interface Snapshot {
+interface LogResponse {
   entries: LogEntry[];
   diskAvailable: boolean;
+  debugUntil: number | null;
+}
+
+interface Snapshot extends LogResponse {
   /** Heure de la dernière lecture réussie. */
   at: number;
 }
 
-// Dernière lecture, gardée d’une visite de la rubrique à l’autre : le journal s’affiche
-// aussitôt au retour, puis s’actualise.
+// Seul le journal technique survit à la fermeture de la rubrique ou à une déconnexion.
 let lastSnapshot: Snapshot | null = null;
+
+function snapshotFrom(result: LogResponse): Snapshot {
+  const at = Date.now();
+  const entries = result.entries.filter((entry) => entry.source !== 'debug');
+  const previous = lastSnapshot?.entries;
+  const unchanged =
+    previous !== undefined &&
+    previous.length === entries.length &&
+    previous.at(-1)?.id === entries.at(-1)?.id &&
+    previous[0]?.id === entries[0]?.id;
+  lastSnapshot = {
+    entries: unchanged ? previous : entries,
+    diskAvailable: result.diskAvailable,
+    debugUntil: null,
+    at,
+  };
+  return result.debugUntil && result.debugUntil > at ? { ...result, at } : lastSnapshot;
+}
+
+const readLogs = (signal: AbortSignal) =>
+  request<LogResponse>('/api/admin/logs', { signal, cache: 'no-store' });
 
 const levelBadges: Record<LogLevel, string> = {
   info: 'text-muted-foreground',
@@ -39,19 +63,46 @@ const levelBadges: Record<LogLevel, string> = {
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
 
 /**
- * Journal détaillé. Hors connexion, il reste lisible : les dernières entrées restent
- * affichées, les détails se déplient et l’export (un lien) fonctionne toujours.
+ * La pause fige les lignes. L’expiration et l’arrêt du débogage continuent de s’appliquer.
  */
-export function Logs() {
+export function Logs({ fresh }: { fresh: boolean }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(lastSnapshot);
   const [error, setError] = useState('');
   const [source, setSource] = useState(ALL_SOURCES);
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [paused, setPaused] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const reading = useRef<AbortController | null>(null);
+  const writing = useRef<AbortController | null>(null);
+  const exporting = useRef<AbortController | null>(null);
+  const debugUntil = snapshot?.debugUntil ?? null;
+
   useEffect(() => {
-    if (paused) return;
+    if (!fresh) {
+      setSnapshot(lastSnapshot);
+      setSaving(false);
+    }
+    return () => {
+      writing.current?.abort();
+      exporting.current?.abort();
+    };
+  }, [fresh]);
+
+  useEffect(() => {
+    if (!debugUntil) return;
+    const timer = setTimeout(() => setSnapshot(lastSnapshot), debugUntil - Date.now());
+    return () => {
+      clearTimeout(timer);
+      exporting.current?.abort();
+    };
+  }, [debugUntil]);
+
+  useEffect(() => {
+    if (!fresh || saving || (paused && !debugUntil)) return;
     const abort = new AbortController();
+    reading.current = abort;
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
       // Onglet masqué : inutile d’interroger le serveur toutes les 2 secondes.
@@ -60,29 +111,17 @@ export function Logs() {
         return;
       }
       try {
-        const result = await request<{ entries: LogEntry[]; diskAvailable: boolean }>(
-          '/api/admin/logs',
-          { signal: abort.signal },
-        );
+        const result = await readLogs(abort.signal);
         if (!abort.signal.aborted) {
-          // Rien de nouveau (même longueur, même dernière entrée) : l’ancien tableau est gardé,
-          // sinon chaque lecture refiltre et redessine jusqu’à mille lignes.
-          const previous = lastSnapshot?.entries;
-          const unchanged =
-            previous !== undefined &&
-            previous.length === result.entries.length &&
-            previous.at(-1)?.id === result.entries.at(-1)?.id &&
-            previous[0]?.id === result.entries[0]?.id;
-          lastSnapshot = {
-            ...result,
-            entries: unchanged ? previous : result.entries,
-            at: Date.now(),
-          };
-          setSnapshot(lastSnapshot);
+          if (!paused || result.debugUntil !== debugUntil) setSnapshot(snapshotFrom(result));
           setError('');
         }
       } catch (error) {
-        if (!abort.signal.aborted) setError(errorMessage(error));
+        if (!abort.signal.aborted) {
+          exporting.current?.abort();
+          setSnapshot(lastSnapshot);
+          setError(errorMessage(error));
+        }
       } finally {
         if (!abort.signal.aborted) timer = setTimeout(refresh, 2000);
       }
@@ -92,21 +131,68 @@ export function Logs() {
       abort.abort();
       clearTimeout(timer);
     };
-  }, [paused]);
-  const entries = snapshot?.entries ?? null;
+  }, [fresh, paused, saving, debugUntil]);
+
+  async function toggleDebug() {
+    reading.current?.abort();
+    exporting.current?.abort();
+    const abort = new AbortController();
+    writing.current = abort;
+    setSaving(true);
+    setActionError('');
+    try {
+      const result = await request<LogResponse>('/api/admin/logs/debug', {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled: !debugUntil }),
+        signal: abort.signal,
+      });
+      if (!abort.signal.aborted) {
+        setSnapshot(snapshotFrom(result));
+        setError('');
+      }
+    } catch (error) {
+      if (!abort.signal.aborted) setActionError(errorMessage(error));
+    } finally {
+      if (!abort.signal.aborted) setSaving(false);
+    }
+  }
+
+  const showDebug = fresh && !saving && debugUntil !== null && debugUntil > Date.now();
+  const entries = (showDebug ? snapshot : lastSnapshot)?.entries ?? null;
+  const selectedSource = source === 'debug' && !showDebug ? ALL_SOURCES : source;
   const visible = useMemo(
-    () => filterLog(entries ?? [], { source, problemsOnly, search }),
-    [entries, source, problemsOnly, search],
+    () => filterLog(entries ?? [], { source: selectedSource, problemsOnly, search }),
+    [entries, selectedSource, problemsOnly, search],
   );
   const sources = useMemo(() => logSources(entries ?? []), [entries]);
-  const hiddenRequests = source === ALL_SOURCES ? (entries ?? []).filter(routineRequest).length : 0;
-  // Un lien de téléchargement : l’export ne demande rien au serveur et marche hors connexion.
-  function exportVisible(event: MouseEvent<HTMLAnchorElement>) {
-    if (!visible.length) {
-      event.preventDefault();
-      return;
+  const hiddenRequests =
+    selectedSource === ALL_SOURCES ? (entries ?? []).filter(routineRequest).length : 0;
+  // Seul un export incluant des traces privées doit vérifier l’autorisation en ligne.
+  async function exportVisible(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    if (!visible.length) return;
+    const link = document.createElement('a');
+    link.download = event.currentTarget.download;
+    if (visible.some((entry) => entry.source === 'debug')) {
+      if (!showDebug) return;
+      exporting.current?.abort();
+      const abort = new AbortController();
+      exporting.current = abort;
+      try {
+        const latest = await readLogs(abort.signal);
+        if (abort.signal.aborted) return;
+        if (latest.debugUntil !== debugUntil || Date.now() >= debugUntil) {
+          setSnapshot(snapshotFrom(latest));
+          return;
+        }
+      } catch (error) {
+        if (!abort.signal.aborted) {
+          setSnapshot(lastSnapshot);
+          setError(errorMessage(error));
+        }
+        return;
+      }
     }
-    const link = event.currentTarget;
     const url = URL.createObjectURL(
       new Blob(
         [
@@ -120,10 +206,8 @@ export function Logs() {
       ),
     );
     link.href = url;
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-      link.href = '#logs';
-    }, 1000);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
   return (
     <Card className="min-w-0 shadow-none xl:col-span-2">
@@ -134,17 +218,57 @@ export function Logs() {
           {snapshot === null
             ? ''
             : snapshot.diskAvailable
-              ? 'Une copie est aussi gardée sur le disque de cet ordinateur.'
+              ? 'Une copie des événements techniques est gardée sur le disque de cet ordinateur.'
               : 'Aucune copie sur le disque : le journal repart de zéro au redémarrage.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <div
+          className={`flex flex-wrap items-center gap-3 rounded-lg border p-3 ${debugUntil ? 'border-warning/40 bg-warning/5' : 'bg-muted/25'}`}
+        >
+          <div className="min-w-0 flex-1 basis-80 space-y-1">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-medium" role="status">
+              {debugUntil ? (
+                <ShieldAlert className="size-4 text-warning" aria-hidden="true" />
+              ) : (
+                <Bug className="size-4" aria-hidden="true" />
+              )}
+              Débogage complet
+              {debugUntil && (
+                <span className="text-warning tabular-nums">
+                  Actif jusqu’à {new Date(debugUntil).toLocaleTimeString('fr-FR')}
+                </span>
+              )}
+            </p>
+            <p id="debug-information" className="text-sm text-muted-foreground">
+              {debugUntil
+                ? 'Les traces privées s’effacent à l’arrêt ou après 15 min, même en pause.'
+                : 'À activer avant la conversation. Les traces restent en mémoire pendant 15 min au maximum, sans enregistrement sonore ni vidéo.'}{' '}
+              Les textes disponibles, les appels d’outils, leurs résultats et les mesures sont
+              visibles des administrateurs et inclus dans l’export filtré.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant={debugUntil ? 'danger-outline' : 'outline'}
+            aria-describedby="debug-information"
+            disabled={!fresh || saving || !snapshot}
+            onClick={() => void toggleDebug()}
+          >
+            {debugUntil ? 'Arrêter et effacer' : 'Activer pour 15 min'}
+          </Button>
+          {actionError && (
+            <p role="alert" className="basis-full text-sm text-warning">
+              {actionError}
+            </p>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <NativeSelect
             aria-label="Origine des événements du journal"
             wrapperClassName="w-52"
             className="w-full"
-            value={source}
+            value={selectedSource}
             onChange={(event) => setSource(event.target.value)}
           >
             <NativeSelectOption value={ALL_SOURCES}>Toutes les origines</NativeSelectOption>
@@ -178,7 +302,7 @@ export function Logs() {
               href="#logs"
               download="cornelius-journal.jsonl"
               aria-disabled={visible.length ? undefined : 'true'}
-              onClick={exportVisible}
+              onClick={(event) => void exportVisible(event)}
             >
               <Download aria-hidden="true" />
               Exporter le journal filtré
@@ -227,7 +351,7 @@ export function Logs() {
             const summary = logSummary(entry);
             const hasDetails = Object.keys(entry.details).length > 0;
             return (
-              <div key={entry.id} className="space-y-1.5 p-3 text-sm">
+              <div key={entry.id} className="space-y-1.5 p-3 text-sm [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <time
                     className="font-mono text-xs text-muted-foreground tabular-nums"

@@ -656,6 +656,16 @@ body {
   pointer-events: none;
   animation: mirror-voice-state-in 0.4s ease-out both;
 }
+.mirror-voice-state[data-mic] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  color: #b7e7cd;
+  animation: none;
+}
+.mirror-voice-state[data-mic='paused'] {
+  color: #f3cf96;
+}
 @keyframes mirror-voice-state-in {
   from {
     opacity: 0;

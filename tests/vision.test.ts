@@ -30,7 +30,12 @@ async function until(check: () => boolean, timeout = 2000) {
 function fixture(
   t: TestContext,
   mode?: VisionMode,
-  options: { sessionMode?: 1 | 2 | 3 | 4; engaged?: boolean; hasModel?: () => boolean } = {},
+  options: {
+    sessionMode?: 1 | 2 | 3 | 4;
+    engaged?: boolean;
+    hasModel?: () => boolean;
+    idle?: boolean;
+  } = {},
 ) {
   const db = openDatabase(':memory:');
   let now = Date.now();
@@ -90,19 +95,22 @@ function fixture(
       people: presence ? [{ trackId: 'person', profileId: null }] : [],
     });
   }
-  observe();
-  now += 900;
-  observe();
-  if (options.sessionMode === 4) {
-    // Mode voix : « Cornelius » ouvre la conversation, la caméra s’allume avec elle.
-    controller.setWakeWordAvailability(true, null);
-    assert.equal(controller.wakeDetected(), true);
+  if (!options.idle) {
+    observe();
+    now += 900;
+    observe();
+    if (options.sessionMode === 4) {
+      // Mode voix : « Cornelius » ouvre la conversation, la caméra s’allume avec elle.
+      controller.setWakeWordAvailability(true, null);
+      assert.equal(controller.wakeDetected(), true);
+    }
   }
   const scope = controller.scope();
   async function ready() {
-    await live.offer(scope, 'offer');
+    const active = controller.scope();
+    await live.offer(active, 'offer');
     handlers.open();
-    live.started(scope);
+    live.started(active);
     assert.equal(controller.snapshot().state.session.phase, 'ready');
   }
   return {
@@ -192,6 +200,17 @@ test('sans les poids LFM3, le réglage est conservé sans préchauffage, outil n
   f.vision.modelInstalled();
   assert.equal(f.vision.snapshot().enabled, true);
   assert.equal(f.vision.tools()[0]?.name, 'vision__look');
+  f.vision.tick();
+  assert.equal(f.lastCommand('scene'), undefined);
+  assert.equal(f.lastCommand(undefined, 'vision_warm'), undefined);
+  f.controller.command({ type: 'stop' });
+  f.emit({ type: 'session.closed' });
+  f.vision.tick();
+  assert.ok(f.lastCommand(undefined, 'vision_warm'));
+  f.vision.receive({ type: 'vision_status', status: 'ready', provider: 'CPU' });
+  f.controller.command({ type: 'start' });
+  await f.ready();
+  f.advance(1_000);
   f.vision.tick();
   assert.ok(f.lastCommand('scene'));
 });
@@ -294,7 +313,7 @@ test('le mode est validé, persisté et conditionne l’outil vision__look', (t)
 });
 
 test('le modèle unique LFM3 est publié et rechargé par le worker après installation', (t) => {
-  const f = fixture(t);
+  const f = fixture(t, 'scene', { idle: true });
   assert.equal(f.vision.snapshot().modelId, '2b');
   f.vision.modelInstalled();
   assert.equal(f.vision.snapshot().model, 'loading');
@@ -305,7 +324,7 @@ test('le modèle unique LFM3 est publié et rechargé par le worker après insta
 });
 
 test('le calcul vision est automatique par défaut, persisté et propagé au worker', (t) => {
-  const f = fixture(t);
+  const f = fixture(t, 'scene', { idle: true });
   assert.equal(f.vision.snapshot().device, 'auto');
   assert.throws(() => f.vision.setDevice('parfois' as never));
   f.vision.setDevice('cpu');
@@ -329,11 +348,92 @@ test('le statut publie le fournisseur LFM', (t) => {
   assert.equal(f.vision.snapshot().provider, null);
 });
 
+test('au mot d’appel, aucun chargement ni capture à froid avant la fermeture confirmée', async (t) => {
+  const f = fixture(t, 'scene', { sessionMode: 4 });
+  f.commands.length = 0;
+  f.vision.setDevice('gpu');
+  f.vision.tick();
+  assert.equal(f.controller.sessionState().phase, 'connecting');
+  await f.ready();
+  f.vision.modelInstalled();
+  f.vision.setDevice('cpu');
+  f.vision.setDevice('auto');
+  f.advance(1_500);
+  f.vision.tick();
+  assert.equal(f.controller.sessionState().phase, 'ready');
+  assert.equal(f.controller.scope().interactionId, f.scope.interactionId);
+  assert.equal(f.vision.snapshot().device, 'auto');
+  assert.equal(
+    f.vision.receive({ type: 'vision_status', status: 'ready', provider: 'GPU' }),
+    false,
+  );
+  assert.equal(f.vision.snapshot().provider, null);
+  assert.equal(f.vision.snapshot().deferred, true);
+  assert.match(f.vision.snapshot().detail ?? '', /fin de la conversation/);
+  const result = await f.look({
+    profileId: null,
+    interactionId: f.scope.interactionId,
+    signal: new AbortController().signal,
+  });
+  assert.match(result.summary, /fin de la conversation/);
+  f.controller.command({ type: 'stop' });
+  f.vision.tick();
+  assert.equal(f.controller.sessionState().phase, 'closing');
+  assert.deepEqual(f.commands, []);
+  f.emit({ type: 'session.closed' });
+  f.vision.tick();
+  f.vision.tick();
+  assert.deepEqual(f.commands, [
+    { type: 'vision_model', model: '2b', device: 'auto', reload: true },
+    { type: 'vision_warm' },
+  ]);
+  assert.equal(f.vision.snapshot().detail, null);
+  assert.equal(f.vision.snapshot().deferred, false);
+  assert.equal(f.vision.snapshot().model, 'loading');
+  f.vision.receive({ type: 'vision_status', status: 'ready', provider: 'CPU' });
+  assert.equal(f.vision.snapshot().provider, 'CPU');
+});
+
+test('un changement pendant le démarrage de la caméra invalide la demande de vision', async (t) => {
+  const f = fixture(t, 'tool', { sessionMode: 4 });
+  await f.ready();
+  f.commands.length = 0;
+  const pending = f.look({
+    profileId: null,
+    interactionId: f.scope.interactionId,
+    signal: new AbortController().signal,
+  });
+  f.vision.setDevice('cpu');
+  assert.equal((await pending).status, 'failed');
+  assert.deepEqual(f.commands, []);
+});
+
+test('changer de mode laisse la voix ouverte et désactiver la vision empêche le chargement', async (t) => {
+  const f = fixture(t, 'tool');
+  await f.ready();
+  f.commands.length = 0;
+  f.vision.setMode('scene');
+  f.advance(1_001);
+  f.vision.tick();
+  assert.equal(f.lastCommand('scene'), undefined);
+  f.vision.setDevice('cpu');
+  f.vision.setMode('off');
+  assert.equal(f.controller.sessionState().phase, 'ready');
+  assert.deepEqual(f.vision.tools(), []);
+  f.controller.command({ type: 'stop' });
+  f.emit({ type: 'session.closed' });
+  f.vision.tick();
+  assert.equal(f.lastCommand(undefined, 'vision_warm'), undefined);
+  f.vision.setMode('tool');
+  assert.ok(f.lastCommand(undefined, 'vision_warm'));
+});
+
 test('la reconnexion rappelle le modèle unique et relance le warm', (t) => {
-  const f = fixture(t);
+  const f = fixture(t, 'scene', { idle: true });
   f.vision.receive({ type: 'vision_status', status: 'ready', detail: null, provider: 'CPU' });
   f.vision.onWorkerDisconnected();
   assert.equal(f.vision.snapshot().model, 'unknown');
+  f.commands.length = 0;
   f.vision.onWorkerConnected();
   // Le modèle est re-signalé au worker, et le warm re-publie vision_status.
   const resend = f.commands.filter((event) => event.type === 'vision_model').at(-1);
@@ -803,17 +903,24 @@ test('changer de calcul avant la restitution invalide même une capture déjà r
   assert.equal(f.appends().length, 0);
 });
 
-test('recharger le worker permet une nouvelle ouverture dans une session encore prête', async (t) => {
+test('la reconnexion du service caméra attend la fin de la conversation avant de recharger', async (t) => {
   const f = fixture(t);
   await f.ready();
   f.advance(1_000);
   f.vision.tick();
-  const old = f.lastCommand('scene')!.requestId;
+  const old = f.lastCommand('scene')!.requestId!;
   f.vision.onWorkerDisconnected();
+  f.commands.length = 0;
   f.vision.onWorkerConnected();
   f.vision.tick();
-  assert.notEqual(f.lastCommand('scene')!.requestId, old);
-  assert.equal(f.vision.snapshot().pending, 1);
+  f.capture('scene', old, 'Ancienne description.');
+  assert.equal(f.vision.snapshot().lastDescription, null);
+  assert.equal(f.vision.snapshot().pending, 0);
+  assert.deepEqual(f.commands, []);
+  f.controller.command({ type: 'stop' });
+  f.emit({ type: 'session.closed' });
+  f.vision.tick();
+  assert.ok(f.lastCommand(undefined, 'vision_warm'));
 });
 
 test('en mode détection, un premier regard pendant l’analyse d’ouverture ne la périme pas', async (t) => {

@@ -1907,6 +1907,31 @@ test('mode voix : une caméra lente à démarrer laisse quand même le temps de 
   assert.deepEqual(f.transport.closed, []);
 });
 
+test('mode voix : une caméra absente pendant une minute ne rattache aucun profil au retour', (t) => {
+  const f = voiceFixture(t);
+  assert.equal(f.controller.wakeDetected(), true);
+  f.ready();
+  f.observe({ health: 'unavailable', presence: false, engaged: false, people: [] });
+  f.jump(61_000);
+  f.see([f.alice.id]);
+  assert.equal(f.state().activeProfile, null);
+  assert.equal(f.state().dataProfileId, null);
+  assert.deepEqual(f.transport.identified, []);
+  assert.equal(f.state().session.phase, 'ready');
+});
+
+test('mode voix : le délai de la première image est plafonné à 15 s depuis l’ouverture', (t) => {
+  const f = voiceFixture(t);
+  assert.equal(f.controller.wakeDetected(), true);
+  f.ready();
+  f.jump(10_000);
+  f.see([null]);
+  f.jump(5001);
+  f.see([f.alice.id]);
+  assert.equal(f.state().activeProfile, null);
+  assert.deepEqual(f.transport.identified, []);
+});
+
 test('mode voix : sans l’option, plusieurs personnes ou après la fenêtre, aucun profil', (t) => {
   const off = voiceFixture(t, false);
   assert.equal(off.controller.wakeDetected(), true);
