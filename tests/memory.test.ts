@@ -736,6 +736,37 @@ test('une extraction en attente est annulée par un oubli, sans bloquer la sessi
   assert.equal(f.repository.list(f.alice.id).length, 0);
   assert.equal(f.repository.view(f.alice.id).batches[0]!.status, 'cancelled');
 });
+test('une interruption filtrée par Localive conserve la déclaration seule, sans la voix du miroir', async (t) => {
+  for (const [checked, text, keep] of [
+    [true, 'Je préfère le thé.', true],
+    [false, 'Je préfère le thé.', false],
+    [true, 'Oui.', false],
+    [true, 'Je préfère le café.', false],
+    [true, 'Éteins la lumière.', false],
+  ] as const) {
+    const f = await liveFixture(t, { localive: true });
+    f.advance(1800);
+    f.input('before', 'Quel est ton choix ?', 100, 400, true);
+    f.input('out', 'Je préfère le café. Et toi ?', 500, 1400, true);
+    f.emit({
+      type: 'session.input_transcript.delta',
+      event_id: 'a',
+      turn_id: 2,
+      memory_only: true,
+      overlap_checked: checked,
+      start_ms: 750,
+      end_ms: 1250,
+      delta: text,
+    });
+    await f.close();
+    assert.equal(f.extracted.length, keep ? 1 : 0);
+    if (keep) {
+      assert.equal(f.extracted[0]?.turns[0]?.text, text);
+      assert.equal(f.extracted[0]?.turns[0]?.precededBy, undefined);
+    }
+  }
+});
+
 test('blocage OpenAI, chevauchement vocal et panne d’extraction ne créent aucun souvenir', async (t) => {
   const f = await liveFixture(t);
   f.advance(600);

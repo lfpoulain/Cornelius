@@ -558,7 +558,6 @@ export async function createApp(
       imageGeneration,
       mail: mailer,
       alarms: alarmTools,
-      timeZone,
       player,
       playerOutputs: playerOutputsBridge,
       personality: (id) => personality.get(id),

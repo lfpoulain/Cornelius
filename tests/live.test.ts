@@ -902,18 +902,15 @@ test('mail__send reçoit l’image affichée et la personne qui parle ; le promp
   );
 });
 
-test('date__difference rend le nombre exact de jours à Localive sans module horloge', async (t) => {
+test('une date de décès ne déclenche aucun calcul de durée, même avec un ancien appel Localive', async (t) => {
   const f = fixture(t, { integrations: { isLocalive: () => true } });
   await f.ready();
   const direct = f.configs[0]! as ReturnType<typeof liveConfiguration>;
   assert.equal(direct.delegation, undefined);
-  assert.match(String(direct.instructions), /date__difference/u);
-  const tool = direct.tools?.find((item) => 'name' in item && item.name === 'date__difference');
-  assert.ok(tool?.type === 'function' && tool.strict);
-  const valid = compile(tool.parameters!);
+  assert.match(String(direct.instructions), /uniquement la date/u);
+  assert.match(String(direct.instructions), /personnalité publique.*web_search/u);
+  assert.doesNotMatch(JSON.stringify(direct), /date__difference/);
   const args = { from: '2009-06-25', to: '2026-12-16' };
-  assert.ok(valid(args));
-  assert.equal(valid({ from: 'today' }), false);
   f.emit({
     type: 'response.event',
     delegation_id: 'dates',
@@ -922,7 +919,7 @@ test('date__difference rend le nombre exact de jours à Localive sans module hor
       item: {
         type: 'function_call',
         call_id: 'duration',
-        name: tool.name,
+        name: 'date__difference',
         arguments: JSON.stringify(args),
       },
     },
@@ -931,10 +928,8 @@ test('date__difference rend le nombre exact de jours à Localive sans module hor
   assert.equal(outputs.length, 1);
   const { item } = outputs[0] as { item: { call_id: string; output: string } };
   assert.equal(item.call_id, 'duration');
-  assert.equal(JSON.parse(item.output).result.days, 6383);
-  const cards = f.controller.displayedCards();
-  assert.equal(cards.length, 1);
-  assert.match(JSON.stringify(cards[0]), /6383 jours/u);
+  assert.notEqual(JSON.parse(item.output).status, 'succeeded');
+  assert.equal(f.controller.displayedCards().length, 0);
 });
 
 test('alarms__set règle un minuteur, affiche sa carte et rend l’heure à redire', async (t) => {
@@ -1593,7 +1588,7 @@ test('un serveur compatible reconnu comme Localive est identifié dans le journa
   );
   if (update?.type !== 'session.update') return assert.fail('mise à jour directe absente');
   assert.ok('instructions' in update.session && typeof update.session.instructions === 'string');
-  assert.match(update.session.instructions, /date__difference/);
+  assert.doesNotMatch(update.session.instructions, /date__difference/);
   assert.doesNotMatch(update.session.instructions, /Delegation policy|délègue/);
   assert.ok('localive' in update.session);
   assert.deepEqual(update.session.localive, {
@@ -2192,7 +2187,7 @@ for (const provider of ['mistral', 'xai'] as const) {
         /Delegation policy|Tu aides Cornelius|délégation OpenAI|speak_summary/,
       );
       assert.equal(prompt.split('Tu es Cornelius').length, 2);
-      assert.match(prompt, /date__difference/);
+      assert.doesNotMatch(prompt, /date__difference/);
     }
     emit({ type: 'tool_call', id: 'test', name: 'ui__show_luna_card', arguments: '{}' });
     const entries = f.logs.snapshot().entries;

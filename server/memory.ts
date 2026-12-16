@@ -29,6 +29,7 @@ type Fragment = {
   text: string;
   identity: Identity | null;
   role: 'user' | 'assistant';
+  overlapChecked: boolean;
 };
 type Capture = {
   scope: Scope;
@@ -46,6 +47,12 @@ type Capture = {
 // Contexte transmis à l’extraction : la question de Cornelius, pas tout son discours.
 const assistantContextCharacters = 300;
 const assistantBudget = 16_000;
+function comparableSpeech(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
 const same = (a: Identity | null, b: Identity | null) =>
   a?.profileId === b?.profileId && a?.version === b?.version;
 const recallSchema = compile<{ query: string | null; limit: number }>({
@@ -159,7 +166,11 @@ export class PersonalMemory {
     capture.seen.clear();
     capture.onTranscriptionChange?.(false);
   }
-  transcript(scope: Scope, event: InputTranscriptDeltaEvent | OutputTranscriptDeltaEvent) {
+  transcript(
+    scope: Scope,
+    event: InputTranscriptDeltaEvent | OutputTranscriptDeltaEvent,
+    overlapChecked = false,
+  ) {
     const capture = this.capture;
     if (
       !capture ||
@@ -191,7 +202,14 @@ export class PersonalMemory {
       this.overflow(capture);
       return;
     }
-    capture.fragments.push({ start: event.start_ms, end: event.end_ms, text, identity, role });
+    capture.fragments.push({
+      start: event.start_ms,
+      end: event.end_ms,
+      text,
+      identity,
+      role,
+      overlapChecked,
+    });
   }
   private attributable(capture: Capture, fragment: Fragment): boolean {
     if (!fragment.identity || capture.readyAt === null) return false;
@@ -249,31 +267,43 @@ export class PersonalMemory {
         .trim();
       const after = previousEnd;
       previousEnd = Math.max(previousEnd, last.end);
-      // Overlapping assistant speech is not a reliable attribution or a heard confirmation.
-      const overlap = capture.fragments.some(
+      // Une interruption n'est exploitable qu'après filtrage de l'écho par Localive,
+      // avec une identité continue et une déclaration autonome de la personne.
+      const overlap = capture.fragments.filter(
         (f) => f.role === 'assistant' && f.start < last.end && f.end > first.start,
       );
-      if (!group.valid || !text || overlap) {
+      const interrupted = overlap.length > 0;
+      const statement = interrupted ? comparableSpeech(text) : '';
+      const safeInterruption =
+        interrupted &&
+        group.fragments.every((f) => f.overlapChecked) &&
+        overlap.every((f) => f.text && same(f.identity, first.identity)) &&
+        /(?:^| )(?:je|j|moi|mon|ma|mes|nous|notre|nos|i|my|we|our) /u.test(statement) &&
+        statement.split(' ').length >= 3 &&
+        !comparableSpeech(overlap.map((f) => f.text).join(' ')).includes(statement);
+      if (!group.valid || !text || (interrupted && !safeInterruption)) {
         discarded[!group.valid ? 'unattributed' : !text ? 'empty' : 'overlap']++;
         continue;
       }
       // « Les lasagnes » ne dit rien seul : la question de Cornelius qui précède sert de
       // contexte à l’extraction, sans jamais devenir une preuve. Elle aussi doit avoir été
       // prononcée pendant la présence confirmée, même si sa transcription arrive plus tard.
-      const precededBy = capture.fragments
-        .filter(
-          (f) =>
-            f.role === 'assistant' &&
-            f.text &&
-            f.start >= after &&
-            f.end <= first.start &&
-            same(f.identity, first.identity) &&
-            this.attributable(capture, f),
-        )
-        .map((f) => f.text)
-        .join('')
-        .trim()
-        .slice(-assistantContextCharacters);
+      const precededBy = interrupted
+        ? ''
+        : capture.fragments
+            .filter(
+              (f) =>
+                f.role === 'assistant' &&
+                f.text &&
+                f.start >= after &&
+                f.end <= first.start &&
+                same(f.identity, first.identity) &&
+                this.attributable(capture, f),
+            )
+            .map((f) => f.text)
+            .join('')
+            .trim()
+            .slice(-assistantContextCharacters);
       turns.push({
         id: randomUUID(),
         ...first.identity!,

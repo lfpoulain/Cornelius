@@ -263,6 +263,7 @@ test('couleur et blanc d’une lumière : envoyés, relus et confirmés', async 
     'brightnessPct',
     'rgbColor',
     'colorTempKelvin',
+    'additionalEntityIds',
   ]);
 
   const red = await f.home.run(
@@ -609,6 +610,59 @@ test('un appareil qui remonte son état en différé est quand même confirmé',
   assert.ok(Date.now() - started >= 500);
 });
 
+test('la voix peut piloter trois cibles explicites en un appel, sans élargir la sélection', async (t) => {
+  const f = await fixture(t);
+  const ids = ['light.salon', 'switch.bureau', 'light.default'];
+  f.select(ids);
+  const control = f.home.tools()[0]!;
+  assert.match(JSON.stringify(control.parameters), /additionalEntityIds/);
+  for (const extra of [
+    ['light.cachee'],
+    ['light.salon'],
+    ['light.default', 'light.default'],
+    [],
+    ['lock.porte'],
+    'all',
+  ]) {
+    const result = await f.home.run({ ...command(), additionalEntityIds: extra }, signal());
+    assert.equal(result.status, 'failed');
+  }
+  const group = { ...command(), additionalEntityIds: ids.slice(1) };
+  assert.equal((await f.home.run({ ...group, brightnessPct: 20 }, signal())).status, 'failed');
+  assert.equal((await f.home.runManual(group, signal())).status, 'failed');
+  assert.equal(f.fake.calls.length, 0);
+  const result = await f.home.run(group, signal());
+  assert.equal(result.status, 'succeeded');
+  assert.equal(result.result?.confirmed, true);
+  assert.deepEqual(f.fake.calls.map((call) => call.body.entity_id).sort(), [...ids].sort());
+  assert.ok(f.fake.calls.every((call) => call.path.endsWith('/turn_on')));
+  const single = await f.home.run(
+    { ...command('light.salon', 'turn_off'), additionalEntityIds: null },
+    signal(),
+  );
+  assert.equal(single.result?.confirmed, true);
+  assert.equal(f.fake.calls.length, 4);
+});
+
+test('le bilan de groupe distingue la transmission de la confirmation de chaque appareil', async (t) => {
+  const f = await fixture(t, 10);
+  f.select();
+  f.fake.options.apply = false;
+  f.fake.states.get('light.salon')!.state = 'on';
+  const result = await f.home.run(
+    { ...command(), additionalEntityIds: ['switch.bureau'] },
+    signal(),
+  );
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.result?.accepted, true);
+  assert.equal(result.result?.confirmed, false);
+  assert.deepEqual(
+    (result.result?.devices as { confirmed: boolean }[]).map((d) => d.confirmed),
+    [true, false],
+  );
+  assert.equal(f.fake.calls.length, 2);
+});
+
 test('un accusé HTTP ne devient jamais une confirmation fictive', async (t) => {
   const f = await fixture(t);
   f.select();
@@ -616,6 +670,7 @@ test('un accusé HTTP ne devient jamais une confirmation fictive', async (t) => 
   const result = await f.home.run(command(), signal());
   assert.equal(result.result?.accepted, true);
   assert.equal(result.result?.confirmed, false);
+  assert.equal(result.status, 'unknown');
   assert.match(result.summary, /non confirmé/);
   f.fake.options.serviceStatus = 500;
   const failed = await f.home.run(command(), signal());

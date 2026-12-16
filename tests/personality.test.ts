@@ -12,7 +12,7 @@ import {
 } from '../shared/personality.js';
 
 test('Localive reçoit une seule fois les préférences et distingue une nouvelle capture du suivi', () => {
-  const tools = ['vision__look', 'date__difference', 'conversation__end'].map((name) => ({
+  const tools = ['vision__look', 'conversation__end'].map((name) => ({
     name,
     description: name,
     parameters: {},
@@ -54,9 +54,9 @@ test('Localive reçoit une seule fois les préférences et distingue une nouvell
       local,
       /Tu aides Cornelius|délègue|Réponds au présent|Présente deux options|memory__recall|http__send/,
     );
-    assert.equal(local.includes('speak_summary'), provider === 'localive');
+    assert.doesNotMatch(local, /speak_summary|date__difference/);
     assert.match(local, /Et là.*nouvelle capture.*vision__look/);
-    assert.match(local, /date__difference/);
+    assert.match(local, /uniquement la date/);
     assert.match(local, /À demain/);
     assert.doesNotMatch(
       local,

@@ -41,7 +41,11 @@ Dans **Modèle de conversation**, **Attendre la réponse avant de réécouter** 
 - **Une seule conversation**. La case de Cornelius décide. Décochez-la pour pouvoir interrompre la réponse, même si la pause est activée dans Localive.
 - **Plusieurs conversations sur le même serveur**. Si la pause est activée dans **Localive → Conversation**, elle s’impose à tous. Sinon, chaque client conserve son choix. Dès qu’il reste une seule conversation, son réglage reprend la main. Un miroir au repos ne compte pas.
 
+Micro ouvert, vous pouvez poser une nouvelle question pendant la lecture. Localive baisse le volume puis attend environ une demi-seconde de silence pour valider l’interruption. Si Parakeet est déjà actif et reconnaît à temps un « stop » isolé, la lecture s’arrête sans réponse supplémentaire.
+
 Pendant la pause, Localive ignore les voix, même « stop », jusqu’à la fin de la lecture. Le miroir affiche « Écoute en pause » puis « À l’écoute » si Localive lui indique l’état du micro. Les anciennes versions de Cornelius ou de Localive conservent la priorité du serveur même avec une seule conversation. Mettez les deux applications à jour pour bénéficier du choix automatique.
+
+Lorsque la recherche Web est autorisée, Localive peut vérifier une date de naissance ou de décès d’une personnalité publique dans les résultats. Si la date reste invérifiable, il peut le signaler. Une fois la réponse donnée, l’accusé de réception de la carte ne déclenche plus de deuxième réponse.
 
 Les [annonces de Home Assistant](home-assistant.md) sont indisponibles avec ce choix. La version vérifiée de Localive fournit la conversation Live sans route de synthèse de texte seul. Cornelius ne transfère pas ces annonces à un autre service.
 

@@ -15,8 +15,7 @@ import type { ConnectClientEvent, ConnectServerEvent } from 'openai/resources/li
 import type { LiveCreateResponse } from 'openai/resources/live/live';
 import type { DisplayCard, ImageCard, LunaCardRequest, Scope } from '../../shared/types.js';
 import { toolFailure, type ToolResult } from '../../shared/addons.js';
-import { defaultTimeZone, type AddonReadOutcome } from '../addons/runtime.js';
-import { calculateDates, dateDifferenceTool } from '../date-difference.js';
+import type { AddonReadOutcome } from '../addons/runtime.js';
 import type { SessionController, SessionTransport } from '../controller.js';
 import { SATELLITE_VOLUME_TOOL, satelliteVolumeTool } from '../satellite-volume.js';
 import {
@@ -395,7 +394,6 @@ export class LiveTransport implements SessionTransport {
       imageGeneration?: ImageGenerationToolBridge;
       mail?: MailToolBridge;
       alarms?: AlarmsToolBridge;
-      timeZone?: string;
       player?: PlayerBridge;
       playerOutputs?: PlayerOutputsBridge;
       personality?: (profileId: string | null) => PersonalityPreferences;
@@ -797,7 +795,6 @@ export class LiveTransport implements SessionTransport {
       ...(this.integrations.imageGeneration?.tools() ?? []),
       ...(this.integrations.mail?.tools(profileId) ?? []),
       ...(this.integrations.alarms?.tools(profileId) ?? []),
-      dateDifferenceTool,
       // Mode voix compris : la caméra s’allume pendant la conversation pour regarder.
       ...(this.vision?.tools() ?? []),
       ...(this.memory?.tools() ?? []),
@@ -1275,7 +1272,12 @@ export class LiveTransport implements SessionTransport {
       return;
     }
     if (event.type === 'session.input_transcript.delta' && object(event).memory_only === true) {
-      if (!active.closing && active.transcription) this.memory?.transcript(active.scope, event);
+      if (!active.closing && active.transcription)
+        this.memory?.transcript(
+          active.scope,
+          event,
+          active.localive && object(event).overlap_checked === true,
+        );
       return;
     }
     if (event.type === 'session.input_transcript.delta') active.heardUserTranscript = true;
@@ -1719,28 +1721,6 @@ export class LiveTransport implements SessionTransport {
       if (this.integrations.alarms?.handles(name)) {
         this.beginTool(active, delegation);
         this.runAlarms(active, delegation, item.call_id, name, args);
-        return;
-      }
-      if (name === dateDifferenceTool.name) {
-        this.beginTool(active, delegation);
-        const { tool, card } = calculateDates(
-          args,
-          this.now(),
-          this.integrations.timeZone ?? defaultTimeZone,
-        );
-        if (
-          card &&
-          !active.satelliteId &&
-          !active.closing &&
-          !active.finalized &&
-          this.controller.showCard(active.scope, item.call_id, card, this.now() + 60_000)
-        ) {
-          const displayed = this.controller.displayedCards()[0];
-          if (displayed)
-            this.rememberTurnCard(active, countKey, 'module', displayed.id, cardTokens(card));
-        }
-        this.sendItem(active, item.call_id, tool);
-        this.finishTool(active, delegation);
         return;
       }
       if (name === PLAYER_CONTROL_TOOL && this.integrations.player) {

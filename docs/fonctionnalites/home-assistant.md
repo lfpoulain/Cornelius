@@ -14,6 +14,12 @@ Home Assistant est un logiciel de domotique installé à part. Cornelius s’y c
 
 Un appareil ajouté ensuite dans Home Assistant apparaît tout seul dans la liste, marqué **Nouveau**, avec un compteur au-dessus de la liste, jusqu’au prochain enregistrement de la sélection. Seul ce choix des appareils vaut examen : changer les autorisations ou reconnecter la même adresse ne fait pas disparaître le repère, et les nouveaux appareils restent affichés avec « Afficher uniquement la sélection ». Un appareil déjà coché n’est jamais nouveau. Il n’est jamais utilisable avant d’être coché. Le journal note une fois chaque nouvel appareil, « Nouvel appareil Home Assistant à cocher », y compris ceux ajoutés pendant une coupure ou un arrêt de Cornelius.
 
+Vous pouvez dire « Éteins la lampe du salon et la prise du bureau ». Cornelius peut grouper jusqu’à dix lumières ou prises autorisées pour le même allumage ou la même extinction. Nommez les cibles si leur emplacement prête à confusion. Le réglage de la couleur et de la luminosité reste individuel.
+
+Cornelius vérifie la liste avant d’envoyer les commandes puis relit chaque état. Le changement peut être partiel si un appareil ne répond pas. Vérifiez son état dans Home Assistant avant de réessayer.
+
+Avec Localive, si Parakeet transcrit déjà la demande pour la mémoire ou le débogage, il permet aussi de vérifier le sens de l’ordre avant l’envoi. En cas de contradiction entre « éteindre » et « allumer », Localive demande une précision. Cette vérification supplémentaire ne démarre pas la transcription.
+
 Dans Home Assistant, un « switch » peut piloter autre chose qu’une prise, et un script peut faire n’importe quoi. Ne cochez que les appareils et scripts que Cornelius doit vraiment commander.
 
 La configuration est commune au foyer. La carte **Home Assistant** se trouve dans la rubrique **Modules**, groupe « Maison ». Elle s’affiche quand **Sources de** vaut « Tout le monde » ou « Le foyer ».

@@ -13,7 +13,9 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 - **Membres du foyer.** Chaque fiche réunit les boutons **Visage** et **Voix**, le style et les repères de la personne. Les fenêtres s’ouvrent sans lancer d’enregistrement. Le crayon permet de renommer la personne et la corbeille demande confirmation avant de supprimer son profil.
 - **Personnalisation.** **Personnaliser Cornelius** regroupe le style et les consignes du foyer. Les réglages communs de reconnaissance vocale se trouvent dans **Quand il écoute**. Les anciens liens vers un prénom ouvrent sa fiche.
 - **Conversation.** Un style personnalisé remplace le ton et la longueur par défaut. Localive reçoit un seul texte et apporte déjà ses règles pour les outils. Une règle supplémentaire est facultative et partagée avec Grok et Mistral. GPT-Live garde deux consignes pour la voix et les tâches déléguées. Les textes personnalisés sont conservés.
-- **Durées.** Cornelius peut calculer l’écart exact entre deux dates et afficher le résultat sur le miroir.
+- **Dates.** Une question sur une date ne lance plus de calcul de durée ni de carte de décompte.
+- **Home Assistant.** Les allumages et extinctions peuvent viser plusieurs appareils autorisés. Le bilan distingue les commandes transmises des états confirmés.
+- **Mémoire.** Une déclaration personnelle qui interrompt le miroir peut être prise en compte après vérification de l’écho par Localive.
 - **Informations permanentes.** Les modules ont des en-têtes alignés. L’heure du relevé accompagne le titre et les horaires de transport restent en face de leur destination.
 - **Fournisseurs vocaux.** Dans **Modèle de conversation**, choisissez le fournisseur en cliquant sur son logo ou son nom. Le changement reste à valider avec **Utiliser**.
 - **Administration simplifiée.** La mise en route affiche les étapes restantes. Le catalogue s’ouvre depuis **Modules → Installer**. Le son d’ouverture rejoint **Micro et haut-parleurs** et les délais de présence rejoignent **Caméra et reconnaissance**. Dans **Membres du foyer**, vous pouvez créer un profil sans réveiller la caméra.

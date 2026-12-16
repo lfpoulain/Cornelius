@@ -114,7 +114,7 @@ test('satellite : session Live sur WebSocket, voix seule, sans navigateur ni cam
       ? (session.delegation.responses.tools ?? []).map((tool) => ('name' in tool ? tool.name : ''))
       : [];
   assert.equal(tools.includes('ui__show_luna_card'), false);
-  assert.ok(tools.includes('date__difference'));
+  assert.ok(!tools.includes('date__difference'));
   assert.equal(
     tools.some((name) => /^(vision|image|memory)__/u.test(name)),
     false,
