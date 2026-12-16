@@ -33,7 +33,7 @@ export function WaitForReplyField({ enabled, run }: { enabled: boolean; run: Run
           void run(
             next
               ? 'Dès la prochaine conversation, l’écoute reprendra à la fin de chaque réponse.'
-              : 'Pause désactivée pour la prochaine conversation. Localive peut encore l’imposer.',
+              : 'Dès la prochaine conversation, vous pourrez interrompre Cornelius s’il est seul sur Localive.',
             () => api.waitForReply(next),
             { key: 'wait-for-reply', payload: { enabled: next } },
           );
@@ -45,8 +45,11 @@ export function WaitForReplyField({ enabled, run }: { enabled: boolean; run: Run
           <span className="admin-checkbox" aria-hidden="true" />
         </span>
         <span className="admin-mode-detail" id="wait-for-reply-detail">
-          Localive ignore les voix, même « stop », pendant la réflexion et jusqu’à la fin de la
-          lecture. Pour pouvoir l’interrompre, désactivez aussi cette pause dans Localive.
+          {enabled
+            ? 'Pendant la réflexion et la lecture, Cornelius ignore les voix, même « stop ».'
+            : 'Vous pouvez interrompre Cornelius pendant sa réponse.'}{' '}
+          Si plusieurs conversations utilisent Localive en même temps, Localive peut imposer la
+          pause.
         </span>
       </span>
     </label>

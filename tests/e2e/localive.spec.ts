@@ -63,8 +63,17 @@ test('Localive se choisit directement, sans clé, avec ses voix et sans remplace
     await use.click();
     await expect(use).toHaveCount(0);
     await expect(provider).toBeChecked();
-    await expect(page.getByLabel('Attendre la réponse avant de réécouter')).toBeVisible();
+    const pause = page.getByLabel('Attendre la réponse avant de réécouter');
+    await expect(pause).toBeVisible();
+    await expect(pause).toHaveAccessibleDescription(/plusieurs conversations/);
+    const initial = await pause.isChecked();
+    // La case reflète la valeur renvoyée par le serveur après l’enregistrement.
+    await pause.click();
+    await expect(pause).toBeChecked({ checked: !initial });
     await page.reload();
+    await expect(pause).toBeChecked({ checked: !initial });
+    await pause.click();
+    await expect(pause).toBeChecked({ checked: initial });
     await expect(provider).toBeChecked();
     await expect(url).toHaveValue(baseUrl + '/v1');
     await expect(choice).toHaveValue('male');

@@ -46,9 +46,8 @@ export interface LiveFeatures {
   /** Formules de fin propres au foyer, données au modèle avec l’outil conversation__end. */
   endPhrases?: string[];
   /**
-   * Localive : ignorer le micro de la fin de la demande à la fin de la lecture. Option propre
-   * à Localive (`session.localive.wait_for_reply`), à ne jamais envoyer à OpenAI ; absente :
-   * rien n’est envoyé et le réglage du serveur s’applique.
+   * Demande de pause du micro, jamais transmise à OpenAI. Quand Localive est identifié,
+   * la case du miroir décide pour une conversation seule. À plusieurs le serveur a priorité.
    */
   waitForReply?: boolean;
   /** Transcription utilisateur demandée par la mémoire ou le diagnostic, uniquement sur Localive. */
@@ -57,7 +56,15 @@ export interface LiveFeatures {
 }
 
 /** Les outils sont à la racine pour Localive et les adaptateurs directs. */
-type LiveConfiguration = MediaSessionConfig & { tools?: ResponsesDelegationConfig['tools'] };
+type LiveConfiguration = MediaSessionConfig & {
+  tools?: ResponsesDelegationConfig['tools'];
+  localive?: {
+    wait_for_reply?: boolean;
+    wait_for_reply_scope?: 'solo';
+    transcription?: boolean;
+    metrics?: boolean;
+  };
+};
 export function liveConfiguration(
   extraTools: { name: string; description: string; parameters: Record<string, unknown> }[] = [],
   personality?: PersonalityPreferences,
@@ -134,12 +141,14 @@ export function liveConfiguration(
   }
   // Absente du type OpenAI : Localive la lit dans session.start (WebSocket comme WebRTC).
   if (features.waitForReply !== undefined || features.transcription !== undefined)
-    Object.assign(config, {
-      localive: {
-        ...(features.waitForReply !== undefined && { wait_for_reply: features.waitForReply }),
-        ...(features.transcription !== undefined && { transcription: features.transcription }),
-        ...(features.metrics && { metrics: true }),
-      },
-    });
+    config.localive = {
+      ...(features.waitForReply !== undefined && {
+        wait_for_reply: features.waitForReply,
+        // Les anciennes versions envoyaient false même sans préférence du client.
+        ...(features.provider === 'localive' && { wait_for_reply_scope: 'solo' }),
+      }),
+      ...(features.transcription !== undefined && { transcription: features.transcription }),
+      ...(features.metrics && { metrics: true }),
+    };
   return config;
 }

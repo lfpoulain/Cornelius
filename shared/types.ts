@@ -159,7 +159,7 @@ export interface MirrorState {
   /** Formules de fin propres au foyer, en plus de celles reconnues d’office. */
   endPhrases?: string[];
   /**
-   * Demande de pause du micro jusqu’à la fin de la lecture. Localive peut aussi l’imposer.
+   * Pause du micro pendant la réponse. Localive peut l’imposer si plusieurs sessions coexistent.
    */
   waitForReply?: boolean;
   /** Mode voix : la caméra s’allume au mot d’appel pour reconnaître la personne. */

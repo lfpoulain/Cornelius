@@ -563,7 +563,7 @@ export async function createApp(
       playerOutputs: playerOutputsBridge,
       personality: (id) => personality.get(id),
       delegationModel,
-      // Localive peut aussi imposer la pause. Ne jamais transmettre cette option à OpenAI.
+      // Localive peut imposer la pause en cas de partage. Ne rien transmettre à OpenAI.
       waitForReply: () =>
         voice.provider === 'localive' || usesCompatibleServer()
           ? controller.isWaitForReply()

@@ -36,7 +36,12 @@ Le **Style du foyer** suffit pour choisir le ton et la longueur des réponses. P
 
 **Changer de serveur.** Saisissez d’abord la nouvelle adresse puis son jeton si nécessaire. Modifier l’adresse efface la saisie du jeton. Le nouveau serveur ne reçoit jamais celui du précédent. Vous pouvez vérifier la connexion puis annuler sans modifier la configuration enregistrée. Après validation, la nouvelle adresse et son accès remplacent les précédents. Si vous avez défini `LOCALIVE_API_KEY` dans le fichier `.env`, ce jeton reste réservé à l’adresse de Localive enregistrée à sa première lecture.
 
-Avec **Attendre la réponse avant de réécouter**, Localive ignore toutes les voix, même « stop », jusqu’à la fin de la lecture. Le miroir affiche « Écoute en pause » puis « À l’écoute » si Localive lui indique l’état du micro. Pour interrompre la réponse, désactivez cette attente dans Cornelius et dans Localive. Le choix de Cornelius prend effet à la prochaine conversation.
+Dans **Modèle de conversation**, **Attendre la réponse avant de réécouter** règle la pause du miroir. Cornelius transmet ce choix à Localive au début de chaque conversation, sans modifier la configuration du serveur.
+
+- **Une seule conversation**. La case de Cornelius décide. Décochez-la pour pouvoir interrompre la réponse, même si la pause est activée dans Localive.
+- **Plusieurs conversations sur le même serveur**. Si la pause est activée dans **Localive → Conversation**, elle s’impose à tous. Sinon, chaque client conserve son choix. Dès qu’il reste une seule conversation, son réglage reprend la main. Un miroir au repos ne compte pas.
+
+Pendant la pause, Localive ignore les voix, même « stop », jusqu’à la fin de la lecture. Le miroir affiche « Écoute en pause » puis « À l’écoute » si Localive lui indique l’état du micro. Les anciennes versions de Cornelius ou de Localive conservent la priorité du serveur même avec une seule conversation. Mettez les deux applications à jour pour bénéficier du choix automatique.
 
 Les [annonces de Home Assistant](home-assistant.md) sont indisponibles avec ce choix. La version vérifiée de Localive fournit la conversation Live sans route de synthèse de texte seul. Cornelius ne transfère pas ces annonces à un autre service.
 

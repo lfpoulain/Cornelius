@@ -576,7 +576,7 @@ export class LiveTransport implements SessionTransport {
     if (active.gateway === this.gateway) this.integrations.onLocaliveDetected?.();
     // Localive conserve les champs absents d'une mise à jour. Effacer explicitement
     // le texte de délégation reçu avant l'identification de la passerelle.
-    const { instructions, tools } = this.configuration(
+    const { instructions, tools, localive } = this.configuration(
       active.toolsProfileId,
       !!active.satelliteId,
       this.controller.activeProfile()?.id ?? null,
@@ -584,6 +584,8 @@ export class LiveTransport implements SessionTransport {
     const update = {
       instructions,
       tools,
+      // Une ancienne adresse Live ne connaît le mode solo qu'après identification de Localive.
+      ...(localive?.wait_for_reply_scope && { localive }),
       delegation: { type: 'responses' as const, responses: { instructions: '' } },
     };
     this.deliver(active, { type: 'session.update', session: update });

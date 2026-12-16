@@ -621,7 +621,7 @@ test('attendre la réponse : réglage enregistré, envoyé à un serveur personn
     payload: { baseUrl: 'http://192.168.1.60:8787/v1' },
   });
   assert.deepEqual(sent(), { wait_for_reply: true });
-  // Décoché, Cornelius l’envoie aussi : le réglage par défaut de Localive ne s’applique pas.
+  // Cornelius transmet aussi false. Localive reste libre d’imposer la pause à tous ses clients.
   f.controller.setWaitForReply(false);
   assert.deepEqual(sent(), { wait_for_reply: false });
 });

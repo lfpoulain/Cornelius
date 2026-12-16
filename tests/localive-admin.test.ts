@@ -225,12 +225,17 @@ test('Le passage à Localive et le retour à OpenAI préservent la voix, le serv
     const config = f.configuration(satellite);
     assert.equal(config.model, 'gpt-live-1');
     assert.equal(config.audio?.output?.voice, 'male');
-    assert.deepEqual(config.localive, { wait_for_reply: true });
+    assert.deepEqual(config.localive, { wait_for_reply: true, wait_for_reply_scope: 'solo' });
     assert.notEqual(
       config.delegation?.type === 'responses' && config.delegation.responses.model,
       'modele-historique',
     );
   }
+  f.controller.setWaitForReply(false);
+  assert.deepEqual(f.configuration().localive, {
+    wait_for_reply: false,
+    wait_for_reply_scope: 'solo',
+  });
   assert.equal(f.controller.getSpeechVoice(), 'marin');
   assert.equal((await f.read('/api/admin/announce')).supported, false);
   assert.deepEqual(await f.read(endpointUrl), endpoint.json());

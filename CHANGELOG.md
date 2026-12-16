@@ -8,6 +8,7 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ### V1 en bêta
 
+- **Pause du micro avec Localive.** Quand une seule conversation est ouverte, la case de Cornelius suffit. À plusieurs, la pause imposée par Localive reste prioritaire. Cette règle demande une version à jour des deux applications.
 - **Pochettes Home Assistant.** Le miroir affiche la pochette et les informations du morceau quand un lecteur coché les fournit ([#97](https://github.com/lfpoulain/Cornelius/pull/97), par [cynik37](https://github.com/cynik37)).
 - **Membres du foyer.** Chaque fiche réunit les boutons **Visage** et **Voix**, le style et les repères de la personne. Les fenêtres s’ouvrent sans lancer d’enregistrement. Le crayon permet de renommer la personne et la corbeille demande confirmation avant de supprimer son profil.
 - **Personnalisation.** **Personnaliser Cornelius** regroupe le style et les consignes du foyer. Les réglages communs de reconnaissance vocale se trouvent dans **Quand il écoute**. Les anciens liens vers un prénom ouvrent sa fiche.

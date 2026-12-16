@@ -1569,6 +1569,7 @@ test('un serveur compatible reconnu comme Localive est identifié dans le journa
   const f = fixture(t, {
     integrations: {
       isLocalive: () => detected,
+      waitForReply: () => false,
       onLocaliveDetected: () => {
         detected = true;
       },
@@ -1594,6 +1595,12 @@ test('un serveur compatible reconnu comme Localive est identifié dans le journa
   assert.ok('instructions' in update.session && typeof update.session.instructions === 'string');
   assert.match(update.session.instructions, /date__difference/);
   assert.doesNotMatch(update.session.instructions, /Delegation policy|délègue/);
+  assert.ok('localive' in update.session);
+  assert.deepEqual(update.session.localive, {
+    wait_for_reply: false,
+    wait_for_reply_scope: 'solo',
+    transcription: false,
+  });
   assert.deepEqual(update.session.delegation, {
     type: 'responses',
     responses: { instructions: '' },
