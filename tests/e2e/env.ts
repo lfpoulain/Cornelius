@@ -30,6 +30,3 @@ export async function addMember(page: Page, name: string) {
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   await page.locator('.profile-row').getByText(name, { exact: true }).waitFor();
 }
-export async function openMember(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Gérer ' + name, exact: true }).click();
-}

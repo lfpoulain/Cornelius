@@ -48,7 +48,7 @@ Cette page définit les mots employés dans l’administration, la documentation
 
 **Regard.** Une personne « regarde » le miroir quand son visage est tourné vers lui et assez proche. Le regard peut ouvrir la conversation.
 
-**Repères.** Ce qu’une personne déclare dans **Personnaliser Cornelius** pour l’aider à comprendre ses demandes (« mon bureau, c’est Pivoine »). À ne pas confondre avec les souvenirs. Voir [La personnalité](../fonctionnalites/personnalite.md).
+**Repères.** Ce qu’une personne déclare dans **Membres du foyer → Style et repères** pour l’aider à comprendre ses demandes (« mon bureau, c’est Pivoine »). À ne pas confondre avec les souvenirs. Voir [La personnalité](../fonctionnalites/personnalite.md).
 
 **Silero.** Modèle local qui détecte quand quelqu’un parle, pour savoir quand Cornelius doit écouter ou se taire.
 

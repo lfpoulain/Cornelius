@@ -20,7 +20,7 @@ export function usePersonDrafts() {
   const confirmChange = useCallback(
     () =>
       drafts.current.size === 0 ||
-      window.confirm('Changer de personne et abandonner les modifications non enregistrées ?'),
+      window.confirm('Abandonner les modifications non enregistrées de cette personne ?'),
     [],
   );
   return { register, confirmChange };

@@ -4,11 +4,10 @@ Cette page explique comment régler le caractère de Cornelius pour toute la mai
 
 ## Où se trouve le réglage
 
-Dans l’administration, ouvrez **Personnaliser Cornelius**. Dans **Membres du foyer**, choisissez **Gérer → Personnaliser** sur la ligne de la personne. Pour le style commun, cliquez sur **Style du foyer** sous la liste.
+- Pour toute la maison, ouvrez **Personnaliser Cornelius → Style du foyer**.
+- Pour une personne, ouvrez **Membres du foyer → Style et repères** sur sa fiche, sous **Visage** et **Voix**. Lorsqu’il n’y a qu’une personne, les champs sont déjà visibles.
 
-En haut de la page, sélectionnez **Tout le foyer** pour le style commun ou un **prénom** pour les réglages de cette personne. Une coche indique votre choix. Si vous n’avez pas encore de profil, **Ajouter une personne au foyer** ouvre la rubrique **Membres du foyer**.
-
-Changer de sélection affiche les réglages enregistrés. Pour éviter de perdre une saisie, Cornelius verrouille la sélection tant que vous n’avez pas choisi **Enregistrer** ou **Annuler**.
+**Enregistrer** applique le style et les repères de cette personne en une fois. Si vous changez de fiche avec un brouillon en cours, Cornelius demande confirmation avant de l’abandonner.
 
 ## Le caractère par défaut
 
@@ -18,13 +17,13 @@ Cornelius prononce les heures, les dates et les nombres à la française. Il cha
 
 ## Le style du foyer
 
-Sélectionnez **Tout le foyer**. Dans **Style du foyer**, décrivez le ton, l’humour et la longueur des réponses. Ce style concerne aussi les visiteurs. Si vous laissez le champ vide, Cornelius garde son caractère par défaut.
+Dans **Personnaliser Cornelius → Style du foyer**, décrivez le ton, l’humour et la longueur des réponses. Ce style concerne aussi les visiteurs. Si vous laissez le champ vide, Cornelius garde son caractère par défaut.
 
 Les boutons sous le texte ajoutent une idée au brouillon. Choisir **Tutoiement** remplace **Vouvoiement**, et inversement. Pour effacer le style commun, choisissez **Revenir au caractère par défaut**, puis **Enregistrer**.
 
 ## Le style d’une personne
 
-Sélectionnez un prénom, par exemple Camille. **Style de Camille** permet de personnaliser ses réponses. Le style du foyer reste visible en lecture seule si vous en avez défini un. Vous pouvez déplier le texte s’il est long.
+Dans **Membres du foyer**, ouvrez **Style et repères** sur la fiche de Camille. Décrivez le ton souhaité dans **Style de Camille** ou dépliez **Idées de style** pour ajouter une suggestion.
 
 Les préférences de Camille complètent le style commun et sont prioritaires en cas de désaccord. Si le foyer demande le tutoiement, vous pouvez écrire « Vouvoie-moi » pour Camille. Les autres personnes continueront d’être tutoyées. **Revenir au style du foyer** efface uniquement le style personnel.
 
@@ -41,11 +40,11 @@ Cornelius utilise ces repères seulement lorsqu’il a accès aux données du pr
 
 Les repères ne donnent accès à aucun appareil supplémentaire. Pour piloter la maison, Cornelius choisit parmi les appareils déjà autorisés dans Home Assistant ou demande une précision.
 
-Le bouton **Effacer les repères** vide le champ ; enregistrez ensuite pour confirmer. Le bouton **Voir ce que Cornelius a retenu** mène à la mémoire de la personne.
+**Effacer les repères** vide le champ. Enregistrez ensuite pour confirmer. Le lien **Voir la mémoire** mène aux souvenirs de la personne.
 
 ## Priorités et limites
 
-- Chaque champ accepte 4 000 caractères au plus. Un compteur l’indique sous le champ.
+- Chaque champ accepte 4 000 caractères au plus. Un compteur apparaît pendant la saisie.
 - Le style règle la manière de parler. Il ne change jamais les règles de silence, la confidentialité ni les confirmations demandées avant une action.
 - Ces textes sont des préférences déclarées, pas des faits observés ni des souvenirs.
 - Cornelius les transmet au modèle de conversation et, si la délégation est active, au modèle chargé des recherches et des actions.
@@ -58,7 +57,7 @@ Si une conversation est en cours avec la personne concernée (ou avec n’import
 
 ## Ce que Cornelius reçoit
 
-Pour changer le ton, le tutoiement ou la longueur des réponses, utilisez **Style du foyer** ou le style d’une personne. Vous n’avez rien à recopier dans **Ce que Cornelius reçoit**. Cette section permet de lire le texte envoyé et, avec **Tout le foyer**, d’ajuster l’utilisation des outils.
+Pour changer le ton, le tutoiement ou la longueur des réponses, utilisez **Style du foyer** ou le style d’une personne. Vous n’avez rien à recopier dans **Ce que Cornelius reçoit**. Ouvrez **Personnaliser Cornelius → Ce que Cornelius reçoit** pour consulter et modifier les consignes communes.
 
 - Avec **Localive**, le même modèle dialogue et appelle les outils. Cornelius envoie un seul texte avec le style applicable. Localive apporte ses règles pour clarifier une cible, appeler un outil et en attendre le résultat. Si vous avez une préférence supplémentaire, choisissez **Ajouter une règle pour les outils**. Par exemple, « Pour un trajet, vérifie aussi les perturbations. » Pour revenir au fonctionnement habituel, cliquez sur **Retirer la règle**, puis **Enregistrer**.
 - Avec **Grok et Mistral**, la **Consigne pour les outils** contient des indications par défaut. Une règle personnalisée est partagée avec Localive.
@@ -68,7 +67,7 @@ Les deux modes gardent leurs propres textes. Lors de la mise à jour, Cornelius 
 
 Pour les champs avec un texte par défaut, cliquez sur **Rétablir par défaut** puis **Enregistrer** pour retrouver le texte fourni par Cornelius et ses futures mises à jour. Le style, les repères personnels et les consignes de l’autre mode restent en place. **Annuler** abandonne les changements en attente.
 
-L’aperçu montre ce que le miroir envoie pour le profil sélectionné, avec les consignes enregistrées et les outils autorisés. Cornelius garde le contrôle des autorisations et confirmations. [Localive](fournisseur-vocal.md#utiliser-localive) ajoute ses règles et le contexte du moment. La reconnaissance d’une personne et les résultats des outils peuvent ensuite modifier le contexte.
+L’aperçu montre les consignes enregistrées et les outils du foyer. Le style personnel et les repères s’ajoutent pendant la conversation lorsque les conditions de reconnaissance le permettent. Cornelius garde le contrôle des autorisations et confirmations. [Localive](fournisseur-vocal.md#utiliser-localive) ajoute ses règles et le contexte du moment. La reconnaissance d’une personne et les résultats des outils peuvent ensuite modifier le contexte.
 
 Les fichiers qui construisent ces textes sont décrits dans [Les prompts](../developpement/prompts.md).
 

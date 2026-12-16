@@ -2,7 +2,7 @@ import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { crc32, deflateSync } from 'node:zlib';
 import type { AmbientDisplay } from '../../shared/addons';
 import type { DisplayCard, StateEvent } from '../../shared/types';
-import { addMember, login, openMember, origin, screenshots } from './env';
+import { addMember, login, origin, screenshots } from './env';
 
 /** État simulé du miroir : /api/state et le WebSocket servent le même instantané. */
 async function mirrorFixture(page: Page, change: (state: StateEvent['state']) => void) {
@@ -277,8 +277,7 @@ test('le miroir garde son orbe centré et propose uniquement l’activation init
     await page.setViewportSize({ width: 1440, height: 1000 });
 
     const robin = admin.locator('.profile-row').filter({ hasText: 'Robin' });
-    await openMember(admin, 'Robin');
-    await admin.getByRole('menuitem', { name: 'Supprimer Robin', exact: true }).click();
+    await robin.getByRole('button', { name: 'Supprimer Robin', exact: true }).click();
     await robin.getByRole('button', { name: 'Supprimer Robin définitivement' }).click();
     await expect(admin.getByText('Robin', { exact: true })).toHaveCount(0);
     expect(pageErrors).toEqual([]);

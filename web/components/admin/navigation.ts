@@ -47,14 +47,14 @@ export const sections = [
     icon: SlidersHorizontal,
     group: 'Conversation',
     label: 'Personnaliser Cornelius',
-    description: 'Choisissez le style du foyer ou adaptez les réponses à une personne.',
+    description: 'Réglez le style et les consignes de conversation pour tout le foyer.',
   },
   {
     id: 'profiles',
     icon: Users,
     group: 'Les personnes',
     label: 'Membres du foyer',
-    description: 'Sélectionnez Visage ou Voix pour configurer la reconnaissance d’une personne.',
+    description: 'Réglez la reconnaissance, le style et les repères de chaque personne.',
   },
   {
     id: 'memory',
@@ -159,9 +159,10 @@ export function readLocation(address = location.hash) {
   } catch {
     hash = '';
   }
-  // Les anciens favoris de la carte des clés ouvrent le formulaire correspondant.
-  const redirect =
-    hash === 'access/annonces'
+  // Les anciens favoris ouvrent le formulaire correspondant.
+  const redirect = hash.startsWith('personality/personne-')
+    ? 'profiles/' + address.slice('#personality/'.length)
+    : hash === 'access/annonces'
       ? 'modules/annonces'
       : hash === 'access/openai'
         ? 'assistant/openai'

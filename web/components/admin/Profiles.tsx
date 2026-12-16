@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
-  BookOpen,
   ChevronDown,
   ChevronRight,
   Mic,
@@ -9,30 +8,24 @@ import {
   ScanFace,
   SlidersHorizontal,
   Trash2,
-  UserRound,
 } from 'lucide-react';
 import type { DevicesStatus, MirrorState, Profile } from '../../../shared/types';
 import { duplicateNameMessage, sameNameProfile } from '../../../shared/profile-names';
 import { api } from '../../api';
 import type { RunAction } from './types';
-import { plural } from './format';
 import { Field } from './shared';
 import { UnsavedChangesContext, usePersonDrafts, useUnsavedChanges } from './unsaved';
 import { FaceAdvice, faceHref } from './FaceEnrollment';
-import { VoiceRecognitionSettings } from './VoiceEnrollment';
 import { EnrollmentDialog, type EnrollmentTarget } from './EnrollmentDialog';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from '../ui/dropdown-menu';
-import { personHref } from './person-links';
+import { personFromHash, personHref } from './person-links';
+import { Personality } from './Personality';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Alert, AlertDescription } from '../ui/alert';
+
+type ProfileAction = 'rename' | 'delete' | 'preferences';
+type ProfileEditor = { id: string; action: ProfileAction };
 
 type ProfilesProps = {
   state: MirrorState;
@@ -41,19 +34,6 @@ type ProfilesProps = {
   replaceHash: (hash: string) => void;
   onOpenCamera: () => void;
 };
-
-function HouseholdLink() {
-  return (
-    <a
-      className="profile-household"
-      href="#personality"
-      aria-label="Personnaliser Cornelius pour le foyer"
-    >
-      <SlidersHorizontal aria-hidden="true" />
-      Style du foyer
-    </a>
-  );
-}
 
 function NewProfile({
   profiles,
@@ -143,7 +123,6 @@ function NewProfile({
           Le prénom est enregistré sur cet ordinateur. Quand Cornelius reconnaît la personne, il le
           transmet au fournisseur vocal choisi pour l’appeler par son prénom.
         </p>
-        {!profiles.length && <HouseholdLink />}
       </CardContent>
     </Card>
   );
@@ -157,7 +136,14 @@ export function Profiles({ state, status, run, onOpenCamera, replaceHash }: Prof
   const recording = faceId || voiceId;
   const { register, confirmChange } = usePersonDrafts();
   const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<{ id: string; action: 'rename' | 'delete' } | null>(null);
+  const [editing, setEditing] = useState<ProfileEditor | null>(() => {
+    const id =
+      personFromHash('profiles') ??
+      personFromHash('personality') ??
+      (profiles.length === 1 ? profiles[0]?.id : null);
+    return id ? { id, action: 'preferences' } : null;
+  });
+  const [focusContext, setFocusContext] = useState(() => location.hash.endsWith('/reperes'));
   const [dialog, setDialog] = useState<EnrollmentTarget | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -168,13 +154,30 @@ export function Profiles({ state, status, run, onOpenCamera, replaceHash }: Prof
     else if (voiceId) setDialog({ id: voiceId, kind: 'voice' });
   }, [faceId, voiceId]);
 
-  // Le lien de la rubrique Personnaliser ouvre seulement les informations du visage.
+  // Garder les liens directs vers les visages et les anciens favoris de personnalisation.
   const [faceTarget, setFaceTarget] = useState(() => location.hash);
   useEffect(() => {
-    const follow = () => setFaceTarget(location.hash);
+    const follow = (event: HashChangeEvent) => {
+      // L’administration a pu rétablir l’adresse après un refus de quitter la rubrique.
+      if (event.newURL !== location.href) return;
+      if (!location.hash.startsWith('#profiles')) return;
+      if (location.hash.startsWith('#profiles/visage-')) {
+        setFaceTarget(location.hash);
+        return;
+      }
+      const id = personFromHash('profiles');
+      if ((id !== editing?.id || editing?.action !== 'preferences') && !confirmChange()) {
+        replaceHash(
+          editing?.action === 'preferences' ? personHref('profiles', editing.id) : '#profiles',
+        );
+        return;
+      }
+      setFocusContext(location.hash.endsWith('/reperes'));
+      setEditing(id ? { id, action: 'preferences' } : null);
+    };
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
-  }, []);
+  }, [editing, confirmChange, replaceHash]);
   useEffect(() => {
     if (!faceTarget || recording) return;
     const profile = profiles.find((p) => faceHref(p.id) === faceTarget);
@@ -189,13 +192,45 @@ export function Profiles({ state, status, run, onOpenCamera, replaceHash }: Prof
     const row = document.getElementById('profile-' + created);
     if (row) {
       row.scrollIntoView({ block: 'center' });
-      row.querySelector('button')?.focus({ preventScroll: true });
+      row.querySelector<HTMLButtonElement>('.profile-method')?.focus({ preventScroll: true });
       setCreated(null);
     }
   }, [created, profiles]);
   const person = dialog && profiles.find((p) => p.id === dialog.id);
+  function show(next: ProfileEditor | null) {
+    setEditing(next);
+    setFocusContext(false);
+    replaceHash(next?.action === 'preferences' ? personHref('profiles', next.id) : '#profiles');
+  }
   return (
-    <div className="space-y-5">
+    <div className="profiles-page" data-single={profiles.length < 2}>
+      {editing?.action === 'preferences' && !profiles.some((p) => p.id === editing.id) && (
+        <p role="status">Cette personne ne fait plus partie du foyer.</p>
+      )}
+      <FaceAdvice profiles={profiles} status={status} onOpenCamera={onOpenCamera} />
+      {profiles.length > 0 && (
+        <div className="profile-list">
+          <UnsavedChangesContext.Provider value={register}>
+            {profiles.map((profile) => (
+              <ProfileRow
+                key={profile.id}
+                profile={profile}
+                profiles={profiles}
+                perception={perception}
+                run={run}
+                edit={editing?.id === profile.id ? editing.action : null}
+                focusContext={focusContext}
+                onEdit={(action) => {
+                  if (profile.id === editing?.id && action === editing.action) return;
+                  if ((action || editing?.action === 'preferences') && !confirmChange()) return;
+                  show(action ? { id: profile.id, action } : null);
+                }}
+                open={(kind) => setDialog({ id: profile.id, kind })}
+              />
+            ))}
+          </UnsavedChangesContext.Provider>
+        </div>
+      )}
       {(!profiles.length || adding) && (
         <NewProfile
           profiles={profiles}
@@ -206,61 +241,30 @@ export function Profiles({ state, status, run, onOpenCamera, replaceHash }: Prof
             profiles.length
               ? () => {
                   setAdding(false);
-                  addButton.current?.focus();
+                  requestAnimationFrame(() => addButton.current?.focus());
                 }
               : undefined
           }
           onCreated={(id) => {
-            setEditing(null);
+            show({ id, action: 'preferences' });
             setAdding(false);
             setCreated(id);
           }}
         />
       )}
       {profiles.length > 0 && (
-        <Card className="profile-list shadow-none">
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <CardTitle>
-                {plural(profiles.length, 'profil enregistré', 'profils enregistrés')}
-              </CardTitle>
-              <Button
-                ref={addButton}
-                id="add-profile"
-                size="sm"
-                disabled={!!recording}
-                aria-expanded={adding}
-                onClick={() => setAdding(!adding)}
-              >
-                <Plus />
-                Ajouter une personne
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <FaceAdvice profiles={profiles} status={status} onOpenCamera={onOpenCamera} />
-            <UnsavedChangesContext.Provider value={register}>
-              {profiles.map((profile) => (
-                <ProfileRow
-                  key={profile.id}
-                  profile={profile}
-                  profiles={profiles}
-                  perception={perception}
-                  run={run}
-                  edit={editing?.id === profile.id ? editing.action : null}
-                  onEdit={(action) => {
-                    if (action && !confirmChange()) return;
-                    setEditing(action ? { id: profile.id, action } : null);
-                  }}
-                  open={(kind) => setDialog({ id: profile.id, kind })}
-                />
-              ))}
-            </UnsavedChangesContext.Provider>
-            <HouseholdLink />
-          </CardContent>
-        </Card>
+        <Button
+          ref={addButton}
+          id="add-profile"
+          size="sm"
+          disabled={!!recording}
+          hidden={adding}
+          onClick={() => setAdding(true)}
+        >
+          <Plus />
+          Ajouter une personne
+        </Button>
       )}
-      <VoiceRecognitionSettings state={state} status={status} run={run} />
       {dialog && person && (
         <EnrollmentDialog
           key={dialog.kind + person.id}
@@ -282,6 +286,7 @@ function ProfileRow({
   perception,
   run,
   edit,
+  focusContext,
   onEdit,
   open,
 }: {
@@ -289,28 +294,69 @@ function ProfileRow({
   profiles: Profile[];
   perception?: DevicesStatus['perception'];
   run: RunAction;
-  edit: 'rename' | 'delete' | null;
-  onEdit: (action: 'rename' | 'delete' | null) => void;
+  edit: ProfileAction | null;
+  focusContext: boolean;
+  onEdit: (action: ProfileAction | null) => void;
   open: (kind: EnrollmentTarget['kind']) => void;
 }) {
   const { id, name } = profile;
   const face = perception?.enrolledProfileIds.includes(id);
   const voice = perception?.voice?.voices.some((v) => v.profileId === id);
-  const menu = useRef<HTMLButtonElement>(null);
-  const choosing = useRef(false);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const expanded = edit === 'preferences';
+  const details = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (expanded && !focusContext && personFromHash('profiles') === id) {
+      details.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [expanded, focusContext, id]);
   function closeEditor() {
     onEdit(null);
-    menu.current?.focus({ preventScroll: true });
+    (edit === 'rename' ? renameButton : deleteButton).current?.focus({ preventScroll: true });
   }
   return (
-    <div id={'profile-' + id} className="profile-row scroll-mt-24">
-      <div className="profile-line">
-        <div className="profile-name">
-          <span className="profile-avatar">
-            <UserRound aria-hidden="true" />
-          </span>
-          <strong>{name}</strong>
-        </div>
+    <article id={'profile-' + id} className="profile-row scroll-mt-24" aria-label={name}>
+      <div className="profile-name">
+        <span className="profile-avatar" aria-hidden="true">
+          {Array.from(name)[0]?.toLocaleUpperCase('fr')}
+        </span>
+        <strong>{name}</strong>
+        <Button
+          type="button"
+          ref={renameButton}
+          size="icon"
+          variant="ghost"
+          title="Renommer"
+          aria-label={'Renommer ' + name}
+          onClick={() => onEdit('rename')}
+        >
+          <Pencil />
+        </Button>
+        <Button
+          type="button"
+          ref={deleteButton}
+          size="icon"
+          variant="ghost"
+          title="Supprimer"
+          aria-label={'Supprimer ' + name}
+          onClick={() => onEdit('delete')}
+        >
+          <Trash2 />
+        </Button>
+      </div>
+      {edit === 'rename' && (
+        <RenameProfile profile={profile} profiles={profiles} run={run} onClose={closeEditor} />
+      )}
+      {edit === 'delete' && (
+        <DeleteProfile
+          profile={profile}
+          run={run}
+          returnFocusTo={deleteButton}
+          onClose={closeEditor}
+        />
+      )}
+      <div className="profile-recognition-buttons">
         <RecognitionButton
           kind="face"
           name={name}
@@ -325,73 +371,19 @@ function ProfileRow({
           ready={!!(perception?.connected && perception.voice?.ready)}
           onOpen={() => open('voice')}
         />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              className="profile-menu-trigger"
-              ref={menu}
-              size="sm"
-              variant="ghost"
-              aria-label={'Gérer ' + name}
-            >
-              Gérer <ChevronDown aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="admin-shell dark profile-menu"
-            onCloseAutoFocus={(event) => {
-              if (choosing.current) event.preventDefault();
-              choosing.current = false;
-            }}
-          >
-            <DropdownMenuItem asChild>
-              <a
-                href={personHref('personality', id)}
-                aria-label={'Personnaliser Cornelius pour ' + name}
-              >
-                <SlidersHorizontal />
-                Personnaliser
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <a href={personHref('memory', id)} aria-label={'Mémoire de ' + name}>
-                <BookOpen />
-                Mémoire
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              aria-label={'Renommer ' + name}
-              onSelect={() => {
-                choosing.current = true;
-                onEdit('rename');
-              }}
-            >
-              <Pencil />
-              Renommer
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              aria-label={'Supprimer ' + name}
-              onSelect={() => {
-                choosing.current = true;
-                onEdit('delete');
-              }}
-            >
-              <Trash2 />
-              Supprimer
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
-      {edit === 'rename' && (
-        <RenameProfile profile={profile} profiles={profiles} run={run} onClose={closeEditor} />
-      )}
-      {edit === 'delete' && (
-        <DeleteProfile profile={profile} run={run} returnFocusTo={menu} onClose={closeEditor} />
-      )}
-    </div>
+      <button
+        type="button"
+        ref={details}
+        className="profile-preferences-toggle"
+        aria-label={'Style et repères de ' + name}
+        aria-expanded={expanded}
+        onClick={() => onEdit(expanded ? null : 'preferences')}
+      >
+        <SlidersHorizontal aria-hidden="true" /> Style et repères <ChevronDown aria-hidden="true" />
+      </button>
+      {expanded && <Personality profile={profile} run={run} focusContext={focusContext} />}
+    </article>
   );
 }
 
@@ -511,7 +503,7 @@ function DeleteProfile({
   profile: Profile;
   run: RunAction;
   onClose: () => void;
-  /** Menu de la personne, pour rendre le focus à la fermeture. */
+  /** Bouton de suppression, pour rendre le focus à la fermeture. */
   returnFocusTo: RefObject<HTMLElement | null>;
 }) {
   const container = useRef<HTMLDivElement>(null);

@@ -547,9 +547,7 @@ export function Admin({
                       onOpenCamera={() => go('camera')}
                     />
                   )}
-                  {section === 'personality' && (
-                    <Personality replaceHash={replaceHash} profiles={state.profiles} run={run} />
-                  )}
+                  {section === 'personality' && <Personality run={run} />}
                   {section === 'screensaver' && <OrbScaleSettings state={state} run={run} />}
                   {section === 'screensaver' && <ScreensaverSettings state={state} run={run} />}
                   {section === 'modules' && (

@@ -67,7 +67,7 @@ La carte **Mémoire de …** propose :
 
 - **Autoriser la mémoire** : activé, Cornelius peut retenir des faits et s’en servir quand on le lui demande. Désactivé, il ne retient plus rien et ne consulte plus ces souvenirs ; ils restent visibles dans l’administration.
 - **Actualiser les souvenirs** : recharge la liste et le résultat des dernières analyses.
-- **Écrire un fait permanent** : mène aux repères de la personne, dans **Personnaliser Cornelius** (voir plus bas).
+- **Écrire un fait permanent** ouvre le champ des repères sur la fiche de la personne dans **Membres du foyer**.
 - **Tout oublier** : efface tous les souvenirs de la personne, après confirmation. C’est définitif.
 
 Sous la carte :
@@ -93,7 +93,7 @@ Voir aussi [Confidentialité](../reference/confidentialite.md).
 
 ## Souvenirs et repères
 
-Dans **Personnaliser Cornelius**, choisissez un prénom pour retrouver ses **Repères**. Le tableau compare ces informations aux souvenirs issus des conversations.
+Dans **Membres du foyer**, dépliez **Style et repères** sur la fiche de la personne. Le tableau compare ces informations aux souvenirs issus des conversations.
 
 | | Souvenirs | Repères |
 | --- | --- | --- |

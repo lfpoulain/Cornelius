@@ -252,7 +252,10 @@ test('un mot d’appel fonctionnel ne demande pas l’empreinte vocale facultati
   await expect(page.getByText(/Aucune empreinte vocale à enregistrer/)).toBeVisible();
   await page.getByRole('button', { name: 'Quand il écoute', exact: true }).click();
   await expect(page.getByText(/Reconnaître qui parle est facultatif/)).toBeVisible();
-  await page.getByRole('link', { name: 'Reconnaissance de la voix', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Mémoriser une voix', exact: true })).toHaveAttribute(
+    'href',
+    '#profiles',
+  );
   const link = page.getByRole('heading', { name: 'Reconnaissance de la voix', exact: true });
   await expect(link).toBeVisible();
   await expect(page.getByText(/Option --voice/)).toBeHidden();
@@ -260,6 +263,16 @@ test('un mot d’appel fonctionnel ne demande pas l’empreinte vocale facultati
   await expect(page.getByText(/Option --voice/)).toBeVisible();
   await expect(page.getByLabel('Écart avec le second')).toBeHidden();
 });
+
+async function simulatePreferences(page: Page, profileId: string) {
+  await page.route('**/api/admin/personality/' + profileId, async (route) => {
+    const response = await route.fetch({ url: origin + '/api/admin/personality/household' });
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), profileId, personal: '', personalContext: '' },
+    });
+  });
+}
 
 test('la mémorisation de la voix attend le mot d’appel et le micro', async ({ page }) => {
   const local = devices('cam');
@@ -276,12 +289,14 @@ test('la mémorisation de la voix attend le mot d’appel et le micro', async ({
   };
   const state = { ...ready, profiles: [{ id: 'p1', name: 'Camille', createdAt: 1 }] };
   await simulate(page, local, state);
+  await simulatePreferences(page, 'p1');
   await login(page, '/admin#profiles');
-  await page.getByRole('heading', { name: 'Reconnaissance de la voix', exact: true }).click();
   await page.getByRole('button', { name: 'Voix de Camille', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Mémoriser la voix de Camille' })).toBeDisabled();
   await expect(page.getByText(/pour que le micro écoute le mot/)).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Quand il écoute', exact: true }).click();
+  await page.getByRole('heading', { name: 'Reconnaissance de la voix', exact: true }).click();
   await expect(page.getByLabel('Écart avec le second')).toBeHidden();
   await page.locator('#voice-enrollment summary').click();
   await expect(page.getByLabel('Écart avec le second')).toBeVisible();
@@ -324,6 +339,7 @@ test('membre déjà reconnu : deux accès alignés, les prérequis restent dans 
     browserAudioReady: false,
   };
   await simulate(page, local, state);
+  await simulatePreferences(page, profileId);
   await login(page, '/admin#profiles');
   const face = page.getByRole('button', { name: 'Visage de Camille', exact: true });
   const voice = page.getByRole('button', { name: 'Voix de Camille', exact: true });
@@ -332,12 +348,28 @@ test('membre déjà reconnu : deux accès alignés, les prérequis restent dans 
   await expect(page.getByText(/pour autoriser son micro/)).toHaveCount(0);
   await expect(page.getByText(/36 vues/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Oublier|Refaire|Compléter/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Gérer Camille' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Reconnaissance de la voix' })).toHaveCount(0);
+  const card = page.getByRole('article', { name: 'Camille' });
+  const style = card.getByRole('textbox', { name: 'Style de Camille' });
+  const context = card.getByRole('textbox', { name: 'Repères de Camille' });
+  await expect(style).toBeVisible();
+  await expect(context).toBeVisible();
+  for (const element of [face, voice, card])
+    await expect(element).toHaveCSS('border-top-style', 'solid');
   for (const width of [1348, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
     const a = await face.boundingBox(),
       b = await voice.boundingBox();
     expect(a?.y).toBe(b?.y);
     expect(a?.height).toBe(b?.height);
+    expect(a?.width).toBeCloseTo(b!.width, 0);
+    if (width > 600) {
+      const left = await style.boundingBox(),
+        right = await context.boundingBox();
+      expect(left?.y).toBe(right?.y);
+      expect(left?.height).toBe(right?.height);
+    }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
@@ -371,11 +403,5 @@ test('membre déjà reconnu : deux accès alignés, les prérequis restent dans 
     await page.screenshot({ path: screenshots + '/members-voice-' + width + '.png' });
     await voiceModal.getByRole('button', { name: 'Fermer' }).click();
     await expect(voice).toBeFocused();
-    const manage = page.getByRole('button', { name: 'Gérer Camille' });
-    await manage.click();
-    await expect(page.getByRole('menuitem', { name: 'Mémoire de Camille' })).toBeInViewport();
-    await page.screenshot({ path: screenshots + '/members-manage-' + width + '.png' });
-    await page.keyboard.press('Escape');
-    await expect(manage).toBeFocused();
   }
 });

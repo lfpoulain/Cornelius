@@ -56,7 +56,7 @@ Les quinze rubriques sont réparties en six groupes.
 |---|---|---|
 | **Pour commencer** | Mise en route | Préparer la première conversation |
 | **Conversation** | Quand il écoute · Modèle de conversation · Personnaliser Cornelius | Régler quand Cornelius parle, avec quelle voix et sur quel ton |
-| **Les personnes** | Membres du foyer · Mémoire | Gérer les profils, les visages, les voix et les souvenirs |
+| **Les personnes** | Membres du foyer · Mémoire | Régler la reconnaissance, le style, les repères et les souvenirs de chaque personne |
 | **Ce qu’il sait faire** | Modules · Agents | Installer et régler les modules, connecter la maison et les agents personnels |
 | **Le miroir** | Micro et haut-parleurs · Caméra et reconnaissance · Orbe et écran de veille · Satellites audio | Le matériel et l’affichage |
 | **Système** | [Accès et sécurité](#accès-et-sécurité) · État du système · Journal | Gérer le mot de passe et les appareils autorisés, accéder à Cornelius à distance et diagnostiquer un problème |
@@ -106,6 +106,7 @@ La liste se met à jour d’elle-même. Le parcours complet est décrit dans [Pr
   - avec le mot d’appel, **Allumer la caméra seulement quand Cornelius entend son nom** garde la caméra éteinte en veille. Si tout le monde peut lancer une conversation, **Reconnaître la personne pendant la conversation** permet d’utiliser le profil du seul visage reconnu. Sans ces deux options, la caméra peut rester éteinte.
   
   Un résumé dit ce que fait Cornelius et si la caméra reste allumée en veille. Un avertissement apparaît quand le choix ne peut pas fonctionner aujourd’hui (service caméra arrêté, mot d’appel pas prêt, aucun profil reconnaissable). Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md) et [Le mot d’appel](../fonctionnalites/mot-d-appel.md).
+- **Reconnaissance de la voix** regroupe les réglages du foyer. Ouvrez cette section pour activer **La voix ouvre, la caméra confirme**, consulter les dernières identifications ou modifier les seuils. Pour mémoriser une voix, ouvrez la fiche de la personne dans **Membres du foyer**.
 - **Fin de parole** : « Fermer après un silence de » « Jamais » (par défaut), 10 s, 20 s, 30 s, 1 min, 2 min ou 5 min, même si la personne reste devant le miroir. Un autre délai, de 3 à 300 s, se règle dans « Réglage fin ». Avec « Cornelius » pour tout le monde, « Jamais » n’est pas disponible : la présence ne termine pas la conversation dans ce mode. La case « Fermer après la première réponse » ferme la conversation dès que Cornelius a répondu à la première demande. La case « Fermer quand on dit merci » la ferme quand on clôt l’échange (« merci », « c’est tout », « au revoir ») ; une vraie demande dite juste après l’annule. Cochée, elle montre le champ « Autres formules de fin » : les formules du foyer, une par ligne, 20 au plus (« c’est bon Jarvis »), enregistrées par le bouton du champ. Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 - **Mode vie privée**. Quand la caméra voit plusieurs personnes, elle empêche une nouvelle conversation et interrompt celle en cours. Avec le mot d’appel ouvert à tous, elle interrompt seulement les échanges associés à un profil. Ce mode ne distingue pas les voix et ne ferme pas les conversations des satellites. Voir [Le miroir](miroir.md#plusieurs-personnes-et-vie-privée).
 - **Accueil à l’ouverture** : ce que Cornelius dit en premier quand il reconnaît la personne. « « Bonjour » et le prénom » (par défaut), « Accueil libre » (dans le ton choisi dans « Personnaliser Cornelius ») ou « Pas d’accueil ». Sans personne reconnue, il ne salue jamais.
@@ -124,7 +125,7 @@ Dans la carte **Voix de Cornelius**, terminez la conversation en cours avant de 
 - **Voix** (OpenAI seulement) : l’une des 24 voix proposées pour GPT-Live. Brise (féminine) et Sillage (masculine) sont les voix françaises du [catalogue OpenAI](https://developers.openai.com/api/docs/guides/live-conversations#voice-options). Cedar reste la voix par défaut. Le rendu et l’accent varient selon la voix : écoutez un essai pour choisir le timbre. La nouvelle voix s’entend à la conversation suivante. Avec Mistral, la voix est Marie. L’ancienne connexion à Localive via une adresse personnalisée conserve son réglage par genre.
 - **Attendre la réponse avant de réécouter** concerne Localive. Dès la conversation suivante, l’écoute reste en pause pendant la réflexion, les recherches et toute la lecture. Même « stop » est ignoré pendant cette période. Sous l’orbe, un micro barré et « Écoute en pause » indiquent quand patienter. « À l’écoute » indique quand reprendre la parole. Ces indications nécessitent une version de Localive qui transmet l’état du micro. Pour pouvoir interrompre une réponse, désactivez cette attente dans les deux applications.
 
-Le ton se règle dans **Style du foyer**. Avec Localive, le modèle reçoit un seul texte et Localive gère déjà les appels aux outils. Dans [Personnaliser Cornelius → Tout le foyer → Ce que Cornelius reçoit](../fonctionnalites/personnalite.md#ce-que-cornelius-reçoit), vous pouvez ajouter une règle pour les outils, également utilisée par Grok et Mistral. **GPT-Live** conserve deux consignes séparées pour la voix et les tâches déléguées.
+Le ton se règle dans **Style du foyer**. Avec Localive, le modèle reçoit un seul texte et Localive gère déjà les appels aux outils. Dans [Personnaliser Cornelius → Ce que Cornelius reçoit](../fonctionnalites/personnalite.md#ce-que-cornelius-reçoit), vous pouvez ajouter une règle pour les outils, également utilisée par Grok et Mistral. **GPT-Live** conserve deux consignes séparées pour la voix et les tâches déléguées.
 
 Avec un serveur Live, ouvrez **Réglages avancés** pour consulter ou choisir le modèle des recherches, des cartes et des commandes.
 
@@ -140,14 +141,12 @@ Pour choisir qui reçoit les transcriptions après la conversation, ouvrez [Mém
 
 ## Personnaliser Cornelius
 
-*Conversation.* Son caractère pour toute la maison, et sa façon de parler à chacun. Sa voix se choisit dans « Modèle de conversation ».
+*Conversation.* Cette rubrique concerne tout le foyer. La voix se choisit dans **Modèle de conversation**.
 
-- Sélectionnez **Tout le foyer** pour régler le ton de Cornelius dans **Style du foyer**. Les idées sous le champ ajoutent une phrase au brouillon.
-- Sélectionnez un **prénom** pour adapter les réponses à cette personne. Son style complète celui du foyer et prend la priorité en cas de désaccord.
-- Dans **Repères de …**, indiquez les lieux, surnoms ou noms de pièces utiles à cette personne. **Voir ce que Cornelius a retenu** mène à sa mémoire.
-- Dépliez **Ce que Cornelius reçoit** pour consulter les textes envoyés au modèle. Seule la sélection **Tout le foyer** permet de modifier les consignes communes.
+- Décrivez le ton et la longueur des réponses dans **Style du foyer**. Les idées sous le champ ajoutent une phrase au brouillon.
+- Dépliez **Ce que Cornelius reçoit** pour consulter les textes communs et ajuster les consignes du modèle.
 
-Le style et les repères acceptent chacun 4 000 caractères. Enregistrez ou annulez vos modifications avant de changer de personne. Une conversation concernée par l’enregistrement redémarre immédiatement. Voir [La personnalité](../fonctionnalites/personnalite.md).
+Pour personnaliser les réponses d’une seule personne, ouvrez sa fiche dans [Membres du foyer](#membres-du-foyer). Voir [La personnalité](../fonctionnalites/personnalite.md).
 
 ## Membres du foyer
 
@@ -155,12 +154,12 @@ Le style et les repères acceptent chacun 4 000 caractères. Enregistrez ou annu
 
 Pour la première personne, le formulaire est déjà ouvert. Pour les suivantes, cliquez sur **Ajouter une personne**. Entrez le prénom puis cliquez sur **Ajouter au foyer**. La case **Laisser Cornelius retenir des souvenirs pour cette personne** est cochée par défaut. Vous pouvez la décocher ou modifier ce choix dans **Mémoire**.
 
-Chaque ligne indique si le visage et la voix sont mémorisés. Cliquez sur **Visage** ou **Voix** à côté du prénom pour ouvrir la fenêtre correspondante. Aucune capture ne démarre à l’ouverture. Pendant un enregistrement, la croix ou la touche Échap demande son annulation avant de fermer la fenêtre.
+Chaque fiche indique si le visage et la voix sont mémorisés. Cliquez sur **Visage** ou **Voix** sous le prénom pour ouvrir la fenêtre correspondante. Aucune capture ne démarre à l’ouverture. Pendant un enregistrement, la croix ou la touche Échap demande son annulation avant de fermer la fenêtre.
 
 - **Visage**. Cliquez sur **Mémoriser le visage**. Seul devant le miroir, regardez la caméra de face, d’un côté, de l’autre, puis légèrement vers le haut et vers le bas. Seules les empreintes restent sur cet ordinateur. Aucune photo n’est conservée. **Compléter** ajoute des vues, par exemple avec des lunettes. **Refaire** remplace les anciennes vues si l’enregistrement aboutit. **Tester la reconnaissance** mène à **Caméra et reconnaissance**. L’ouverture de la fenêtre ne réveille pas la caméra. La mémorisation et le test en direct la réveillent.
-- **Voix**. Hors conversation, cliquez sur **Mémoriser la voix** et lisez le texte près du micro du miroir. L’empreinte sert à identifier qui dit « Cornelius ». Les autres voix peuvent être entendues pendant la conversation. Sous la liste, **Reconnaissance de la voix** regroupe les réglages communs, dont **La voix ouvre, la caméra confirme**. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
-- Dans **Gérer**, choisissez **Personnaliser** ou **Mémoire** pour ouvrir les réglages de la personne. Le même menu permet de la **Renommer** ou de la **Supprimer**. Le lien **Style du foyer**, sous la liste, ouvre le style commun.
-- Dans chaque fenêtre, **Oublier** retire uniquement l’empreinte choisie. **Gérer → Supprimer** efface le profil, son visage, sa voix, ses souvenirs, son style et ses repères, ses sources et commandes personnelles et la connexion à son agent, copies de sécurité comprises.
+- **Voix**. Hors conversation, cliquez sur **Mémoriser la voix** et lisez le texte près du micro du miroir. L’empreinte sert à identifier qui dit « Cornelius ». Les autres voix peuvent être entendues pendant la conversation. Les réglages communs sont dans **Quand il écoute → Reconnaissance de la voix**. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
+- **Style et repères** s’ouvre sur la fiche. Le style personnel est prioritaire sur celui du foyer. Les repères décrivent les lieux, les surnoms ou les noms de pièces utiles à cette personne. Chaque champ accepte 4 000 caractères. **Enregistrer** applique les deux champs et redémarre la conversation si la personne est en train de parler avec Cornelius. **Voir la mémoire** ouvre ses souvenirs.
+- Le crayon permet de **Renommer** la personne. Dans les fenêtres Visage et Voix, **Oublier** retire uniquement l’empreinte choisie. La corbeille **Supprimer** demande confirmation avant d’effacer le profil, son visage, sa voix, ses souvenirs, son style et ses repères, ses sources et commandes personnelles et la connexion à son agent, copies de sécurité comprises.
 
 Si deux proches se ressemblent, un conseil s’affiche. Les étapes vers le haut et le bas demandent un geste léger, d’environ 5° par rapport à la position de face. Cornelius mesure cet angle avec `headpose.onnx`, même si la caméra est inclinée. Sur une installation existante, `perception/download_models.py --no-vision` ajoute ce modèle. En son absence, Cornelius s’appuie sur les repères du visage, moins précis.
 

@@ -41,19 +41,19 @@ Ces commandes ajoutent `sherpa-onnx` et `campplus.onnx` à une installation où 
 
 </details>
 
-Relancez Cornelius. Si un élément manque, ouvrez **Membres du foyer → Reconnaissance de la voix** pour retrouver la commande adaptée à votre installation.
+Relancez Cornelius. Si un élément manque, ouvrez **Quand il écoute → Reconnaissance de la voix** pour retrouver la commande adaptée à votre installation.
 
 ## Mémoriser une voix
 
 1. Dans **Quand il écoute**, choisissez le mot d’appel « Cornelius ». Ouvrez le miroir, touchez **Activer la voix** si le bouton apparaît et attendez la fin de toute conversation.
-2. Gardez le miroir ouvert. Dans **Membres du foyer**, cliquez sur **Voix** à côté du prénom. La fenêtre indique ce qui manque si le micro ou la reconnaissance sont indisponibles. Cliquez sur **Mémoriser la voix** pour démarrer la lecture.
+2. Gardez le miroir ouvert. Dans **Membres du foyer**, cliquez sur **Voix** sur la fiche de la personne. La fenêtre indique ce qui manque si le micro ou la reconnaissance sont indisponibles. Cliquez sur **Mémoriser la voix** pour démarrer la lecture.
 3. Lisez le texte à voix haute, seul, près du **micro du miroir**. Le compteur vise 20 secondes de parole et trois « Cornelius ». Continuez à lire si des mots manquent. Après 35 secondes de parole, Cornelius essaie de mémoriser la voix même sans les trois appels. La lecture prend fin au bout de deux minutes au maximum.
 
 Pendant cette étape, le mot d’appel ne déclenche aucune conversation. Les micros des satellites ne participent pas à la lecture. Si le miroir perd son micro ou si un autre onglet prend la main, réactivez le micro sur le miroir voulu et recommencez. Une lecture interrompue garde l’ancienne empreinte. Vous pouvez ensuite **Refaire** ou **Oublier** la voix dans la même fenêtre, sans modifier le visage.
 
 ## Les deux modes
 
-Sous la liste des membres, dans **Reconnaissance de la voix**, l’option **La voix ouvre, la caméra confirme** détermine quelles données Cornelius peut utiliser quand il reconnaît votre voix. Modifiez cette option entre deux conversations pour qu’elle s’applique dès la suivante.
+Dans **Quand il écoute → Reconnaissance de la voix**, l’option **La voix ouvre, la caméra confirme** détermine quelles données Cornelius peut utiliser quand il reconnaît votre voix. Modifiez cette option entre deux conversations pour qu’elle s’applique dès la suivante.
 
 - **Voix seule** (par défaut). Une voix reconnue peut donner accès aux sources, rappels, courriels et commandes réservées à un membre. Un enregistrement de la voix peut tromper ce mode.
 - **La voix ouvre, la caméra confirme.** Cornelius utilise le prénom et le style de la personne. Seules les données du **foyer** sont disponibles tant que la caméra n’a pas confirmé le visage. Cette vérification allume la caméra pendant la conversation. La reconnaissance du visage donne accès aux données sans avoir à redémarrer la conversation. Sans caméra ou sans visage reconnu, la conversation reste au niveau du foyer.
@@ -89,7 +89,7 @@ Aucun son n’est conservé ni journalisé. Les empreintes restent sur cet ordin
 
 ## Fonctionnement
 
-Dans **Réglages avancés**, les scores des 20 dernières identifications aident à comprendre pourquoi un profil a été retenu. Gardez les valeurs par défaut pour commencer.
+Dans **Quand il écoute → Reconnaissance de la voix → Réglages avancés**, les scores des 20 dernières identifications aident à comprendre pourquoi un profil a été retenu. Gardez les valeurs par défaut pour commencer.
 
 | Réglage | Valeur par défaut | Rôle |
 |---|---|---|
@@ -111,4 +111,4 @@ Sur un i5-9400 sans GPU, au seuil par défaut (0,45 ; 0,35 sur le mot d’appel)
 
 Aucun faux rattachement entre membres à tous les seuils essayés (0,35 à 0,50). Les quelques refus à 0,8 s sont rattrapés par la confirmation sur les premières secondes de la demande. Une voix étrangère obtient de 0,17 à 0,28, bien sous le seuil. Sur un vrai miroir (micro intégré à la webcam), la voix d’un membre mémorisé obtient de 0,41 à 0,49, et une autre personne présente dans la pièce n’ouvre pas la conversation à sa place.
 
-Ces voix de démonstration sont des adultes bien distincts : chaque foyer peut resserrer le seuil et l’écart dans la carte si des proches se ressemblent.
+Ces voix de démonstration sont des adultes bien distincts : chaque foyer peut resserrer le seuil et l’écart dans les réglages avancés si des proches se ressemblent.

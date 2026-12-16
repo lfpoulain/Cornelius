@@ -9,6 +9,7 @@ import { Camera } from './Camera';
 import { EngagementSettings } from './EngagementSettings';
 import { RecognitionSettings } from './RecognitionSettings';
 import { PrivacyMode } from './PrivacyMode';
+import { VoiceRecognitionSettings } from './VoiceEnrollment';
 import { SessionMode } from './SessionMode';
 import { AdmissionSoundSettings } from './AdmissionSoundSettings';
 import { GreetingSettings } from './GreetingSettings';
@@ -65,6 +66,7 @@ export function Devices({
   return (
     <div className="space-y-5">
       <SessionMode state={state} status={status} run={run} />
+      <VoiceRecognitionSettings state={state} status={status} run={run} />
       <SilenceCloseSettings state={state} run={run} />
       <PrivacyMode state={state} run={run} />
       <GreetingSettings state={state} run={run} />

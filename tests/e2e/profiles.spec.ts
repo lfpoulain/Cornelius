@@ -7,7 +7,7 @@ import type {
   StateEvent,
   VoiceRecognitionStatus,
 } from '../../shared/types';
-import { addMember, login, newMemberForm, openMember, origin, screenshots } from './env';
+import { addMember, login, newMemberForm, origin, screenshots } from './env';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
@@ -310,6 +310,11 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   await expect(page.getByText('Profil créé.', { exact: true })).toBeVisible();
   await page.screenshot({ path: screenshots + '/profiles-overview.png', fullPage: true });
   await newMemberForm(page);
+  const add = page.getByRole('button', { name: 'Ajouter une personne', exact: true });
+  await expect(add).toBeHidden();
+  await page.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(add).toBeFocused();
+  await add.click();
   // Le formulaire revient à son état par défaut : souvenirs autorisés.
   await expect(memoryConsent).toBeChecked();
   const profiles = (await (await page.request.get('/api/admin/profiles')).json()) as Profile[];
@@ -329,14 +334,12 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   const row = page.locator('.profile-row').filter({ hasText: 'Élise foyer M.' });
   await expect(row).toBeVisible();
-  await openMember(page, 'Élise foyer M.');
-  await page.getByRole('menuitem', { name: 'Renommer Élise foyer M.', exact: true }).click();
+  await page.getByRole('button', { name: 'Renommer Élise foyer M.', exact: true }).click();
   await row.getByLabel('Nouveau nom de Élise foyer M.').fill('ELISE foyer');
   await expect(row.getByText(/« Élise foyer » fait déjà partie du foyer/)).toBeVisible();
   // Une autre fiche ne doit pas faire perdre le brouillon de renommage.
   page.once('dialog', (dialog) => void dialog.dismiss());
-  await openMember(page, 'Élise foyer');
-  await page.getByRole('menuitem', { name: 'Renommer Élise foyer', exact: true }).click();
+  await page.getByRole('button', { name: 'Renommer Élise foyer', exact: true }).click();
   await expect(row.getByLabel('Nouveau nom de Élise foyer M.')).toHaveValue('ELISE foyer');
   await expect(row.getByRole('button', { name: 'Enregistrer', exact: true })).toBeDisabled();
   // Le serveur refuse aussi, même sans passer par le formulaire.
@@ -372,8 +375,7 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
   });
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const row = page.locator('.profile-row').filter({ hasText: 'Camille suppression' });
-  await openMember(page, 'Camille suppression');
-  await page.getByRole('menuitem', { name: 'Supprimer Camille suppression', exact: true }).click();
+  await page.getByRole('button', { name: 'Supprimer Camille suppression', exact: true }).click();
   await expect(
     row.getByText(
       'Supprimer définitivement Camille suppression ? Son visage, sa voix, ses souvenirs, son style et ses repères, ses sources et commandes personnelles et la connexion à son agent seront effacés, copies de sécurité comprises. Cette action ne peut pas être annulée.',
@@ -389,8 +391,7 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
 
   // Sans visage, seule la suppression complète est proposée.
   const other = page.locator('.profile-row').filter({ hasText: 'Robin suppression' });
-  await openMember(page, 'Robin suppression');
-  await page.getByRole('menuitem', { name: 'Supprimer Robin suppression', exact: true }).click();
+  await page.getByRole('button', { name: 'Supprimer Robin suppression', exact: true }).click();
   const confirm = other.getByRole('button', {
     name: 'Supprimer Robin suppression définitivement',
     exact: true,
@@ -415,11 +416,10 @@ test('la fiche et sa fenêtre ne lancent la caméra que sur demande', async ({ p
   await login(page);
   await useCameraOpening(page);
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
-  const titles = page.locator('[data-slot="card-title"]');
   await expect(page.getByText(/reste toujours disponible/)).toHaveCount(0);
 
   await addMember(page, 'Noé foyer');
-  await expect(titles.first()).toHaveText(/^\d+ profils? enregistrés?$/);
+  await expect(page.getByRole('article', { name: 'Noé foyer' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const row = page.locator('.profile-row').filter({ hasText: 'Noé foyer' });
   const open = row.getByRole('button', { name: 'Visage de Noé foyer' });

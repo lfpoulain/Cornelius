@@ -38,7 +38,7 @@ Dans **Modèle de conversation → Voix de Cornelius**, **Distant** propose Open
 **Pendant une conversation**, le fournisseur reçoit :
 
 - la voix et le texte de l’échange ;
-- les consignes de Cornelius, le style du foyer et, si la personne est reconnue, son prénom, son style et ses repères (**Personnaliser Cornelius → Ce que Cornelius reçoit** montre ce texte) ;
+- les consignes de Cornelius, le style du foyer et, si la personne est reconnue, son prénom, son style et ses repères (les consignes communes sont visibles dans **Personnaliser Cornelius → Ce que Cornelius reçoit** et les préférences personnelles dans **Membres du foyer → Style et repères**),
 - les descriptions de la caméra, si la vision est active ;
 - les résultats des modules, des commandes, de Home Assistant et des agents, et les souvenirs consultés quand une question porte sur eux ;
 - les noms des destinataires d’e-mail et le résultat d’un envoi, jamais leurs adresses ;
@@ -99,7 +99,7 @@ Avant de mettre à jour la structure de la base, Cornelius en fait une copie dan
 
 Quand on efface une donnée personnelle, elle disparaît aussi de ces copies :
 
-- **Membres du foyer → Gérer → Supprimer** pour effacer un profil complet,
+- **Membres du foyer → Supprimer** pour effacer un profil complet,
 - **Membres du foyer → Visage → Oublier** pour retirer le visage,
 - **Membres du foyer → Voix → Oublier** pour retirer la voix,
 - **Oublier** un souvenir ou **Tout oublier** (rubrique **Mémoire**).

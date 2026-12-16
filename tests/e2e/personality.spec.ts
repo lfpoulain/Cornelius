@@ -1,21 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { addMember, login, openMember, origin, screenshots } from './env';
+import { addMember, login, origin, screenshots } from './env';
 
-test('foyer et profils se choisissent au clavier et restent lisibles sur petit écran', async ({
+test('les fiches sont accessibles au clavier, même avec un nom long sur petit écran', async ({
   page,
 }) => {
   await login(page, '/admin#personality');
-  const home = page.getByRole('radio', { name: 'Tout le foyer', exact: true });
-  await expect(home).toBeChecked();
-  const scope = page.getByRole('group', { name: 'Personnaliser pour', exact: true });
+  await expect(page.getByRole('group', { name: 'Personnaliser pour' })).toHaveCount(0);
+  const members = page.getByRole('link', { name: 'Membres du foyer', exact: true });
+  await expect(members).toHaveAttribute('href', '#profiles');
   const ids: string[] = [];
   const longName = 'Alexandre'.repeat(8);
   try {
-    if ((await scope.getByRole('radio').count()) === 1) {
-      await expect(
-        page.getByRole('link', { name: 'Ajouter une personne au foyer' }),
-      ).toHaveAttribute('href', '#profiles');
-    }
     for (const name of ['Clémence', 'Louis', 'Dominique']) {
       const created = await page.request.post('/api/admin/profiles', {
         headers: { origin },
@@ -24,18 +19,18 @@ test('foyer et profils se choisissent au clavier et restent lisibles sur petit �
       expect(created.ok()).toBe(true);
       ids.push((await created.json()).id);
     }
-    const first = scope.getByRole('radio', { name: 'Clémence', exact: true });
-    await expect(first).toBeVisible();
     await expect(page.getByLabel('Style du foyer', { exact: true })).toBeVisible();
     await page.screenshot({ path: screenshots + '/personality-foyer.png', fullPage: true });
-    await home.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(scope.getByRole('radio').nth(1)).toBeChecked();
-    await first.check();
+    await members.click();
+    const first = page.getByRole('button', { name: 'Style et repères de Clémence' });
+    await first.focus();
+    await page.keyboard.press('Enter');
     await expect(page.getByLabel('Style de Clémence')).toBeVisible();
-    await expect(page.getByLabel('Repères de Clémence')).toBeVisible();
+    await expect(
+      page.getByRole('textbox', { name: 'Repères de Clémence', exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Style du foyer' })).toHaveCount(0);
-    await expect(page).toHaveURL(new RegExp('#personality/personne-' + ids[0] + '$'));
+    await expect(page).toHaveURL(new RegExp('#profiles/personne-' + ids[0] + '$'));
     await page.screenshot({ path: screenshots + '/personality-profil.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: screenshots + '/personality-profil-390.png', fullPage: true });
@@ -45,16 +40,23 @@ test('foyer et profils se choisissent au clavier et restent lisibles sur petit �
     });
     expect(created.ok()).toBe(true);
     ids.push((await created.json()).id);
-    await scope.getByRole('radio', { name: longName }).check();
-    await expect(page.getByLabel('Style de ' + longName)).toBeVisible();
+    const other = page.getByRole('button', { name: 'Style et repères de ' + longName });
+    await page.getByLabel('Style de Clémence').fill('Brouillon de Clémence');
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await other.click();
+    await expect(page.getByLabel('Style de Clémence')).toHaveValue('Brouillon de Clémence');
+    page.once('dialog', (dialog) => void dialog.accept());
+    await other.click();
+    await expect(page.getByLabel('Style de ' + longName)).toHaveValue('');
+    await expect(first).toHaveAttribute('aria-expanded', 'false');
     for (const width of [320, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
       expect(
-        await scope
-          .getByRole('radio')
+        await page
+          .locator('.profile-method')
           .evaluateAll((options) =>
             options.every((option) => option.getBoundingClientRect().height >= 44),
           ),
@@ -68,10 +70,10 @@ test('foyer et profils se choisissent au clavier et restent lisibles sur petit �
     expect(deleted.ok()).toBe(true);
     ids.pop();
     await page.reload();
-    await expect(page.getByText(/Ce profil n’est plus disponible/)).toBeVisible();
-    await expect(home).not.toBeChecked();
+    await expect(page.getByText(/Cette personne ne fait plus partie du foyer/)).toBeVisible();
+    await expect(page.locator('.profile-fields')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: 'Style du foyer' })).toHaveCount(0);
-    await home.check();
+    await page.getByRole('button', { name: 'Personnaliser Cornelius', exact: true }).click();
     await expect(page.getByLabel('Style du foyer', { exact: true })).toBeVisible();
   } finally {
     for (const id of ids)
@@ -92,7 +94,7 @@ test('modifier les deux consignes du foyer, annuler puis rétablir les textes pa
   const save = bar.getByRole('button', { name: 'Enregistrer', exact: true });
   await conversation.fill('Parle au présent.');
   await actions.fill('Présente deux résultats.');
-  await expect(page.getByRole('radio', { name: 'Tout le foyer', exact: true })).toBeDisabled();
+  await expect(bar).toContainText('2 modifications');
   await save.click();
   await expect(bar).toHaveCount(0);
   await page.reload();
@@ -113,30 +115,26 @@ test('modifier les deux consignes du foyer, annuler puis rétablir les textes pa
   await expect(actions).toHaveValue(defaults[1]!);
 });
 
-test('personnaliser le foyer et une personne, consulter les prompts et réinitialiser', async ({
+test('enregistrer et réinitialiser une fiche sans exposer les consignes du foyer', async ({
   page,
 }) => {
   await login(page, '/admin');
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   await addMember(page, 'Camille personnalité');
-  await page
-    .getByRole('link', { name: 'Personnaliser Cornelius pour le foyer', exact: true })
-    .click();
+  const home = page.getByRole('button', { name: 'Personnaliser Cornelius', exact: true });
+  await home.click();
   const household = page.getByLabel('Style du foyer', { exact: true });
   // Barre commune d’enregistrement : absente tant que rien n’a changé.
   const bar = page.getByRole('region', { name: /: modifications non enregistrées$/ });
   const save = bar.getByRole('button', { name: 'Enregistrer', exact: true });
   const cancel = bar.getByRole('button', { name: 'Annuler', exact: true });
   await expect(bar).toHaveCount(0);
-  await expect(page.getByRole('radio', { name: 'Tout le foyer' })).toBeChecked();
-  await expect(page.getByRole('radio', { name: 'Camille personnalité' })).not.toBeChecked();
+  await expect(page.getByRole('radio')).toHaveCount(0);
   await expect(page.getByText('À jour.', { exact: true })).toHaveCount(0);
   await household.fill('Sois chaleureux et malicieux.');
   await expect(
     page.getByRole('region', { name: 'Style du foyer : modifications non enregistrées' }),
   ).toContainText('1 modification non enregistrée');
-  await expect(page.getByRole('radio', { name: 'Tout le foyer', exact: true })).toBeDisabled();
-  await expect(page.getByRole('radio', { name: 'Camille personnalité' })).toBeDisabled();
   // Garde de sortie : quitter la rubrique demande confirmation, et refuser y reste.
   const dialogs: string[] = [];
   page.once('dialog', (dialog) => {
@@ -151,53 +149,35 @@ test('personnaliser le foyer et une personne, consulter les prompts et réinitia
   await save.click();
   await expect(page.getByText('Style du foyer enregistré.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
-  await openMember(page, 'Camille personnalité');
-  await page
-    .getByRole('menuitem', {
-      name: 'Personnaliser Cornelius pour Camille personnalité',
-      exact: true,
-    })
-    .click();
-  // Le style commun reste visible en lecture seule même si le profil le complète.
-  await expect(page.getByRole('radio', { name: 'Camille personnalité' })).toBeChecked();
-  const inherited = page.getByRole('region', { name: 'Style du foyer', exact: true });
-  await expect(inherited).toContainText('Sois chaleureux et malicieux.');
+  const preferences = page.getByRole('button', {
+    name: 'Style et repères de Camille personnalité',
+    exact: true,
+  });
+  if ((await preferences.getAttribute('aria-expanded')) === 'false') await preferences.click();
   const personal = page.getByLabel('Style de Camille personnalité', { exact: true });
   await expect(personal).toHaveValue('');
   const context = page.getByLabel('Repères de Camille personnalité', {
     exact: true,
   });
-  // Les deux champs restent alignés quand le style du foyer est rappelé.
   await expect(context).toBeVisible();
-  const [styleBox, contextBox] = await Promise.all([personal.boundingBox(), context.boundingBox()]);
-  expect(styleBox!.y).toBeCloseTo(contextBox!.y, 0);
-  expect(styleBox!.height).toBeCloseTo(contextBox!.height, 0);
   // Style et repères s’enregistrent ensemble, d’un seul bouton.
   await context.fill('Mon bureau est Pivoine.');
   await personal.fill('Vouvoie-moi et réponds en une phrase.');
-  await expect(page.getByRole('radio', { name: 'Tout le foyer', exact: true })).toBeDisabled();
   await save.click();
   await expect(
     page.getByText('Réglages de Camille personnalité enregistrés.', { exact: true }),
   ).toBeVisible();
   await expect(bar).toHaveCount(0);
-  await expect(inherited).toContainText('Sois chaleureux et malicieux.');
-  await expect(inherited.locator('textarea')).toHaveCount(0);
-  const prompt = page
-    .locator('details.admin-prompt')
-    .filter({ has: page.locator('summary', { hasText: /^Conversation/ }) });
-  await expect(prompt).toBeHidden();
-  await page.getByRole('heading', { name: 'Ce que Cornelius reçoit' }).click();
-  await prompt.locator('summary').click();
-  await expect(prompt.locator('pre')).toContainText('Vouvoie-moi et réponds en une phrase.');
-  await expect(prompt.locator('pre')).toContainText('Mon bureau est Pivoine.');
+  await expect(page.getByText('Ce que Cornelius reçoit', { exact: true })).toHaveCount(0);
+  await expect(page.locator('details.admin-prompt')).toHaveCount(0);
   await page.screenshot({ path: `${screenshots}/personality-desktop.png`, fullPage: true });
   await page.reload();
   await expect(context).toHaveValue('Mon bureau est Pivoine.');
-  await page.getByRole('radio', { name: 'Tout le foyer', exact: true }).check();
+  await home.click();
   await expect(household).toHaveValue('Sois chaleureux et malicieux.');
   await expect(context).toHaveCount(0);
-  await page.getByRole('radio', { name: 'Camille personnalité', exact: true }).check();
+  await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
+  if ((await preferences.getAttribute('aria-expanded')) === 'false') await preferences.click();
   await expect(personal).toHaveValue('Vouvoie-moi et réponds en une phrase.');
   await expect(context).toHaveValue('Mon bureau est Pivoine.');
   await context.fill('Brouillon contexte');
@@ -212,12 +192,12 @@ test('personnaliser le foyer et une personne, consulter les prompts et réinitia
   );
   await save.click();
   await expect(personal).toHaveValue('');
-  await expect(inherited).toContainText('Sois chaleureux et malicieux.');
+  await expect(page.getByRole('textbox', { name: 'Style du foyer' })).toHaveCount(0);
   await expect(context).toHaveValue('Mon bureau est Pivoine.');
   await page.getByRole('button', { name: 'Effacer les repères', exact: true }).click();
   await save.click();
   await expect(context).toHaveValue('');
-  await expect(page.getByRole('radio', { name: 'Tout le foyer', exact: true })).toBeEnabled();
+  await expect(bar).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: `${screenshots}/personality-mobile.png`, fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
@@ -225,7 +205,7 @@ test('personnaliser le foyer et une personne, consulter les prompts et réinitia
   );
 });
 
-test('Personnaliser : tutoiement ou vouvoiement, visage manquant et liens vers la mémoire', async ({
+test('les anciens favoris ouvrent la fiche avec les idées de style et les liens vers la mémoire', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -236,12 +216,9 @@ test('Personnaliser : tutoiement ou vouvoiement, visage manquant et liens vers l
     data: { name: 'Camille liens' },
   });
   const profile = (await created.json()) as { id: string };
-  await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
-  await openMember(page, 'Camille liens');
-  await page
-    .getByRole('menuitem', { name: 'Personnaliser Cornelius pour Camille liens', exact: true })
-    .click();
+  await page.goto('/admin#personality/personne-' + profile.id);
   const style = page.getByLabel('Style de Camille liens', { exact: true });
+  await page.getByText('Idées de style', { exact: true }).click();
   await page.getByRole('button', { name: 'Ajouter : Tutoie-moi.', exact: true }).click();
   await page
     .getByRole('button', {
@@ -252,11 +229,12 @@ test('Personnaliser : tutoiement ou vouvoiement, visage manquant et liens vers l
   await expect(style).toHaveValue(
     'Tutoie-moi.\nDonne d’abord la réponse courte, puis développe si je le demande.',
   );
-  // Refuser de quitter la fiche par le lien de mise en route garde le prénom dans l’adresse.
+  // Refuser de quitter la fiche par le lien vers la mémoire garde le prénom dans l’adresse.
   const profileAddress = page.url();
-  expect(profileAddress).toContain('#personality/personne-' + profile.id);
+  expect(profileAddress).toContain('#profiles/personne-' + profile.id);
   const confirm = page.waitForEvent('dialog');
-  const leaving = page.getByRole('link', { name: /Voir la mise en route/ }).click();
+  const memory = page.getByRole('link', { name: 'Mémoire de Camille liens' });
+  const leaving = memory.click();
   await (await confirm).dismiss();
   await leaving;
   await expect(page).toHaveURL(profileAddress);
@@ -275,31 +253,22 @@ test('Personnaliser : tutoiement ou vouvoiement, visage manquant et liens vers l
     .getByRole('button', { name: 'Annuler', exact: true })
     .click();
 
-  // Le serveur de test n’a pas de caméra : aucun visage n’est mémorisé.
-  await expect(page.getByText(/^Aucun visage mémorisé pour Camille liens/)).toBeVisible();
-  await expect(page.getByText(/Une voix reconnue au mot d’appel/)).toBeVisible();
   await expect(page.getByLabel('Repères de Camille liens', { exact: true })).not.toBeFocused();
-  await page.getByRole('link', { name: 'Voir ce que Cornelius a retenu', exact: true }).click();
+  await memory.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Mémoire' })).toBeVisible();
   await expect(page.getByLabel('Souvenirs de', { exact: true })).toHaveValue(profile.id);
   await page.getByRole('link', { name: 'Écrire un fait permanent', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Personnaliser Cornelius' }),
-  ).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Camille liens', exact: true })).toBeChecked();
+  await expect(page.getByRole('heading', { level: 1, name: 'Membres du foyer' })).toBeVisible();
   await expect(page.getByLabel('Repères de Camille liens', { exact: true })).toBeFocused();
-  await page
-    .getByRole('link', { name: 'Mémoriser le visage de Camille liens', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Visage de Camille liens' }).click();
   const face = page.getByRole('dialog', { name: 'Visage de Camille liens' });
   await expect(face).toBeVisible();
   await expect(
     face.getByRole('button', { name: 'Mémoriser le visage de Camille liens' }),
   ).toBeVisible();
   await face.getByRole('button', { name: 'Fermer' }).click();
-  await expect(page).toHaveURL(/#profiles$/);
-  await openMember(page, 'Camille liens');
-  await page.getByRole('menuitem', { name: 'Mémoire de Camille liens' }).click();
+  await expect(page).toHaveURL(new RegExp('#profiles/personne-' + profile.id + '/reperes$'));
+  await memory.click();
   await expect(page.getByLabel('Souvenirs de', { exact: true })).toHaveValue(profile.id);
   expect(errors).toEqual([]);
 });

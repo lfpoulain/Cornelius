@@ -256,7 +256,7 @@ export function SessionMode({
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-primary underline underline-offset-4">
               <a href="#audio">Vérifier le micro et le mot d’appel</a>
-              <a href="#profiles">Reconnaissance de la voix</a>
+              <a href="#profiles">Mémoriser une voix</a>
             </div>
           </div>
         )}

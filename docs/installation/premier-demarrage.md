@@ -52,8 +52,10 @@ Dites « Cornelius » ou regardez le miroir selon votre choix. Attendez **Je vou
 
 Dans **Membres du foyer**, ajoutez un prénom. Pour les membres suivants, ouvrez le formulaire avec **Ajouter une personne**. La case de mémoire est cochée au départ. Vous pouvez la décocher ou modifier cette autorisation dans **Mémoire**.
 
-- **Par le visage**. Sur la ligne de la personne, cliquez sur **Visage** puis **Mémoriser le visage** et suivez les cinq positions. La caméra s’allume pendant le réglage, même si elle dort en veille. Vous pourrez compléter, refaire ou oublier les vues.
-- **Par la voix**. Si vous avez installé l’option correspondante, cliquez sur **Voix** puis **Mémoriser la voix**. Lisez le texte près du micro du miroir. Un enregistrement peut imiter une voix. Avec **La voix ouvre, la caméra confirme**, les données personnelles attendent le visage. [Détail de la reconnaissance vocale](../fonctionnalites/reconnaissance-de-la-voix.md).
+- **Par le visage**. Sur la fiche de la personne, cliquez sur **Visage** puis **Mémoriser le visage** et suivez les cinq positions. La caméra s’allume pendant le réglage, même si elle dort en veille. Vous pourrez compléter, refaire ou oublier les vues.
+- **Par la voix**. Si vous avez installé l’option correspondante, cliquez sur **Voix** puis **Mémoriser la voix**. Lisez le texte près du micro du miroir. Un enregistrement peut imiter une voix. Dans **Quand il écoute → Reconnaissance de la voix**, activez **La voix ouvre, la caméra confirme** pour attendre la reconnaissance du visage avant de partager les données personnelles. [Détail de la reconnaissance vocale](../fonctionnalites/reconnaissance-de-la-voix.md).
+
+Sous **Visage** et **Voix**, ouvrez **Style et repères** pour adapter les réponses à cette personne. Le ton commun se règle dans [Personnaliser Cornelius](../fonctionnalites/personnalite.md).
 
 Pour limiter ensuite l’ouverture aux **membres du foyer**, vérifiez d’abord qu’au moins une personne est reconnue. [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md) précise les cas où la caméra reste allumée.
 

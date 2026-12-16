@@ -38,7 +38,7 @@ export function Memory({
   const [selected, setSelected] = useState(() => personFromHash('memory') ?? profiles[0]?.id ?? '');
   const { register, confirmChange } = usePersonDrafts();
   const profile = profiles.find((p) => p.id === selected) ?? profiles[0];
-  // Un lien « Voir ce que Cornelius a retenu » ouvert alors que la rubrique l’est déjà.
+  // Un lien « Voir la mémoire » ouvert alors que la rubrique l’est déjà.
   useEffect(() => {
     const linked = () => {
       const id = personFromHash('memory');
@@ -277,7 +277,7 @@ function MemoryPanel({
               Actualiser les souvenirs
             </Button>
             <Button asChild variant="ghost">
-              <a href={personHref('personality', view.profileId) + '/reperes'}>
+              <a href={personHref('profiles', view.profileId) + '/reperes'}>
                 <PenLine />
                 Écrire un fait permanent
               </a>
