@@ -1533,10 +1533,10 @@ body {
 .card-source {
   --card-line: 7;
 }
+/* Un déplacement vertical fausserait le scrollHeight mesuré par fitCard à l’arrivée. */
 @keyframes card-line-arrive {
   from {
     opacity: 0;
-    transform: translateY(calc(10 * var(--mirror-scale)));
   }
 }
 

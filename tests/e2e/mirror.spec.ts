@@ -110,14 +110,19 @@ function converse(state: StateEvent['state']) {
 test('pochette Home Assistant sur la carte du miroir et titre lisible si l’image manque', async ({
   page,
 }) => {
+  // Le calcul de place se fait dès l’entrée de la carte, pendant le fondu.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1440, height: 2419 });
   const fixture = await mirrorFixture(page, (state) => {
     converse(state);
+    state.ambientDisplays = ambientDisplays();
     const card = answerCard(state, 'music', 'Salon');
     if (card.content.cardType === 'luna') {
       card.content.mediaPlayerId = 'media_player.salon';
       card.content.primaryValue = 'Veridis Quo';
       card.content.subtitle = 'Daft Punk · Discovery';
       card.content.description = null;
+      card.content.items = [{ label: 'État', value: 'En lecture' }];
     }
     state.cards = [card];
   });
@@ -134,6 +139,8 @@ test('pochette Home Assistant sur la carte du miroir et titre lisible si l’ima
       '/api/home-assistant/media-picture/media_player.salon?card=music',
     );
     await expect(cover).toBeVisible();
+    await expect(page.getByText('Daft Punk · Discovery')).toBeVisible();
+    await expect(page.getByText('En lecture', { exact: true })).toBeVisible();
     await expect(page.getByText('Veridis Quo')).toBeVisible();
     await page.setViewportSize({ width: 320, height: 568 });
     await expect(page.getByText('Veridis Quo')).toBeInViewport();
