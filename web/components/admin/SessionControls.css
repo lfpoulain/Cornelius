@@ -32,7 +32,15 @@
   grid-column: span 3;
 }
 
-/* Version compacte : une ligne, état, motif et un seul bouton. */
+.admin-session-details > summary {
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  padding: 14px 20px;
+  color: var(--primary);
+  font-size: 14px;
+}
+
+/* Version compacte avec la seule action disponible. */
 .admin-session[data-compact='true'] .admin-session-top {
   flex-wrap: nowrap;
   gap: 16px;
@@ -53,12 +61,13 @@
   display: flex;
   flex: 1 1 auto;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 6px 14px;
   min-width: 0;
 }
 /* Un paragraphe, pas un titre : le bandeau se répète sur chaque rubrique, sous son h1. */
 .admin-session-line .admin-session-heading {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   margin: 0;
   font:
     600 15px/1.4 'Epilogue',
@@ -70,9 +79,7 @@
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--muted-foreground);
 }
@@ -101,19 +108,10 @@
     margin-top: 0;
   }
   .admin-session-line {
-    flex-wrap: wrap;
     flex-basis: calc(100% - 40px);
   }
-  /* Sur sa propre ligne, le motif se lit en entier (trois lignes au plus) : la consigne
-     de la clé OpenAI ne doit pas s’arrêter au milieu d’un mot. */
   .admin-session-line .admin-session-motif {
     flex-basis: 100%;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   .admin-session[data-compact='true'] .admin-session-actions {
     width: 100%;

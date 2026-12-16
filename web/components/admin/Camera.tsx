@@ -8,7 +8,7 @@ import {
 } from '../../../shared/camera';
 import type { DevicesStatus, MirrorState } from '../../../shared/types';
 import type { RunAction } from './types';
-import { api, request } from '../../api';
+import { request } from '../../api';
 import { isSessionActive } from './format';
 import { Field } from './shared';
 import { useCameraHold } from './useCameraHold';
@@ -51,10 +51,12 @@ export function Camera({
   state,
   status,
   run,
+  deferHold = false,
 }: {
   state: MirrorState;
   status: DevicesStatus | null;
   run: RunAction;
+  deferHold?: boolean;
 }) {
   const camera = status?.perception.camera;
   const connected = !!status?.perception.connected;
@@ -62,13 +64,17 @@ export function Camera({
   const [open, setOpen] = useState(false);
   const opening = currentOpening(state);
   const standbyOff = !cameraWatchesInStandby(opening);
-  useCameraHold(connected);
+  useCameraHold(connected && !deferHold);
   // Caméra pas encore rallumée par le maintien : on attend, sans vider ni griser la liste.
   const starting = connected && !!camera?.suspended;
   const blocker = cameraBlocker({ connected, enrolling: !!status?.perception.enrollingProfileId });
   const note = blocker
     ? null
-    : cameraNote({ starting, standbyOff, conversation: isSessionActive(state) });
+    : cameraNote({
+        starting,
+        standbyOff: standbyOff && !deferHold,
+        conversation: isSessionActive(state),
+      });
   const busy = blocker !== null || starting || !!camera?.changing;
   useEffect(() => {
     setSelected(camera?.selectedId ?? '');
@@ -76,6 +82,12 @@ export function Camera({
   const { frame, error, visible } = useCameraPreview(
     open && connected && !!camera?.selectedId && !camera.changing,
   );
+  if (deferHold && connected && (standbyOff || starting))
+    return (
+      <Button asChild variant="outline">
+        <a href="#camera">{starting ? 'Allumer la caméra pour la régler' : 'Régler la caméra'}</a>
+      </Button>
+    );
   return (
     <Card>
       <CardHeader>
@@ -85,34 +97,6 @@ export function Camera({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {opening.trigger === 'voice' && (
-          <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
-            <div className="space-y-1">
-              <Label htmlFor="camera-on-wake">
-                Allumer la caméra seulement quand Cornelius entend son nom
-              </Label>
-              <p className="text-xs text-muted-foreground" id="camera-on-wake-detail">
-                En veille, la caméra reste éteinte. Elle s’allume pendant la conversation, pour
-                reconnaître le visage et pour la vision.
-                {opening.audience === 'members' &&
-                  ' Pour les membres du foyer, une voix mémorisée ouvre tout de suite. Sinon, la caméra cherche un visage connu.'}
-              </p>
-            </div>
-            <Switch
-              id="camera-on-wake"
-              aria-describedby="camera-on-wake-detail"
-              checked={opening.cameraOnWake === true}
-              onCheckedChange={(cameraOnWake) =>
-                void run(
-                  cameraOnWake
-                    ? 'Caméra allumée seulement au mot d’appel.'
-                    : 'Réglage de la caméra en veille enregistré.',
-                  () => api.opening({ ...opening, cameraOnWake }),
-                )
-              }
-            />
-          </div>
-        )}
         <Field id="camera-source" label="Emplacement de la caméra">
           <NativeSelect
             id="camera-source"

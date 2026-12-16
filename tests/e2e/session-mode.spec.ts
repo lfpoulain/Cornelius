@@ -11,12 +11,16 @@ test('l’ouverture se règle en deux questions, avec une seule écriture par ca
   const recognize = page.getByRole('checkbox', {
     name: 'Reconnaître la personne pendant la conversation',
   });
+  const wakeCamera = page.getByRole('switch', {
+    name: 'Allumer la caméra seulement quand Cornelius entend son nom',
+  });
   const gaze = triggers.getByRole('radio', { name: /Le regard/ });
   const members = audiences.getByRole('radio', { name: /Les membres du foyer/ });
   const everyone = audiences.getByRole('radio', { name: /Tout le monde/ });
   const voice = triggers.getByRole('radio', { name: /« Cornelius »/ });
   try {
     await expect(gaze).toBeChecked();
+    await expect(wakeCamera).toHaveCount(0);
     await expect(everyone).toBeChecked();
     await expect(recognize).toHaveCount(0);
     await members.click();
@@ -33,6 +37,19 @@ test('l’ouverture se règle en deux questions, avec une seule écriture par ca
     await expect(summary).toContainText('seulement si un membre du foyer est reconnu');
     await expect(summary).toContainText('Caméra en veille : allumée, pour savoir qui');
     await expect(recognize).toHaveCount(0);
+    await wakeCamera.click();
+    await expect(summary).toContainText('Une voix mémorisée ouvre la conversation');
+    await expect(summary).toContainText('Caméra en veille : éteinte');
+    await expect
+      .poll(
+        async () =>
+          (await (await page.request.get('/api/state')).json()).state.opening.cameraOnWake,
+      )
+      .toBe(true);
+    await page.reload();
+    await expect(wakeCamera).toBeChecked();
+    await wakeCamera.click();
+    await expect(summary).toContainText('Caméra en veille : allumée');
     // Pour tout le monde : caméra éteinte en veille, reconnaissance facultative.
     await everyone.click();
     await expect(everyone).toBeChecked();
@@ -56,9 +73,7 @@ test('l’ouverture se règle en deux questions, avec une seule écriture par ca
   }
 });
 
-test('« Quand il écoute » range ses cartes dans l’ordre, les réglages avancés repliés', async ({
-  page,
-}) => {
+test('« Quand il écoute » reste centré sur les règles de conversation', async ({ page }) => {
   await login(page, '/admin#voice');
   const settings = page.locator('.admin-settings');
   await expect(settings.locator('[data-slot="card-title"]').first()).toBeVisible();
@@ -67,17 +82,9 @@ test('« Quand il écoute » range ses cartes dans l’ordre, les réglages avan
     'Fin de parole',
     'Mode vie privée',
     'Accueil à l’ouverture',
-    'Son d’ouverture',
-    // Dans le repli « Réglages avancés » : deux cartes du même style que les autres.
-    'Micro gardé prêtBêta',
-    'Délais de présence',
   ]);
-  const advanced = page.locator('summary').filter({ hasText: 'Réglages avancés' }).locator('..');
-  await expect(advanced).not.toHaveAttribute('open');
-  await expect(advanced).toContainText('Délais de présence');
-  await expect(advanced).toContainText('Micro gardé prêt');
-  await expect(page.getByText('Ce dont la conversation dépend')).toHaveCount(0);
-  await expect(page.getByText(/enregistrés sur le serveur/)).toHaveCount(1);
+  await expect(settings.getByText('Délais de présence')).toHaveCount(0);
+  await expect(settings.getByText('Micro gardé prêt')).toHaveCount(0);
 });
 
 test('deux choix d’ouverture rapprochés sont enregistrés tous les deux', async ({ page }) => {
@@ -148,18 +155,19 @@ test('la délégation permet Luna normal, Luna rapide et Astra ultra rapide, ave
   }
 });
 
-test('« Micro gardé prêt » se règle dans les réglages avancés, hors de l’ouverture', async ({
-  page,
-}) => {
+test('« Micro gardé prêt » reste replié dans les réglages du micro', async ({ page }) => {
   await login(page, '/admin#voice');
   const opening = page.locator('[data-slot="card"]').filter({
     has: page.getByRole('heading', { name: 'Ouverture de la conversation' }),
   });
-  const folded = page.locator('summary').filter({ hasText: 'Réglages avancés' });
+  const folded = page.locator('summary').filter({ hasText: 'Micro gardé prêt' });
   // Un oui ou non : un interrupteur, comme les autres réglages.
   const advanced = page.getByRole('switch', { name: 'Garder le micro prêt' });
   await expect(opening).toBeVisible();
   await expect(opening.getByRole('checkbox', { name: /micro/ })).toHaveCount(0);
+  await expect(advanced).toHaveCount(0);
+  await page.goto('/admin#audio');
+  await expect(folded).toBeVisible();
   await expect(advanced).toBeHidden();
   try {
     await folded.click();
@@ -180,33 +188,30 @@ test('« Micro gardé prêt » se règle dans les réglages avancés, hors de l�
   }
 });
 
-test('le son d’ouverture se choisit dans un seul groupe, « Aucun son » compris, et persiste', async ({
+test('le son d’ouverture se choisit dans la liste des réglages audio et persiste', async ({
   page,
 }) => {
-  await login(page, '/admin#voice');
-  const group = page.getByRole('group', { name: 'Son joué à l’ouverture' });
-  const none = group.getByRole('radio', { name: 'Aucun son', exact: true });
-  const bell = group.getByRole('radio', { name: 'Cloche', exact: true });
-  await expect(group.getByRole('radio')).toHaveCount(7);
-  await expect(page.getByRole('switch', { name: /Son d’ouverture/ })).toHaveCount(0);
-  await expect(none).toBeChecked();
-  await expect(none).toHaveAccessibleDescription('La conversation s’ouvre en silence.');
+  await login(page, '/admin#audio');
+  const sound = page.getByRole('combobox', { name: 'Son joué à l’ouverture' });
+  await expect(sound.getByRole('option')).toHaveCount(7);
+  await expect(sound).toHaveValue('none');
+  await expect(sound).toHaveAccessibleDescription('La conversation s’ouvre en silence.');
   await expect(page.getByRole('button', { name: /Écouter le son/ })).toHaveCount(0);
   try {
-    await group.getByText('Cloche', { exact: true }).click();
-    await expect(bell).toBeChecked();
+    await sound.selectOption({ label: 'Cloche' });
+    await expect(sound).toHaveValue('cloche');
     await expect(page.getByText('Son « Cloche » choisi.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Écouter le son Cloche' }).click();
     await page.reload();
-    await expect(bell).toBeChecked();
-    await none.click();
+    await expect(sound).toHaveValue('cloche');
+    await sound.selectOption({ label: 'Aucun son' });
     await expect(page.getByText('Son d’ouverture désactivé.', { exact: true })).toBeVisible();
     expect((await (await page.request.get('/api/state')).json()).state.admissionSound).toEqual({
       enabled: false,
       sound: 'cloche',
     });
     await page.reload();
-    await expect(none).toBeChecked();
+    await expect(sound).toHaveValue('none');
   } finally {
     // Retour aux réglages par défaut : la base est partagée par toute la série de tests.
     await page.request.patch('/api/admin/admission-sound', {

@@ -50,7 +50,7 @@ Dites « Cornelius » ou regardez le miroir selon votre choix. Attendez **Je vou
 
 ## 5. Personnaliser si vous le souhaitez
 
-Dans **Le foyer et les visages → Une nouvelle personne**, ajoutez un prénom. La case de mémoire est cochée au départ. Vous pouvez la décocher ou modifier cette autorisation dans **Mémoire**.
+Dans **Membres du foyer → Une nouvelle personne**, ajoutez un prénom. La case de mémoire est cochée au départ. Vous pouvez la décocher ou modifier cette autorisation dans **Mémoire**.
 
 - **Par le visage**. Cliquez sur **Mémoriser ce visage** et suivez les cinq positions. La caméra s’allume pendant le réglage, même si elle dort en veille. Vous pourrez compléter, refaire ou oublier les vues.
 - **Par la voix**. Si vous avez installé l’option correspondante, ouvrez **Reconnaissance de la voix** et cliquez sur **Mémoriser la voix**. Lisez le texte près du micro du miroir. Un enregistrement peut imiter une voix. Avec **La voix ouvre, la caméra confirme**, les données personnelles attendent le visage. [Détail de la reconnaissance vocale](../fonctionnalites/reconnaissance-de-la-voix.md).
@@ -70,7 +70,7 @@ Champs communs :
 Champs propres à chaque module :
 
 - **Heure** : « Fuseau horaire », choisi dans une liste (par exemple Paris), « Afficher la date », « Afficher les secondes ». Aucun réseau ni jeton nécessaire.
-- **Météo** couvre la France. Collez le jeton gratuit de [Météo Concept](https://api.meteo-concept.com/) dans le module. Dans **Localiser la commune**, choisissez le code INSEE (75056 pour Paris) ou les coordonnées. Ailleurs, cherchez « Météo libre » dans **Installer des modules**.
+- **Météo** couvre la France. Collez le jeton gratuit de [Météo Concept](https://api.meteo-concept.com/) dans le module. Dans **Localiser la commune**, choisissez le code INSEE (75056 pour Paris) ou les coordonnées. Ailleurs, cherchez « Météo libre » dans **Modules → Installer**.
 - **Transports** couvre l’Île-de-France. Collez le jeton PRIM gratuit d’[Île-de-France Mobilités](https://prim.iledefrance-mobilites.fr/) dans le module. Choisissez un arrêt parmi les résultats, puis une direction si nécessaire.
 
 Un jeton requis débloque **Ajouter une source** dès son enregistrement. Pour le remplacer ou l’effacer, revenez dans ce module. Pour un module du catalogue, installez-le puis redémarrez Cornelius avant de saisir sa clé. Les fiches [Heure](../../addons/clock/README.md), [Météo](../../addons/weather/README.md) et [Transports](../../addons/transit/README.md) détaillent chaque module.

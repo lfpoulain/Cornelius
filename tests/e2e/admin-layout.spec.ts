@@ -9,7 +9,7 @@ async function login(page: Page, path = '/admin') {
 }
 
 /**
- * Ouvre une rubrique : bande de rubriques sur ordinateur, sélecteur « Rubrique : … » sous
+ * Ouvre une rubrique : barre latérale sur ordinateur, menu de navigation sous
  * 760 px, avec des zones tactiles d’au moins 44 px.
  */
 async function open(page: Page, section: string) {
@@ -20,18 +20,19 @@ async function open(page: Page, section: string) {
     await expect(button).toHaveAttribute('aria-current', 'page');
     return;
   }
-  const picker = navigation.getByRole('button', { name: /^Rubrique :/ });
+  const picker = navigation.getByRole('button', { name: 'Menu des rubriques' });
   expect((await picker.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await picker.click();
   const item = page.getByRole('menuitem', { name: section, exact: true });
   expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await item.click();
-  await expect(picker).toHaveText(`Rubrique : ${section}`);
+  await expect(picker).toHaveAttribute('aria-expanded', 'false');
 }
 
 test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile', async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   const errors: string[] = [];
   const missing: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -67,12 +68,15 @@ test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile
     'Mise en route',
     'Quand il écoute',
     'Modèle de conversation',
-    'Le foyer et les visages',
+    'Personnaliser Cornelius',
+    'Membres du foyer',
+    'Mémoire',
     'Modules',
-    'Installer des modules',
+    'Agents',
     'Micro et haut-parleurs',
     'Caméra et reconnaissance',
     'Orbe et écran de veille',
+    'Satellites audio',
     'Accès et sécurité',
     'État du système',
     'Journal',
@@ -82,7 +86,11 @@ test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile
     for (const section of sections) {
       await open(page, section);
       const heading = page.getByRole('heading', { level: 1, name: section, exact: true });
-      await expect(heading).toBeVisible();
+      await expect(heading).toBeInViewport();
+      if (width <= 760)
+        expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(
+          (await page.locator('.admin-sidebar').boundingBox())!.height,
+        );
       await expect(page).toHaveTitle(`${section} · Administration Cornelius`);
       await expect(page.locator('.admin-settings')).toBeVisible();
       if (section === 'Modules') {
@@ -91,8 +99,19 @@ test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile
         // Une seule liste : les commandes HTTP sont un module comme les autres.
         await expect(page.getByRole('group', { name: 'Types de modules' })).toHaveCount(0);
         await expect(page.getByPlaceholder('Heure, météo, arrêt de bus…')).toBeVisible();
+        await page.getByRole('link', { name: 'Installer', exact: true }).click();
+        await expect(page).toHaveURL(/#catalogue$/);
+        await expect(
+          page.getByRole('heading', { name: 'Installer des modules', level: 1 }),
+        ).toBeVisible();
+        await page.getByRole('link', { name: 'Retour aux modules' }).click();
+        await expect(page).toHaveURL(/#modules$/);
         await page.locator('#module-commands > summary').click();
         await expect(page.getByRole('button', { name: 'Nouvelle commande' })).toBeVisible();
+        if (width <= 760) {
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await expect(page.getByRole('button', { name: 'Menu des rubriques' })).toBeInViewport();
+        }
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -101,7 +120,7 @@ test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, 'Quand il écoute');
-  await page.screenshot({ path: `${screenshots}/admin-redesign-mobile.png`, fullPage: true });
+  await page.screenshot({ path: `${screenshots}/admin-redesign-mobile.png` });
   await expect(page.getByRole('link', { name: 'Voir le miroir' })).toBeVisible();
   await page.getByRole('button', { name: 'Se déconnecter' }).click();
   await expect(page.getByLabel('Mot de passe administrateur')).toBeVisible();

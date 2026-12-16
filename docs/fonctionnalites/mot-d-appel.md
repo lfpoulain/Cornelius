@@ -96,7 +96,7 @@ Rien n’est enregistré : ni son, ni historique. Les chiffres ne sont calculés
 - En veille, le micro du miroir ou du satellite envoie le son au serveur Cornelius sur votre réseau. La détection du mot se fait chez vous.
 - Quand « Cornelius » est reconnu et que la conversation s’ouvre, le même micro sert à la conversation, et le son est transmis au [fournisseur vocal choisi](fournisseur-vocal.md).
 - Si la conversation ne s’ouvre pas (personne non reconnue alors que l’ouverture est réservée aux membres du foyer, par exemple), rien n’est envoyé.
-- Avec **Micro gardé prêt**, le début de la phrase dite avec « Cornelius » est gardé sur l’ordinateur puis transmis à la conversation une fois ouverte (voir [Ouverture et présence](ouverture-et-presence.md#micro-gardé-prêt-bêta)).
+- Avec **Micro et haut-parleurs → Micro gardé prêt**, le début de la phrase dite avec « Cornelius » est gardé sur l’ordinateur puis transmis à la conversation une fois ouverte (voir [Ouverture et présence](ouverture-et-presence.md#micro-gardé-prêt-bêta)).
 
 Les [satellites audio](satellites.md) écoutent aussi « Cornelius » : ils envoient le son de leur micro à l’ordinateur, par le réseau local, et c’est l’ordinateur qui cherche le mot, avec le même modèle. Quand le miroir et un satellite entendent le même appel, l’appareil au meilleur score l’emporte.
 

@@ -109,6 +109,7 @@ test('le démarrage manuel respecte chaque mode et les blocages communs', async 
   await login(page, '/admin');
   await page.getByRole('button', { name: 'Quand il écoute' }).click();
   const start = page.getByRole('button', { name: 'Démarrer la session', exact: true });
+  const stop = page.getByRole('button', { name: 'Arrêter la session', exact: true });
   await expect(start).toBeEnabled();
 
   const scenarios: {
@@ -194,6 +195,15 @@ test('le démarrage manuel respecte chaque mode et les blocages communs', async 
       devices.apiConfigured = scenario.apiConfigured ?? true;
       publish();
       await expect(page.getByText(reason, { exact: true })).toBeVisible();
+      const phase = snapshot.state.session.phase;
+      if (phase === 'connecting' || phase === 'ready' || phase === 'closing') {
+        await expect(start).toHaveCount(0);
+        await expect(stop).toBeVisible();
+        if (phase === 'closing') await expect(stop).toBeDisabled();
+        else await expect(stop).toBeEnabled();
+        return;
+      }
+      await expect(stop).toHaveCount(0);
       if (scenario.enabled) {
         await expect(start).toBeEnabled();
         const before = commands.length;

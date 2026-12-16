@@ -14,7 +14,6 @@ import { api } from '../../api';
 import { activateMirror, activateMirrorLabel } from './activate-mirror';
 import { phaseLabels } from '../phase-labels';
 import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
 import './SessionControls.css';
 
 /**
@@ -89,13 +88,6 @@ export function SessionControls({
   else if (setup.length) title = 'Configuration à terminer';
   else if (state.session.manualStop) title = 'Session arrêtée';
   else title = phase === 'idle' ? 'En veille attentive' : phaseLabels[phase];
-  const badge = !fresh
-    ? null
-    : state.openaiBlocked
-      ? 'Bloqué'
-      : state.session.manualStop && !active
-        ? 'Arrêtée'
-        : phaseLabels[phase];
   let motif: string;
   if (!fresh) motif = 'En attente du serveur.';
   else if (active) motif = state.session.reason ?? 'La conversation suit votre présence.';
@@ -104,10 +96,10 @@ export function SessionControls({
       ? 'Arrêt manuel : utilisez Démarrer pour reprendre.'
       : 'Arrêt manuel. ' + adminWaiting(state, status);
   else motif = adminWaiting(state, status);
-  // Sur « Mise en route » même, les étapes disent déjà quoi faire : le panneau ne les répète pas.
-  if (fresh && !active && setup.length && remaining > 0 && !onShowStart)
-    motif = 'Terminez les étapes ci-dessous pour pouvoir démarrer.';
-  const showStart = fresh && setup.length > 0 && remaining > 0 && onShowStart;
+  // Les étapes indiquent déjà les blocages sur la page de mise en route.
+  if (compact && !onShowStart && fresh && !active && !startable && remaining > 0) return null;
+  const showStart =
+    fresh && !active && (setup.length > 0 || state.openaiBlocked) && remaining > 0 && onShowStart;
   const startLink = showStart && (
     <a
       className="admin-session-start-link"
@@ -164,12 +156,14 @@ export function SessionControls({
           />
           <div className="admin-session-line">
             <p className="admin-session-heading">{title}</p>
-            <p className="admin-session-motif" id={motifId} title={motif}>
+            <p className="admin-session-motif" id={motifId}>
               {motif}
             </p>
             {startLink}
           </div>
-          <div className="admin-session-actions">{active ? stopButton : startButton}</div>
+          {(active || (fresh && startable)) && (
+            <div className="admin-session-actions">{active ? stopButton : startButton}</div>
+          )}
         </div>
       </section>
     );
@@ -250,14 +244,7 @@ export function SessionControls({
             aria-hidden="true"
           />
           <div className="admin-session-text">
-            <div className="admin-session-title">
-              <p className="admin-session-heading">{title}</p>
-              {badge && (
-                <Badge variant={phase === 'ready' && fresh ? 'secondary' : 'outline'}>
-                  {badge}
-                </Badge>
-              )}
-            </div>
+            <p className="admin-session-heading">{title}</p>
             <p>
               <span id={motifId}>{motif}</span>
               {startLink && <> {startLink}</>}
@@ -273,8 +260,7 @@ export function SessionControls({
           </div>
         </div>
         <div className="admin-session-actions">
-          {startButton}
-          {stopButton}
+          {active ? stopButton : startButton}
           {(!state.browserConnected || state.browserAudioReady === false) && (
             <Button
               variant="outline"
@@ -310,26 +296,29 @@ export function SessionControls({
           </Button>
         </div>
       </div>
-      <dl className="admin-presence" aria-label="Présence devant le miroir">
-        {indicators.map((item) => (
-          <div
-            key={item.label}
-            className={
-              item.wide
-                ? 'admin-presence-wide'
-                : item.sentence
-                  ? 'admin-presence-sentence'
-                  : undefined
-            }
-          >
-            <span className="admin-dot" data-ready={item.ready} aria-hidden="true" />
-            <div>
-              <dt>{item.label}</dt>
-              <dd>{item.value}</dd>
+      <details className="admin-session-details">
+        <summary>État du micro et de la caméra</summary>
+        <dl className="admin-presence" aria-label="Présence devant le miroir">
+          {indicators.map((item) => (
+            <div
+              key={item.label}
+              className={
+                item.wide
+                  ? 'admin-presence-wide'
+                  : item.sentence
+                    ? 'admin-presence-sentence'
+                    : undefined
+              }
+            >
+              <span className="admin-dot" data-ready={item.ready} aria-hidden="true" />
+              <div>
+                <dt>{item.label}</dt>
+                <dd>{item.value}</dd>
+              </div>
             </div>
-          </div>
-        ))}
-      </dl>
+          ))}
+        </dl>
+      </details>
     </section>
   );
 }

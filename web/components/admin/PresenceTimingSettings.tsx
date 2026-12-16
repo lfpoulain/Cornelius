@@ -10,10 +10,9 @@ import {
 import { request } from '../../api';
 import type { RunAction } from './types';
 import { decimalText, parseDecimal } from './format';
-import { FineTuning } from './FineTuning';
-import { DecimalInput, Field, SaveBar } from './shared';
+import { Timer } from 'lucide-react';
+import { CollapsibleSection, DecimalInput, Field, SaveBar } from './shared';
 import { Button } from '../ui/button';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 
 const fields: { key: keyof PresenceTimings; label: string; help: string }[] = [
   {
@@ -82,80 +81,78 @@ export function PresenceTimingSettings({
   const format = (ms: number) => (ms / 1000).toLocaleString('fr-FR') + ' s';
 
   return (
-    <Card>
-      <CardHeader>
-        {/* Rangée dans « Réglages avancés », dont le résumé porte le h3. */}
-        <CardTitle as="h4">Délais de présence</CardTitle>
-        <CardDescription>
-          Ajustez la réactivité de Cornelius. Un délai de départ plus long évite les coupures
-          lorsque la caméra perd brièvement votre visage. Pour les délais de présence, 0 signifie
-          sans attente.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <FineTuning
-          hint={
-            saved
-              ? 'Départ : ' +
-                format(saved.absenceMs) +
-                ' · Perte du regard : ' +
-                format(saved.disengagementMs) +
-                ' · Identité : ' +
-                format(saved.identityHoldMs)
-              : 'Lecture des délais de présence…'
-          }
-        >
-          <div className="grid gap-5 md:grid-cols-2">
-            {fields.map(({ key, label, help }) => (
-              <Field key={key} id={'presence-timing-' + key} label={label} help={help}>
-                <DecimalInput
-                  id={'presence-timing-' + key}
-                  disabled={!saved}
-                  aria-invalid={outOfRange(key) || undefined}
-                  value={draft[key]}
-                  onChange={(event) =>
-                    setDraft((previous) => ({ ...previous, [key]: event.target.value }))
-                  }
-                />
-              </Field>
-            ))}
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!saved}
-            onClick={() => setDraft(seconds(DEFAULT_PRESENCE_TIMINGS))}
-          >
-            Valeurs par défaut
-          </Button>
-        </FineTuning>
-        <SaveBar
-          label="Délais de présence"
-          count={count}
-          error={
-            invalid
-              ? 'Une valeur est vide ou hors limites : chaque délai indique sa plage sous le champ.'
-              : null
-          }
-          onSave={() => {
-            void run(
-              'Délais de présence enregistrés.',
-              () =>
-                request('/api/admin/presence-timings', {
-                  method: 'PATCH',
-                  body: JSON.stringify(settings),
-                }),
-              { payload: settings },
-            );
-          }}
-          onCancel={() => saved && setDraft(seconds(saved))}
-        />
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          La fin sur silence se règle dans « Fin de parole ». Une panne caméra de plus d’une
-          seconde, ou une deuxième personne en mode vie privée, coupe toujours les conversations
-          ouvertes par la caméra.
-        </p>
-      </CardContent>
-    </Card>
+    <CollapsibleSection
+      icon={Timer}
+      title="Délais de présence"
+      defaultOpen={false}
+      description={
+        saved
+          ? 'Départ : ' +
+            format(saved.absenceMs) +
+            ' · Perte du regard : ' +
+            format(saved.disengagementMs) +
+            ' · Identité : ' +
+            format(saved.identityHoldMs) +
+            (dirty ? ' · Modifications non enregistrées' : '')
+          : 'Lecture des délais de présence…'
+      }
+    >
+      <p className="text-sm text-muted-foreground">
+        Allongez le délai de départ si Cornelius coupe la conversation dès que votre visage sort du
+        cadre. Un délai de 0 supprime l’attente.
+      </p>
+      <div className="grid gap-5 md:grid-cols-2">
+        {fields.map(({ key, label, help }) => (
+          <Field key={key} id={'presence-timing-' + key} label={label} help={help}>
+            <DecimalInput
+              id={'presence-timing-' + key}
+              disabled={!saved}
+              aria-invalid={outOfRange(key) || undefined}
+              value={draft[key]}
+              onChange={(event) =>
+                setDraft((previous) => ({ ...previous, [key]: event.target.value }))
+              }
+            />
+          </Field>
+        ))}
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={!saved}
+        onClick={() => setDraft(seconds(DEFAULT_PRESENCE_TIMINGS))}
+      >
+        Valeurs par défaut
+      </Button>
+      <SaveBar
+        label="Délais de présence"
+        count={count}
+        error={
+          invalid
+            ? 'Une valeur est vide ou hors limites : chaque délai indique sa plage sous le champ.'
+            : null
+        }
+        onSave={() => {
+          void run(
+            'Délais de présence enregistrés.',
+            () =>
+              request('/api/admin/presence-timings', {
+                method: 'PATCH',
+                body: JSON.stringify(settings),
+              }),
+            { payload: settings },
+          );
+        }}
+        onCancel={() => saved && setDraft(seconds(saved))}
+      />
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Le délai de silence se règle dans{' '}
+        <a href="#voice" className="underline underline-offset-4">
+          Quand il écoute
+        </a>
+        . Une panne caméra de plus d’une seconde, ou une deuxième personne en mode vie privée, coupe
+        toujours les conversations ouvertes par la caméra.
+      </p>
+    </CollapsibleSection>
   );
 }

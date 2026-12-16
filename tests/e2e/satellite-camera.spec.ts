@@ -52,3 +52,29 @@ test('caméra du satellite : réglages à la demande sur un matériel compatible
     await page.request.delete(url + '/' + issued.satellite.id, { headers });
   }
 });
+
+test('l’association automatique ne demande pas de créer un jeton', async ({ page }) => {
+  await login(page, '/admin#satellites');
+  const form = page.getByLabel('Pièce du nouveau satellite');
+  await expect(
+    page.getByRole('heading', { name: 'Associer un satellite', exact: true }),
+  ).toBeVisible();
+  await expect(form).toBeHidden();
+  await page.getByText('Ajouter un satellite manuellement', { exact: true }).click();
+  await form.fill('Atelier manuel');
+  const response = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/api/admin/satellites'),
+  );
+  await page.getByRole('button', { name: 'Ajouter', exact: true }).click();
+  const issued = await (await response).json();
+  try {
+    const token = page.getByRole('region', { name: 'Jeton du satellite Atelier manuel' });
+    await expect(token).toBeVisible();
+    await token.getByRole('button', { name: 'C’est noté' }).click();
+    await expect(token).toHaveCount(0);
+  } finally {
+    await page.request.delete('/api/admin/satellites/' + issued.satellite.id, {
+      headers: { origin },
+    });
+  }
+});

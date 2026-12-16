@@ -41,12 +41,12 @@ Ces commandes ajoutent `sherpa-onnx` et `campplus.onnx` à une installation où 
 
 </details>
 
-Relancez Cornelius. Si un élément manque, ouvrez **Le foyer et les visages → Reconnaissance de la voix** pour retrouver la commande adaptée à votre installation.
+Relancez Cornelius. Si un élément manque, ouvrez **Membres du foyer → Reconnaissance de la voix** pour retrouver la commande adaptée à votre installation.
 
 ## Mémoriser une voix
 
 1. Dans **Quand il écoute**, choisissez le mot d’appel « Cornelius ». Ouvrez le miroir, touchez **Activer la voix** si le bouton apparaît et attendez la fin de toute conversation.
-2. Gardez le miroir ouvert. Dans l’administration, ajoutez la personne au foyer si nécessaire. Dépliez **Le foyer et les visages → Reconnaissance de la voix**, puis sélectionnez **Mémoriser la voix** à côté de son nom.
+2. Gardez le miroir ouvert. Dans l’administration, dépliez **Membres du foyer → Reconnaissance de la voix**. Si vous venez d’ajouter la personne, **Configurer la voix** ouvre cette section sans lancer de lecture. Sélectionnez **Mémoriser la voix** à côté de son nom pour commencer.
 3. Lisez le texte à voix haute, seul, près du **micro du miroir**. Le compteur vise 20 secondes de parole et trois « Cornelius ». Continuez à lire si des mots manquent. Après 35 secondes de parole, Cornelius essaie de mémoriser la voix même sans les trois appels. La lecture prend fin au bout de deux minutes au maximum.
 
 Pendant cette étape, le mot d’appel ne déclenche aucune conversation. Les micros des satellites ne participent pas à la lecture. Si le miroir perd son micro ou si un autre onglet prend la main, réactivez le micro sur le miroir voulu et recommencez. Une lecture interrompue garde l’ancienne empreinte.
@@ -62,20 +62,20 @@ Dans les deux modes, la consultation et la création de souvenirs sur le miroir 
 
 ## Caméra seulement au mot d’appel
 
-**Caméra et reconnaissance** → **Caméra du miroir** → **Allumer la caméra seulement quand Cornelius entend son nom**. L’option est proposée quand « Cornelius » ouvre la conversation.
+Dans **Quand il écoute → Ouverture de la conversation**, choisissez **« Cornelius »** puis activez **Allumer la caméra seulement quand Cornelius entend son nom**.
 
 - En veille, la caméra est éteinte : le miroir libère la caméra, et son voyant s’éteint.
 - Elle s’allume pendant chaque conversation, pour reconnaître le visage et pour la vision locale, puis s’éteint à la fin.
 - Cornelius salue comme d’habitude : on dit « Cornelius », puis on attend son bonjour.
 - Réservé aux membres du foyer : une voix reconnue ouvre tout de suite. Sinon (aucune voix mémorisée, voix trop basse, reconnaissance non installée), la caméra s’allume et un visage reconnu dans les 6 s ouvre encore la conversation, après le temps de démarrage de la caméra. Ni voix ni visage reconnu : rien ne s’ouvre, et l’administration affiche « Mot d’appel sans suite ».
 
-Les pages **Caméra et reconnaissance** et **Le foyer et les visages** gardent la caméra allumée tant qu’elles sont ouvertes, le temps des réglages. Quittez ces pages pour vérifier le comportement en veille.
+Ouvrir **Membres du foyer** ou suivre le lien **Tester la reconnaissance** ne réveille pas la caméra. Elle s’allume quand vous lancez l’enregistrement d’un visage ou choisissez **Tester en direct**. Ouvrir directement **Caméra et reconnaissance** la maintient allumée pour les réglages. Pour vérifier le comportement en veille, arrêtez le test, quittez cette rubrique et attendez jusqu’à une minute.
 
 ## Si plusieurs personnes parlent
 
 **L’empreinte aide à choisir le profil à l’ouverture. Elle ne filtre pas le son de la conversation.** Si Alice dit « Cornelius » puis que Paul pose une question à côté, le service vocal peut entendre Paul et lui répondre dans la conversation d’Alice. Lorsque les deux parlent ensemble, le micro peut capter les deux voix.
 
-La confirmation par le visage limite l’accès aux données avant confirmation. Elle ne détermine pas qui prononce chaque phrase. De même, le réglage de Localive **Attendre la réponse avant de réécouter** ne couvre que le temps de réflexion. Si une conversation privée commence à côté du miroir, terminez la session. Augmenter le seuil de reconnaissance ne supprimera pas les voix voisines.
+La confirmation par le visage limite l’accès aux données avant confirmation. Elle ne détermine pas qui prononce chaque phrase. Avec **Attendre la réponse avant de réécouter**, Localive ignore toutes les voix entre la fin de votre demande et le début de la réponse. Si une conversation privée commence à côté du miroir, terminez la session. Augmenter le seuil de reconnaissance ne supprimera pas les voix voisines.
 
 ## Limites
 

@@ -299,7 +299,7 @@ if ($NoModels) {
   if ($voiceFailed) {
     Write-Warning 'Modèle de reconnaissance de la voix non téléchargé. Relancez avec -Voice pour réessayer.'
   } elseif ($Voice) {
-    Write-Host 'Pour reconnaître qui parle, ouvrez le miroir puis « Le foyer et les visages » > « Mémoriser la voix ».'
+    Write-Host 'Pour reconnaître qui parle, ouvrez le miroir puis « Membres du foyer » > « Mémoriser la voix ».'
   }
 } else {
   Write-Host 'Dans « Quand il écoute », choisissez « Le regard ». Pour dire « Cornelius », relancez avec -Wake.'

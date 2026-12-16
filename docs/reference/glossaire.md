@@ -18,7 +18,7 @@ Cette page définit les mots employés dans l’administration, la documentation
 
 **Empreinte vocale.** Suite de nombres enregistrée localement pour reconnaître la personne qui dit « Cornelius ». Facultative pour entendre le mot d’appel, elle ne choisit pas la voix de la réponse. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
 
-**Foyer.** L’ensemble des personnes enregistrées dans **Le foyer et les visages**. Une source « du foyer » sert à tout le monde, même à une personne inconnue.
+**Foyer.** L’ensemble des personnes enregistrées dans **Membres du foyer**. Une source « du foyer » sert à tout le monde, même à une personne inconnue.
 
 **GPT-Live.** Le modèle vocal d’OpenAI (`gpt-live-1.1`) qui écoute et parle pendant la conversation.
 

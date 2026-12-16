@@ -29,7 +29,10 @@ export function RecognitionTester({ profiles }: { profiles: Profile[] }) {
           setLive(result.live);
           setFailed(false);
         } catch {
-          if (active) setFailed(true);
+          if (!active) return;
+          // Une identité reçue avant la coupure ne doit pas rester affichée en direct.
+          setLive(null);
+          setFailed(true);
         }
       }
       if (active) timer = setTimeout(() => void next(), 400);

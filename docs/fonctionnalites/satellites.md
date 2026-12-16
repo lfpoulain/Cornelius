@@ -28,7 +28,7 @@ Matériel pris en charge : la carte **Waveshare ESP32-S3-AUDIO-Board**, avec le 
 3. **Il trouve Cornelius.** Le satellite rejoint votre Wi-Fi et trouve Cornelius tout seul sur le réseau. Son anneau respire en blanc : il attend d’être associé.
 4. **Associez-le.** Remettez le téléphone sur votre Wi-Fi habituel. Dans l’administration, **Satellites audio**, la carte « **Nouveaux satellites** » le présente (son nom commence par `cornelius-satellite-`). **Faire clignoter** allume son anneau pour le reconnaître parmi plusieurs. Donnez-lui une pièce, puis **Associer**.
 
-Le satellite reçoit alors sa clé d’accès, redémarre et se connecte : il est prêt. Rien n’est accordé à un satellite tant que personne n’a cliqué sur **Associer**.
+Le satellite reçoit alors sa clé d’accès, redémarre et se connecte. Laissez **Ajouter un satellite manuellement** fermé pour cette installation. Rien n’est accordé à un satellite tant que personne n’a cliqué sur **Associer**.
 
 Le satellite retient l’identité de Cornelius au moment de l’association, et ne se connecte ensuite qu’à lui. Associez-le donc sur votre propre réseau, quand Cornelius tourne normalement.
 

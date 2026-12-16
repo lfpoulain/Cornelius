@@ -15,7 +15,8 @@ test('cartes et panneaux dépliables portent de vrais titres, sous le titre de r
   await expect(
     page.getByRole('heading', { level: 2, name: 'Ouverture de la conversation' }),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { level: 3, name: 'Réglages avancés' })).toBeVisible();
+  await page.getByRole('button', { name: 'Caméra et reconnaissance', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Délais de présence' })).toBeVisible();
   await page.getByRole('button', { name: 'Modules', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Modules' })).toBeVisible();
   const web = page.getByRole('heading', { level: 3, name: 'Web', exact: true });
@@ -73,7 +74,7 @@ test('une confirmation de suppression prend le focus, s’annule avec Échap et 
 test('boutons désactivés neutres, bords lisibles et largeur des champs respectée', async ({
   page,
 }) => {
-  await login(page, '/admin#modules/commandes');
+  await login(page, '/admin#voice');
   // Sans clé OpenAI, « Démarrer la session » est désactivé : fond neutre, sans transparence
   // ni dégradé, pour ne pas ressembler à un choix sélectionné.
   const start = page.getByRole('button', { name: 'Démarrer la session' });
@@ -94,6 +95,7 @@ test('boutons désactivés neutres, bords lisibles et largeur des champs respect
   });
   expect(tokens).toEqual(['#687a75', '#e8bc88', '#93e0cd']);
 
+  await page.goto('/admin#modules/commandes');
   await page.getByRole('button', { name: 'Nouvelle commande' }).click();
   // Les en-têtes sont repliés sous « Options avancées ».
   await page.locator('form summary').filter({ hasText: 'Options avancées' }).click();

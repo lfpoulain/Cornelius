@@ -10,12 +10,10 @@ import {
   Users,
 } from 'lucide-react';
 import type { DevicesStatus, EnrollmentMode, MirrorState, Profile } from '../../../shared/types';
-import { api } from '../../api';
+import { api, request } from '../../api';
 import type { RunAction } from './types';
 import { formatWhen, plural } from './format';
 import { ConfirmAction } from './shared';
-import { RecognitionTester } from './RecognitionTester';
-import { useCameraHold } from './useCameraHold';
 import { useCameraPreview } from './useCameraPreview';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -61,7 +59,7 @@ export function faceEnrollmentBlocker(
 ): FaceBlocker | null {
   const perception = status?.perception;
   if (!perception) return null;
-  // Quel que soit le mode d’ouverture, la page garde la caméra allumée pendant l’enregistrement.
+  // Quel que soit le mode d’ouverture, le serveur maintient la caméra pendant l’enregistrement.
   if (!perception.connected) return 'perception';
   return null;
 }
@@ -78,9 +76,7 @@ export function FaceEnrollment({
   onOpenCamera: () => void;
 }) {
   const perception = status?.perception;
-  useCameraHold(!!perception?.connected);
   const enrolling = perception?.enrollingProfileId ?? null;
-  const [testing, setTesting] = useState(false);
   const [forgetting, setForgetting] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const name = (id: string) => state.profiles.find((profile) => profile.id === id)?.name ?? '';
@@ -101,8 +97,22 @@ export function FaceEnrollment({
   const enroll = (profile: Profile, mode: EnrollmentMode) =>
     void run(
       mode === 'add' ? 'Complément du visage lancé.' : 'Enregistrement du visage lancé.',
-      () => api.enrollFace(profile.id, mode),
+      async () => {
+        // En veille vocale, la caméra ne se réveille qu’à la demande de la personne.
+        // Le serveur refuse une inscription tant que la caméra est suspendue.
+        if (perception?.camera.suspended)
+          await request('/api/admin/camera/hold', { method: 'POST' });
+        return api.enrollFace(profile.id, mode);
+      },
     );
+  const testLink = (
+    <Button asChild size="sm" variant="outline">
+      <a href="#camera/test">
+        <ScanFace />
+        Tester la reconnaissance
+      </a>
+    </Button>
+  );
 
   // Les demandes venues d’ailleurs (« Mémoriser le visage de Camille maintenant », lien depuis
   // Personnaliser) lisent l’état le plus récent, sans réabonner les écouteurs à chaque rendu.
@@ -180,10 +190,7 @@ export function FaceEnrollment({
                 Visage de {resultProfile!.name} mémorisé. Vérifiez qu’il est bien reconnu, et pas
                 confondu avec quelqu’un d’autre.
               </p>
-              <Button size="sm" variant="outline" onClick={() => setTesting(true)}>
-                <ScanFace />
-                Tester la reconnaissance
-              </Button>
+              {testLink}
             </AlertDescription>
           </Alert>
         )}
@@ -341,41 +348,7 @@ export function FaceEnrollment({
           </ul>
         )}
 
-        <div className="space-y-3 border-t pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-medium">Tester la reconnaissance</p>
-              <p className="text-xs text-muted-foreground">
-                Voyez en direct qui Cornelius reconnaît, avec quel score et quel écart.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-expanded={testing}
-              disabled={!perception?.connected}
-              onClick={() => setTesting((value) => !value)}
-            >
-              <ScanFace />
-              {testing ? 'Arrêter le test' : 'Tester en direct'}
-            </Button>
-          </div>
-          {testing && <RecognitionTester profiles={state.profiles} />}
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            L’exigence de la reconnaissance se règle dans la rubrique{' '}
-            <a
-              className="text-primary underline underline-offset-4"
-              href="#camera"
-              onClick={(event) => {
-                event.preventDefault();
-                onOpenCamera();
-              }}
-            >
-              Caméra et reconnaissance
-            </a>
-            .
-          </p>
-        </div>
+        {!enrolling && ended?.outcome !== 'saved' && enrolledIds.length > 0 && testLink}
       </CardContent>
     </Card>
   );

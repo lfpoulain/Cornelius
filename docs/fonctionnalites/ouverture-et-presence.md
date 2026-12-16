@@ -36,7 +36,7 @@ Chaque choix est enregistré dès le clic. Sous les deux questions, un résumé 
 
 Pour simplement dire « Cornelius », choisissez **Tout le monde** et laissez la reconnaissance par caméra décochée. Aucune empreinte vocale à fournir. La caméra peut encore servir pendant la conversation pour la [vision locale](vision-locale.md) ou pour confirmer une voix.
 
-Avec le mot d’appel, **Caméra et reconnaissance → Caméra du miroir → Allumer la caméra seulement quand Cornelius entend son nom** donne la priorité à la veille caméra éteinte, même avec la reconnaissance cochée. La caméra démarre alors à l’appel. Si l’ouverture est réservée aux membres, une voix reconnue peut ouvrir immédiatement. Sinon, le miroir cherche un visage du foyer pendant six secondes. Sans identification il retourne en veille.
+Dans **Quand il écoute → Ouverture de la conversation**, choisissez **« Cornelius »** puis activez **Allumer la caméra seulement quand Cornelius entend son nom** pour garder la caméra éteinte en veille, même avec la reconnaissance cochée. Si vous réservez l’ouverture aux membres, une voix reconnue ouvre immédiatement la conversation. Si la voix est inconnue, le miroir cherche un visage du foyer pendant six secondes. Sans identification, il retourne en veille.
 
 Avec **La voix ouvre, la caméra confirme**, le prénom peut servir à l’accueil. Les données personnelles restent indisponibles jusqu’à la reconnaissance du visage. Voir [La reconnaissance de la voix](reconnaissance-de-la-voix.md#les-deux-modes).
 
@@ -50,7 +50,7 @@ Avec la présence pour tout le monde, la reconnaissance se fait aussi en cours d
 
 Avec le regard, la personne est en général reconnue avant l’ouverture. Si une autre personne est reconnue pendant la conversation, celle-ci se ferme puis se rouvre pour la nouvelle personne, selon les règles d’ouverture habituelles.
 
-La ressemblance exigée pour reconnaître quelqu’un se règle dans **Caméra et reconnaissance → Exigence de la reconnaissance**, et la sensibilité au regard dans **Caméra et reconnaissance → Détection du regard** (voir [L’administration](../utilisation/administration.md)).
+Pour vérifier un visage mémorisé, choisissez **Tester la reconnaissance** dans **Membres du foyer**. Le lien mène à **Caméra et reconnaissance → Exigence de la reconnaissance**. Cliquez sur **Tester en direct** pour allumer la caméra si nécessaire et voir les scores de ressemblance sans afficher la vidéo. **Arrêter le test** masque les scores. Réglez la sensibilité au regard dans **Caméra et reconnaissance → Détection du regard** (voir [L’administration](../utilisation/administration.md)).
 
 ## Ce qui termine la conversation
 
@@ -61,11 +61,11 @@ Selon ce qui l’a ouverte :
 - **« Cornelius » pour les membres du foyer** : avec la caméra en veille allumée, la conversation se ferme au départ confirmé. Avec la caméra démarrée au mot d’appel, elle suit la fin sur silence.
 - **« Cornelius » pour tout le monde** : la caméra ne sert pas à voir la personne partir, même allumée pour la reconnaissance. Seul un silence termine la conversation (voir « Fin de parole » plus bas). L’écoute du mot « Cornelius » reprend aussitôt pour la prochaine demande.
 
-Dans tous les cas avec caméra, la conversation se ferme aussi sans attendre ces délais quand la caméra tombe en panne plus d’une seconde, ou quand une deuxième personne arrive en mode vie privée.
+Si la présence ou le regard est nécessaire, la conversation se ferme aussi quand la caméra tombe en panne plus d’une seconde. Le [mode vie privée](#mode-vie-privée) peut également fermer la conversation.
 
 ## Délais de présence
 
-Les délais se règlent dans **Quand il écoute → Réglages avancés → Délais de présence**, dans le repli **Réglage fin**. Ils sont en secondes ; 0 veut dire sans attente. Le bouton **Valeurs par défaut** remet les valeurs d’origine. Les valeurs s’appliquent dès l’enregistrement.
+Ouvrez **Caméra et reconnaissance → Délais de présence**. Les durées s’expriment en secondes. Saisissez 0 pour supprimer l’attente. Le bouton **Valeurs par défaut** rétablit les durées d’origine. Les valeurs s’appliquent dès l’enregistrement.
 
 | Réglage | Par défaut | Plage | Effet |
 | --- | --- | --- | --- |
@@ -98,9 +98,9 @@ Après une fin sur silence ou après la réponse, la conversation ne se rouvre p
 
 ## Mode vie privée
 
-La carte **Quand il écoute → Mode vie privée** est désactivée au départ. Activée, elle ferme la conversation en cours dès qu’une deuxième personne est détectée, et aucune nouvelle conversation ne s’ouvre tant qu’il y a du monde. Le profil reconnu reste affiché. Une personne choisie à la main dans l’administration reste prioritaire.
+Le **Mode vie privée** de **Quand il écoute** est désactivé au départ. Activez-le pour bloquer l’ouverture d’une conversation quand la caméra du miroir détecte plusieurs personnes. Si la présence ou le regard est nécessaire, Cornelius termine aussi la conversation en cours.
 
-Avec « Cornelius » pour tout le monde, la caméra n’est allumée que pendant la conversation. Le mode vie privée ferme alors une conversation rattachée à une personne reconnue si plusieurs personnes apparaissent.
+Avec **« Cornelius »** pour tout le monde ou la caméra allumée seulement au mot d’appel, la conversation en cours se ferme si elle est associée à un profil et que la caméra voit plusieurs personnes. La caméra doit être allumée pour détecter le groupe. Ce mode ne filtre pas les voix et ne ferme pas la conversation d’un satellite.
 
 ## Arrêter et reprendre à la main
 
@@ -115,7 +115,7 @@ Pour reprendre :
 
 ## Micro gardé prêt (bêta)
 
-La carte **Quand il écoute → Réglages avancés → Micro gardé prêt** est désactivée au départ. C’est une fonction expérimentale : la réponse peut arriver plus tard qu’en parlant une fois la conversation ouverte. Activée, elle permet de dire « Cornelius, allume la lumière » d’une traite, ou de parler dès que la caméra vous voit.
+Dans **Micro et haut-parleurs → Micro gardé prêt**, activez **Garder le micro prêt** pour dire « Cornelius, allume la lumière » d’une traite, ou pour parler dès que la caméra vous voit. Cette fonction expérimentale est désactivée au départ. La réponse peut arriver plus tard que si vous attendez l’ouverture pour parler.
 
 Le navigateur du miroir garde alors en mémoire, sur l’ordinateur, la seconde qui précède l’ouverture et ce qui est dit pendant l’ouverture (16 secondes au plus). Ce son n’est envoyé à la conversation qu’une fois celle-ci ouverte. Si la conversation ne s’ouvre pas, rien ne part. Sans ce réglage, ce qui est dit avant que la conversation soit prête n’est pas entendu. Pour ne pas laisser la conversation en retard sur vous, les blancs de cet enregistrement (l’attente de l’ouverture, les pauses longues) sont raccourcis à 0,15 seconde jusqu’à rattraper le direct ; la parole, elle, n’est jamais accélérée.
 
@@ -129,7 +129,7 @@ Le navigateur du miroir garde alors en mémoire, sur l’ordinateur, la seconde 
 
 Sans personne reconnue, il ne salue jamais. Quand la conversation s’ouvre avec « Cornelius », la personne a déjà formulé sa demande : reconnue, elle est appelée par son prénom, sans salutation.
 
-**Quand il écoute → Son d’ouverture** joue un son court sur le miroir dès qu’une conversation s’ouvre, avant même que Cornelius soit prêt à écouter. Par défaut, il n’y a aucun son. Six sons sont proposés : Carillon, Goutte, Cristal, Bulle, Cloche et Souffle. Le bouton **Écouter** le fait entendre. Le miroir ne joue ce son qu’après l’activation de la voix.
+Dans **Micro et haut-parleurs → Son d’ouverture**, choisissez un son dans la liste pour l’enregistrer et l’entendre sur l’appareil qui affiche l’administration. **Écouter** le rejoue. Sur le miroir, après activation de la voix, ce son marque l’ouverture de chaque conversation, avant même que Cornelius soit prêt à écouter. Choisissez **Aucun son** pour retrouver le réglage d’origine.
 
 ## Voir aussi
 

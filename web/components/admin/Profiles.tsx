@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { CircleAlert, Plus, ScanFace, UserRound } from 'lucide-react';
+import { CircleAlert, Mic, Plus, ScanFace, UserRound } from 'lucide-react';
 import type { Profile } from '../../../shared/types';
 import { duplicateNameMessage, sameNameProfile } from '../../../shared/profile-names';
 import { api } from '../../api';
@@ -8,6 +8,8 @@ import { plural } from './format';
 import { Field } from './shared';
 import { useUnsavedChanges } from './unsaved';
 import { requestFaceEnrollment, type FaceBlocker } from './FaceEnrollment';
+import { showVoiceEnrollment } from './VoiceEnrollment';
+import { personHref } from './person-links';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
@@ -22,18 +24,18 @@ const faceBlockerReasons: Record<FaceBlocker, string> = {
 export function Profiles({
   profiles,
   run,
-  onPersonalize,
+  showVoice,
   faceBlocker = null,
 }: {
   profiles: Profile[];
   run: RunAction;
-  onPersonalize: (id: string | null) => void;
+  showVoice: boolean;
   /** Ce qui empêche de mémoriser un visage tout de suite (service caméra arrêté…). */
   faceBlocker?: FaceBlocker | null;
 }) {
   const [name, setName] = useState('');
   const [memory, setMemory] = useState(true);
-  // Dernière personne ajoutée : sa ligne est montrée, avec la proposition de mémoriser son visage.
+  // La reconnaissance reste facultative à la création du profil.
   const [created, setCreated] = useState<string | null>(null);
   const duplicate = sameNameProfile(profiles, name);
   async function add(event: FormEvent) {
@@ -48,48 +50,42 @@ export function Profiles({
     setMemory(true);
     setCreated(result.profile?.id ?? null);
   }
+  const customize = (
+    <Button asChild variant="outline">
+      <a href="#personality">Personnaliser Cornelius pour le foyer</a>
+    </Button>
+  );
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
-      <Card className="shadow-none">
-        <CardHeader>
-          <CardTitle>Les membres du foyer</CardTitle>
-          <CardDescription>
-            {profiles.length === 0
-              ? 'Votre foyer attend ses premiers profils.'
-              : plural(profiles.length, 'profil enregistré', 'profils enregistrés') + '.'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="divide-y">
-          <div className="pb-4">
-            <Button variant="outline" onClick={() => onPersonalize(null)}>
-              Personnaliser Cornelius pour le foyer
-            </Button>
-          </div>
-          {profiles.length === 0 && (
-            <p className="pt-4 text-sm leading-relaxed text-muted-foreground">
-              Commencez par ajouter un prénom dans « Une nouvelle personne ».
-            </p>
-          )}
-          {profiles.map((profile) => (
-            <ProfileRow
-              profile={profile}
-              profiles={profiles}
-              run={run}
-              key={profile.id}
-              fresh={created === profile.id}
-              faceBlocker={faceBlocker}
-              onFreshDone={() => setCreated(null)}
-              onPersonalize={onPersonalize}
-            />
-          ))}
-        </CardContent>
-      </Card>
-      <Card className="shadow-none">
+      {profiles.length > 0 && (
+        <Card className="shadow-none">
+          <CardHeader>
+            <CardTitle>
+              {plural(profiles.length, 'profil enregistré', 'profils enregistrés')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="divide-y">
+            <div className="pb-4">{customize}</div>
+            {profiles.map((profile) => (
+              <ProfileRow
+                profile={profile}
+                profiles={profiles}
+                run={run}
+                key={profile.id}
+                fresh={created === profile.id}
+                faceBlocker={faceBlocker}
+                onFreshDone={() => setCreated(null)}
+                showVoice={showVoice}
+              />
+            ))}
+          </CardContent>
+        </Card>
+      )}
+      <Card className={profiles.length ? 'shadow-none' : 'shadow-none xl:col-span-2'}>
         <CardHeader>
           <CardTitle>Une nouvelle personne</CardTitle>
           <CardDescription>
-            Ajoutez un prénom, puis mémorisez son visage plus bas, dans « Reconnaissance des
-            visages ».
+            Un prénom suffit. Vous pourrez régler la reconnaissance plus tard.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -141,6 +137,7 @@ export function Profiles({
             Le prénom est enregistré sur cet ordinateur. Quand Cornelius reconnaît la personne, il
             le transmet au fournisseur vocal choisi pour l’appeler par son prénom.
           </p>
+          {!profiles.length && customize}
         </CardContent>
       </Card>
     </div>
@@ -154,16 +151,16 @@ function ProfileRow({
   fresh,
   faceBlocker,
   onFreshDone,
-  onPersonalize,
+  showVoice,
 }: {
   profile: Profile;
   profiles: Profile[];
   run: RunAction;
-  /** Personne tout juste ajoutée : sa ligne est montrée et propose de mémoriser son visage. */
+  /** Personne tout juste ajoutée. */
   fresh: boolean;
   faceBlocker: FaceBlocker | null;
   onFreshDone: () => void;
-  onPersonalize: (id: string) => void;
+  showVoice: boolean;
 }) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -203,14 +200,17 @@ function ProfileRow({
       {fresh && (
         <div className="space-y-3 rounded-lg border border-primary/30 p-3">
           <p className="text-sm leading-relaxed">
-            {profile.name} fait partie du foyer. Pour que Cornelius reconnaisse {profile.name},
-            mémorisez son visage maintenant, face à la caméra du miroir.
+            {profile.name} fait partie du foyer.{' '}
+            {showVoice
+              ? 'Vous pouvez mémoriser son visage ou sa voix au mot d’appel.'
+              : 'Vous pouvez maintenant mémoriser son visage devant le miroir.'}
           </p>
           <div className="flex flex-wrap gap-2">
             {/* Désactivé avec sa raison plutôt qu’un clic qui ne ferait que défiler. */}
             <Button
               size="sm"
               disabled={!!faceBlocker}
+              aria-label={'Mémoriser le visage de ' + profile.name + ' maintenant'}
               aria-describedby={faceBlocker ? 'face-blocked-' + profile.id : undefined}
               onClick={() => {
                 onFreshDone();
@@ -218,8 +218,14 @@ function ProfileRow({
               }}
             >
               <ScanFace />
-              Mémoriser le visage de {profile.name} maintenant
+              Mémoriser le visage
             </Button>
+            {showVoice && (
+              <Button size="sm" variant="outline" onClick={() => showVoiceEnrollment(profile.id)}>
+                <Mic />
+                Configurer la voix
+              </Button>
+            )}
             <Button size="sm" variant="ghost" onClick={onFreshDone}>
               Plus tard
             </Button>
@@ -293,13 +299,18 @@ function ProfileRow({
         />
       ) : (
         <div className="flex flex-wrap gap-1">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onPersonalize(profile.id)}
-            aria-label={'Personnaliser Cornelius pour ' + profile.name}
-          >
-            Personnaliser Cornelius
+          <Button asChild variant="outline" size="sm">
+            <a
+              href={personHref('personality', profile.id)}
+              aria-label={'Personnaliser Cornelius pour ' + profile.name}
+            >
+              Personnaliser
+            </a>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <a href={personHref('memory', profile.id)} aria-label={'Mémoire de ' + profile.name}>
+              Mémoire
+            </a>
           </Button>
           <Button
             variant="ghost"
@@ -385,9 +396,9 @@ function DeleteProfile({
     >
       <AlertDescription className="space-y-3">
         <p>
-          Supprimer définitivement {profile.name} ? Son visage, ses souvenirs, son style et ses
-          repères, ses sources et commandes personnelles et la connexion à son agent seront effacés,
-          copies de sécurité comprises. Cette action ne peut pas être annulée.
+          Supprimer définitivement {profile.name} ? Son visage, sa voix, ses souvenirs, son style et
+          ses repères, ses sources et commandes personnelles et la connexion à son agent seront
+          effacés, copies de sécurité comprises. Cette action ne peut pas être annulée.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button

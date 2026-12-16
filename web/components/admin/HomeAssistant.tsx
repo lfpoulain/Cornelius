@@ -19,7 +19,16 @@ import { ConfirmAction, Fold, ModulePanel, SaveBar, SearchInput } from './shared
 import { AnnounceSettings } from './AnnounceSettings';
 import { HomeAssistantSelection } from './HomeAssistantSelection';
 import { PlayerOutputsSettings } from './PlayerOutputsSettings';
+import { useUnsavedChanges } from './unsaved';
 import type { RunAction } from './types';
+
+function originOf(url: string) {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
 
 const kindLabel = (entity: HomeAssistantEntity) =>
   entity.domain === 'media_player'
@@ -144,7 +153,9 @@ export function HomeAssistantSettings({
     );
     return () => cancelAnimationFrame(frame);
   }, [openAnnouncements, loading]);
-  const [url, setUrl] = useState('');
+  const [editingConnection, setEditingConnection] = useState(false);
+  const [draftUrl, setDraftUrl] = useState<string | null>(null);
+  const url = draftUrl ?? view?.url ?? '';
   const [token, setToken] = useState('');
   // Sélection en cours de modification ; null tant qu’elle suit la sélection enregistrée.
   const [draft, setDraft] = useState<string[] | null>(null);
@@ -158,6 +169,17 @@ export function HomeAssistantSettings({
   // essai ou à une modification de ce champ.
   const [connectError, setConnectError] = useState<string | null>(null);
   const tokenRefused = !!connectError && /jeton/iu.test(connectError);
+  const newAddress = !!view?.hasToken && originOf(url) !== view.url;
+  const replacingConnection = newAddress || (!!view?.hasToken && !!token.trim());
+  const dirtyConnection = !!token || url !== (view?.url ?? '');
+  const showConnection = !view?.connected || editingConnection || dirtyConnection || !!connectError;
+  useUnsavedChanges(dirtyConnection);
+  const closeEditor = () => {
+    setEditingConnection(false);
+    setConnectError(null);
+    setDraftUrl(null);
+    setToken('');
+  };
   const [removing, setRemoving] = useState(false);
   // Révision lue au moment de l’action : deux réglages enchaînés ne se contredisent pas, et
   // une modification faite ailleurs entre-temps reste signalée par le serveur.
@@ -170,18 +192,21 @@ export function HomeAssistantSettings({
       (id) =>
         !saved.includes(id) || JSON.stringify(labels[id]) !== JSON.stringify(view?.labels?.[id]),
     ).length + saved.filter((id) => !selected.includes(id)).length;
+  const blockedBySelection = changes > 0 && replacingConnection;
+  const cannotConnect = connecting || !view || blockedBySelection || (newAddress && !token.trim());
   // Vrai dès qu’une lecture a rempli le formulaire : avant cela, une relecture périodique
   // réussie tient lieu de première lecture.
   const loaded = useRef(false);
-  const accept = (next: HomeAssistantView) => {
+  const accept = (next: HomeAssistantView, keepSelection = false) => {
     loaded.current = true;
     setLoadError('');
     setView(next);
-    setUrl(next.url);
-    setToken('');
-    setDraft(null);
-    setDraftLabels(null);
-    setAssistWarning(null);
+    closeEditor();
+    if (!keepSelection) {
+      setDraft(null);
+      setDraftLabels(null);
+      setAssistWarning(null);
+    }
     revision.current = next.revision;
   };
   useEffect(() => {
@@ -291,10 +316,25 @@ export function HomeAssistantSettings({
           {view.error} Les états affichés peuvent être anciens.
         </p>
       )}
+      {!showConnection && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 break-all text-sm text-muted-foreground">{view?.url}</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setEditingConnection(true)}
+          >
+            Modifier la connexion
+          </Button>
+        </div>
+      )}
       <form
+        hidden={!showConnection}
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
+          if (cannotConnect) return;
           setConnecting(true);
           setConnectError(null);
           void run(
@@ -306,6 +346,8 @@ export function HomeAssistantSettings({
                   ...(token.trim() ? { token: token.trim() } : {}),
                   revision: revision.current,
                 }),
+                // Une reconnexion avec le jeton enregistré conserve les modifications en cours.
+                !replacingConnection,
               );
             },
             {
@@ -326,12 +368,14 @@ export function HomeAssistantSettings({
               type="url"
               required
               value={url}
-              disabled={connecting}
+              disabled={connecting || !view}
               aria-invalid={(!!connectError && !tokenRefused) || undefined}
               aria-describedby={connectError && !tokenRefused ? 'ha-connect-error' : undefined}
               onChange={(event) => {
-                setUrl(event.target.value);
-                if (!tokenRefused) setConnectError(null);
+                const next = event.target.value;
+                if (originOf(url) !== originOf(next)) setToken('');
+                setDraftUrl(next);
+                setConnectError(null);
               }}
             />
           </div>
@@ -343,12 +387,16 @@ export function HomeAssistantSettings({
               autoComplete="new-password"
               value={token}
               placeholder={
-                view?.hasToken ? 'Jeton enregistré (masqué)' : 'Coller le jeton Home Assistant'
+                view?.hasToken && !newAddress
+                  ? 'Jeton enregistré (masqué)'
+                  : 'Coller le jeton Home Assistant'
               }
-              disabled={connecting}
+              disabled={connecting || !view}
               aria-invalid={tokenRefused || undefined}
               aria-describedby={tokenRefused ? 'ha-connect-error' : undefined}
               onChange={(event) => {
+                // Garder le jeton associé à cette adresse même si une relecture change la connexion.
+                setDraftUrl(url);
                 setToken(event.target.value);
                 if (tokenRefused) setConnectError(null);
               }}
@@ -356,14 +404,33 @@ export function HomeAssistantSettings({
           </div>
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {view?.hasToken ? 'Laissez le jeton vide pour conserver celui qui est enregistré. ' : ''}
-          Créez un jeton dans votre profil Home Assistant, onglet Sécurité, rubrique « Jetons
-          d’accès longue durée ». Il reste enregistré sur ce PC. Aucun module complémentaire n’est
-          nécessaire dans Home Assistant.
+          {view?.hasToken
+            ? newAddress
+              ? 'Une nouvelle adresse nécessite un nouveau jeton.'
+              : 'Laissez le jeton vide pour conserver celui qui est enregistré.'
+            : 'Dans votre profil Home Assistant, ouvrez Sécurité → Jetons d’accès longue durée. Créez un jeton et collez-le ici.'}
         </p>
-        <Button type="submit" disabled={connecting || !view}>
-          {connecting ? 'Connexion en cours…' : 'Connecter Home Assistant'}
-        </Button>
+        {replacingConnection && (
+          <p role="status" className="text-sm text-warning">
+            Changer d’adresse ou de jeton vide la sélection des appareils et retire à Cornelius
+            l’autorisation de les utiliser.
+          </p>
+        )}
+        {blockedBySelection && (
+          <p role="status" className="text-sm">
+            Enregistrez ou annulez la sélection des appareils avant de modifier la connexion.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={cannotConnect}>
+            {connecting ? 'Connexion en cours…' : 'Connecter Home Assistant'}
+          </Button>
+          {(view?.connected || dirtyConnection) && (
+            <Button type="button" variant="ghost" disabled={connecting} onClick={closeEditor}>
+              Annuler
+            </Button>
+          )}
+        </div>
         {connectError && (
           <p
             id="ha-connect-error"
@@ -376,7 +443,7 @@ export function HomeAssistantSettings({
         )}
       </form>
       {view?.hasToken && (
-        <>
+        <fieldset className="min-w-0 space-y-4" disabled={connecting}>
           <div className="space-y-4 rounded-lg border p-4">
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1">
@@ -423,28 +490,31 @@ export function HomeAssistantSettings({
                 }
               />
             </div>
-            <div className="flex items-center justify-between gap-4">
-              <div className="space-y-1">
-                <Label htmlFor="ha-climate-control">Régler les thermostats</Label>
-                <p className="text-xs text-muted-foreground">
-                  {view.climateControl
-                    ? 'Cornelius peut changer la consigne des thermostats cochés (« mets le bureau à 20 degrés »), dans leur plage. Il ne change jamais leur mode.'
-                    : 'Désactivé : les thermostats cochés sont seulement lus.'}
-                </p>
+            {(view.climateControl ||
+              view.entities.some((entity) => entity.domain === 'climate')) && (
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <Label htmlFor="ha-climate-control">Régler les thermostats</Label>
+                  <p className="text-xs text-muted-foreground">
+                    {view.climateControl
+                      ? 'Cornelius peut changer la consigne des thermostats cochés (« mets le bureau à 20 degrés »), dans leur plage. Il ne change jamais leur mode.'
+                      : 'Désactivé : les thermostats cochés sont seulement lus.'}
+                  </p>
+                </div>
+                <Switch
+                  id="ha-climate-control"
+                  checked={view.climateControl}
+                  onCheckedChange={(climateControl) =>
+                    setAccess(
+                      { climateControl },
+                      climateControl
+                        ? 'Cornelius peut régler les thermostats cochés.'
+                        : 'Les thermostats cochés sont seulement lus.',
+                    )
+                  }
+                />
               </div>
-              <Switch
-                id="ha-climate-control"
-                checked={view.climateControl}
-                onCheckedChange={(climateControl) =>
-                  setAccess(
-                    { climateControl },
-                    climateControl
-                      ? 'Cornelius peut régler les thermostats cochés.'
-                      : 'Les thermostats cochés sont seulement lus.',
-                  )
-                }
-              />
-            </div>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -724,7 +794,7 @@ export function HomeAssistantSettings({
               }
             />
           )}
-        </>
+        </fieldset>
       )}
       <div ref={announcements}>
         <Fold

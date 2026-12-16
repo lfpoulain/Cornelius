@@ -12,7 +12,7 @@ import { api, errorMessage } from '../../api';
 import type { RunAction } from './types';
 import { formatWhen, ofName } from './format';
 import { Field, Fold, KeepHeight, LoadingCard, PersonPicker, SearchInput } from './shared';
-import { useUnsavedChanges } from './unsaved';
+import { UnsavedChangesContext, usePersonDrafts, useUnsavedChanges } from './unsaved';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
@@ -85,6 +85,7 @@ function HermesIntro() {
 
 export function Agents({ profiles, run }: { profiles: Profile[]; run: RunAction }) {
   const [selected, setSelected] = useState(profiles[0]?.id ?? '');
+  const drafts = usePersonDrafts();
   const profile = profiles.find((p) => p.id === selected) ?? profiles[0];
   if (!profile)
     return (
@@ -114,12 +115,16 @@ export function Agents({ profiles, run }: { profiles: Profile[]; run: RunAction 
         id="agent-profile"
         label="Agent de"
         value={profile.id}
-        onChange={setSelected}
+        onChange={(id) => {
+          if (id !== profile.id && drafts.confirmChange()) setSelected(id);
+        }}
         profiles={profiles}
-        description={`Chaque agent appartient à une personne : vous réglez ici celui ${ofName(profile.name)}, sa connexion, ce qu’il sait faire et ses demandes en cours.`}
+        description="Chaque personne a sa propre connexion à Hermes et ses propres demandes."
       />
       <KeepHeight holdKey={profile.id}>
-        <AgentPanel key={profile.id} profile={profile} run={run} />
+        <UnsavedChangesContext.Provider value={drafts.register}>
+          <AgentPanel key={profile.id} profile={profile} run={run} />
+        </UnsavedChangesContext.Provider>
       </KeepHeight>
     </div>
   );
@@ -223,13 +228,13 @@ function AgentPanel({ profile, run }: { profile: Profile; run: RunAction }) {
       setChecking(null);
     }
   };
-  useUnsavedChanges(
+  const dirty =
     !!view &&
-      (url !== view.connection.url ||
-        !!token ||
-        description !== view.connection.description ||
-        enabled !== view.connection.enabled),
-  );
+    (url !== view.connection.url ||
+      !!token ||
+      description !== view.connection.description ||
+      enabled !== view.connection.enabled);
+  useUnsavedChanges(dirty || !!message.trim());
   if (!view)
     return error ? (
       <Alert variant="destructive">
@@ -246,7 +251,6 @@ function AgentPanel({ profile, run }: { profile: Profile; run: RunAction }) {
     'Demande du ' + formatWhen(t.createdAt) + ' · ' + agentTaskLabels[t.status];
   const ready = c.enabled && c.hasToken;
   const state = agentState(c);
-  const dirty = url !== c.url || !!token || description !== c.description || enabled !== c.enabled;
   const matches = (a: (typeof toolsets)[number]) =>
     [a.name, a.description, ...a.tools]
       .join(' ')

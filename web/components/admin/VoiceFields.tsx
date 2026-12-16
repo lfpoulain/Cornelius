@@ -32,7 +32,7 @@ export function WaitForReplyField({ enabled, run }: { enabled: boolean; run: Run
           const next = event.target.checked;
           void run(
             next
-              ? 'Cornelius attendra sa réponse avant de réécouter.'
+              ? 'Cornelius reprendra l’écoute dès le début de sa réponse.'
               : 'Cornelius écoute aussi pendant qu’il réfléchit.',
             () => api.waitForReply(next),
             { key: 'wait-for-reply', payload: { enabled: next } },
@@ -45,8 +45,8 @@ export function WaitForReplyField({ enabled, run }: { enabled: boolean; run: Run
           <span className="admin-checkbox" aria-hidden="true" />
         </span>
         <span className="admin-mode-detail" id="wait-for-reply-detail">
-          Cornelius ignore les autres voix pendant sa recherche. Dès qu’il commence sa réponse, vous
-          pouvez l’interrompre.
+          Avec cette option, Cornelius ignore toutes les voix pendant sa recherche. Vous pouvez
+          l’interrompre dès qu’il commence à répondre.
         </span>
       </span>
     </label>

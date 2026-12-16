@@ -176,7 +176,7 @@ Ouvrez ensuite, dans un navigateur de la même machine :
 1. Dans **Quand il écoute**, choisissez **« Cornelius »** puis **Tout le monde**. Pour démarrer au regard, gardez le choix initial et sélectionnez une caméra dans **Caméra et reconnaissance**.
 2. Revenez dans **Mise en route**, cliquez sur **Activer et ouvrir le miroir** et autorisez le micro.
 3. Dites « Cornelius » ou regardez le miroir, attendez « Je vous écoute… » et posez votre question.
-4. Si vous souhaitez un accueil personnalisé, ajoutez ensuite une personne dans **Le foyer et les visages**.
+4. Si vous souhaitez un accueil personnalisé, ajoutez ensuite une personne dans **Membres du foyer**.
 
 Le pas à pas complet est dans [Premier démarrage](docs/installation/premier-demarrage.md).
 

@@ -345,9 +345,8 @@ export class PerceptionBridge {
     this.syncCamera();
   }
   /**
-   * La page Caméra ou Visages est ouverte : la caméra reste allumée le temps du réglage, quel
-   * que soit le mode d’ouverture. L’administration renouvelle ce maintien tant qu’elle est
-   * affichée ; il s’arrête seul ensuite.
+   * L’administration maintient la caméra active pendant les réglages, un test ou la
+   * mémorisation d’un visage. Le maintien expire sans renouvellement.
    */
   holdCamera(ms = 45_000) {
     this.cameraHoldUntil = this.now() + ms;

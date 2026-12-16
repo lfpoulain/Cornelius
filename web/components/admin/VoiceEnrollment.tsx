@@ -25,6 +25,17 @@ const READING = [
   'Cornelius, merci.',
 ];
 
+/** Le raccourci de création montre le bouton concerné ou les prérequis, sans lancer la lecture. */
+export function showVoiceEnrollment(profileId: string) {
+  const section = document.getElementById('voice-enrollment')?.closest('details');
+  if (!section) return;
+  section.open = true;
+  const button = document.getElementById('voice-enroll-' + profileId);
+  const target = button?.matches(':enabled') ? button : section.querySelector('summary');
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'center' });
+}
+
 /** Reconnaissance du locuteur : chaque personne lit le texte devant le miroir. */
 export function VoiceEnrollment({
   state,
@@ -217,6 +228,7 @@ export function VoiceEnrollment({
                     </div>
                   ) : (
                     <Button
+                      id={'voice-enroll-' + profile.id}
                       size="sm"
                       disabled={!!reason || !!enrolling}
                       aria-label={'Mémoriser la voix de ' + profile.name}

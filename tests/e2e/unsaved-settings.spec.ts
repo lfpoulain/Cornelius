@@ -19,16 +19,15 @@ test('une valeur chiffrée non enregistrée retient le changement de rubrique', 
   // rubrique, sans aucune confirmation.
   let accept = false;
   const dialogs = answerDialogs(page, () => accept);
-  await login(page, '/admin#voice');
-  await page.locator('summary').filter({ hasText: 'Réglages avancés' }).click();
+  await login(page, '/admin#camera');
   await page.locator('summary').filter({ hasText: 'Départ :' }).click();
   const departure = page.getByLabel('Confirmer un départ (s)', { exact: true });
   await departure.fill('7');
-  await page.getByRole('button', { name: 'Le foyer et les visages' }).click();
+  await page.getByRole('button', { name: 'Membres du foyer' }).click();
   expect(dialogs).toEqual([
     'Des modifications ne sont pas enregistrées. Quitter cette rubrique sans les enregistrer ?',
   ]);
-  await expect(heading(page)).toHaveText('Quand il écoute');
+  await expect(heading(page)).toHaveText('Caméra et reconnaissance');
   await expect(departure).toHaveValue('7');
   // « Annuler » rend la valeur enregistrée : plus rien ne retient.
   await page
@@ -36,8 +35,8 @@ test('une valeur chiffrée non enregistrée retient le changement de rubrique', 
     .getByRole('button', { name: 'Annuler', exact: true })
     .click();
   await expect(departure).toHaveValue('1,5');
-  await page.getByRole('button', { name: 'Le foyer et les visages' }).click();
-  await expect(heading(page)).toHaveText('Le foyer et les visages');
+  await page.getByRole('button', { name: 'Membres du foyer' }).click();
+  await expect(heading(page)).toHaveText('Membres du foyer');
   expect(dialogs).toHaveLength(1);
 
   // Délai de silence personnalisé : même garde.
@@ -47,13 +46,13 @@ test('une valeur chiffrée non enregistrée retient le changement de rubrique', 
     .filter({ has: page.getByRole('heading', { name: 'Fin de parole', exact: true }) });
   await silence.getByText('Réglage fin').click();
   await page.getByLabel('Délai de silence (s)').fill('45');
-  await page.getByRole('button', { name: 'Le foyer et les visages' }).click();
+  await page.getByRole('button', { name: 'Membres du foyer' }).click();
   expect(dialogs).toHaveLength(2);
   await expect(heading(page)).toHaveText('Quand il écoute');
   // Confirmer abandonne la saisie : la valeur enregistrée revient au retour.
   accept = true;
-  await page.getByRole('button', { name: 'Le foyer et les visages' }).click();
-  await expect(heading(page)).toHaveText('Le foyer et les visages');
+  await page.getByRole('button', { name: 'Membres du foyer' }).click();
+  await expect(heading(page)).toHaveText('Membres du foyer');
   expect(dialogs).toHaveLength(3);
   accept = false;
 

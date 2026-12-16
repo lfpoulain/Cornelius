@@ -111,22 +111,20 @@ test('une configuration incomplète est dite telle quelle, avec le chemin vers l
   await expect(panel.getByText('Configuration à terminer', { exact: true })).toBeVisible();
   await expect(panel).toHaveAttribute('data-tone', 'warning');
   const start = panel.getByRole('button', { name: 'Démarrer la session', exact: true });
-  await expect(start).toBeDisabled();
-  await expect(start).toHaveAccessibleDescription(/^Clé du fournisseur vocal absente/);
+  await expect(start).toHaveCount(0);
+  await expect(panel.getByText(/^Clé du fournisseur vocal absente/)).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Bloquer les services IA' })).toHaveCount(0);
   await panel.getByRole('link', { name: /^Voir la mise en route \(\d+\)$/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Mise en route' })).toBeVisible();
-  // Sur « Mise en route », le panneau reste compact et ne répète pas les étapes.
-  const onStart = page.getByRole('region', { name: 'Conversation' });
-  await expect(onStart).toHaveAttribute('data-compact', 'true');
-  await expect(onStart.getByRole('link', { name: /Voir la mise en route/ })).toHaveCount(0);
-  await expect(onStart).toContainText('Terminez les étapes ci-dessous pour pouvoir démarrer.');
-  await expect(onStart).not.toContainText('OPENAI_API_KEY');
+  await expect(panel).toHaveCount(0);
   // Seule « Quand il écoute » montre le panneau complet.
   await page.getByRole('button', { name: 'Quand il écoute', exact: true }).click();
   const full = page.getByRole('region', { name: 'Conversation' });
   await expect(full).not.toHaveAttribute('data-compact', 'true');
   await expect(full.getByRole('heading')).toHaveCount(0);
+  await expect(start).toBeDisabled();
+  await expect(start).toHaveAccessibleDescription(/^Clé du fournisseur vocal absente/);
+  await expect(full.getByRole('button', { name: 'Arrêter la session' })).toHaveCount(0);
   await expect(
     full.getByRole('button', { name: 'Bloquer les services IA', exact: true }),
   ).toBeVisible();
@@ -144,6 +142,8 @@ test('« Cornelius » pour tout le monde : la caméra est dite en veille', async
   const panel = page.getByRole('region', { name: 'Conversation' });
   await expect(panel.getByText('En veille attentive', { exact: true })).toBeVisible();
   await expect(panel).toHaveAttribute('data-tone', 'ok');
+  await expect(panel.getByText('caméra en veille', { exact: true })).toBeHidden();
+  await panel.getByText('État du micro et de la caméra').click();
   await expect(panel.getByText('caméra en veille', { exact: true })).toBeVisible();
   await expect(panel.getByText('non identifiée', { exact: true })).toHaveCount(0);
   await expect(panel.getByText('à l’écoute', { exact: true })).toBeVisible();
@@ -154,6 +154,7 @@ test('une caméra indisponible est expliquée en une phrase', async ({ page }) =
   await login(page, '/admin#voice');
   const panel = page.getByRole('region', { name: 'Conversation' });
   await expect(panel.getByText('Configuration à terminer', { exact: true })).toBeVisible();
+  await panel.getByText('État du micro et de la caméra').click();
   await expect(
     panel.getByText(
       'Le service caméra (perception) n’est pas lancé ou la caméra est indisponible.',

@@ -1,6 +1,6 @@
 # L’administration
 
-Cette page fait le tour de l’administration de Cornelius : la connexion, le panneau de conversation et chacune des rubriques, dans l’ordre de la barre latérale. La barre range les rubriques en six groupes : voir [Les rubriques](#les-rubriques). Elle s’adresse à la personne qui installe et règle le miroir.
+Ce guide suit les [six groupes de réglages](#les-rubriques) de Cornelius. Sur ordinateur, choisissez une rubrique dans la barre latérale. Sur téléphone, ouvrez **Menu**.
 
 ## Ouvrir l’administration
 
@@ -11,7 +11,7 @@ L’administration est une page web servie par Cornelius, à l’adresse `http:/
 - **Tentatives limitées.** Dix essais par minute au plus, réglables avec `CORNELIUS_LOGIN_RATE_LIMIT` dans `.env`.
 - **Durée de la session.** Une connexion reste valable une heure, et chaque action la prolonge d’une heure. Elle se perd aussi quand le serveur redémarre. L’écran de connexion revient alors avec « Votre session a expiré ou le serveur a redémarré. Reconnectez cet espace. ».
 
-Le miroir, lui, ne demande aucun mot de passe. Pour l’adresse du miroir et la différence entre `127.0.0.1` et `localhost`, voir [Le miroir](miroir.md).
+Vous pouvez [ouvrir le miroir](miroir.md) sur son ordinateur sans mot de passe. Sur un autre appareil, suivez le guide [Accès depuis le réseau local](reseau-local.md).
 
 ## L’en-tête
 
@@ -26,15 +26,15 @@ Quand la connexion au serveur se perd plus d’une seconde et demie, un bandeau 
 
 ## Le panneau de conversation
 
-Sous l’en-tête, un panneau résume l’état de la conversation : un titre (« Conversation en cours », « En veille attentive », « Configuration à terminer », « Session arrêtée », « Accès aux services IA bloqué »…) et, dessous, ce qu’attend Cornelius ou ce qui l’empêche de démarrer. Quand des étapes de la mise en route restent à faire, un lien « Voir la mise en route » donne leur nombre.
+Le bandeau indique l’état de la conversation et ce qui empêche éventuellement Cornelius de démarrer. **Voir la mise en route** indique combien d’étapes restent à faire. La page de mise en route affiche directement les étapes quand le démarrage est bloqué.
 
-Dans la plupart des rubriques, le panneau tient sur une ligne, avec un seul bouton : « Démarrer la session » ou « Arrêter la session ». Il est complet dans la rubrique « Quand il écoute », avec :
+Le bandeau propose **Démarrer la session** ou **Arrêter la session** quand l’action est possible. Dans **Quand il écoute**, le panneau complet donne accès aux commandes suivantes.
 
 - **Démarrer la session** : lève un arrêt manuel et réactive le démarrage automatique. Il reste grisé tant qu’un motif bloque le démarrage (clé absente, miroir fermé, caméra indisponible…), et le motif est écrit à côté.
 - **Arrêter la session** : ferme la conversation en cours et suspend le démarrage automatique jusqu’au prochain « Démarrer la session ». Si le mot « Cornelius » ouvre la conversation, le dire suffit aussi pour reprendre.
 - **Activer et ouvrir le miroir** : présent tant que le miroir n’est pas ouvert ou que la voix n’y est pas autorisée. En un seul clic, il ouvre le miroir dans sa propre fenêtre et réactive le démarrage ; le micro et le son se préparent dans la fenêtre du miroir (« Activer la voix » si le navigateur demande un clic). Quand les services IA sont bloqués, il devient « Autoriser les services IA et ouvrir le miroir ».
 - **Bloquer les services IA** : suspend les conversations, les annonces vocales, la détection des modèles des fournisseurs, l’extraction des souvenirs et les images OpenAI, y compris si un serveur personnalisé est configuré. Plus aucune conversation ne s’ouvre et le miroir affiche « Accès aux services IA bloqué depuis l’administration. ». Le bouton devient « Autoriser les services IA » pour revenir en arrière. Le blocage est conservé après un redémarrage.
-- **La présence devant le miroir** : nombre de personnes « Devant le miroir », personne « Reconnue », personne « Engagée » (qui regarde le miroir) et état du « Micro du miroir ». Quand la caméra est éteinte en veille, le panneau montre l’état du « Mot d’appel » à la place.
+- Dépliez **État du micro et de la caméra** pour vérifier le micro, le nombre de personnes présentes, le nom reconnu et le regard. Si la caméra dort, vous y trouverez l’état du mot d’appel.
 
 ## La règle d’enregistrement
 
@@ -46,18 +46,18 @@ Une même règle vaut dans toutes les rubriques :
 
 Si vous quittez une rubrique avec des modifications non enregistrées, l’administration demande : « Des modifications ne sont pas enregistrées. Quitter cette rubrique sans les enregistrer ? ».
 
-Les réglages sont gardés sur le serveur et conservés après un redémarrage. Seuls le choix du micro et des haut-parleurs, la réduction du bruit et le gain automatique sont propres au navigateur.
+Le serveur conserve les réglages après un redémarrage. Le navigateur mémorise le choix du micro et des haut-parleurs, la réduction du bruit, le gain automatique et les favoris des modules.
 
 ## Les rubriques
 
-La barre latérale range les rubriques en six groupes.
+Les quinze rubriques sont réparties en six groupes.
 
 | Groupe | Rubriques | Ce qu’on y fait |
 |---|---|---|
 | **Pour commencer** | Mise en route | Préparer la première conversation |
 | **Conversation** | Quand il écoute · Modèle de conversation · Personnaliser Cornelius | Régler quand Cornelius parle, avec quelle voix et sur quel ton |
-| **Les personnes** | Le foyer et les visages · Mémoire | Les membres du foyer, leur visage et leurs souvenirs |
-| **Ce qu’il sait faire** | Modules · Installer des modules · Agents | Les sources de ses réponses, la maison, ses capacités, les agents personnels |
+| **Les personnes** | Membres du foyer · Mémoire | Gérer les profils, les visages, les voix et les souvenirs |
+| **Ce qu’il sait faire** | Modules · Agents | Installer et régler les modules, connecter la maison et les agents personnels |
 | **Le miroir** | Micro et haut-parleurs · Caméra et reconnaissance · Orbe et écran de veille · Satellites audio | Le matériel et l’affichage |
 | **Système** | [Accès et sécurité](#accès-et-sécurité) · État du système · Journal | Gérer le mot de passe et les appareils autorisés, accéder à Cornelius à distance et diagnostiquer un problème |
 
@@ -80,14 +80,14 @@ La clé enregistrée dans l’administration a priorité sur celle de `.env`. Po
 
 ## Mise en route
 
-*Pour commencer.* Ce qu’il reste à faire avant la première conversation, étape par étape, et rien d’autre. C’est la rubrique ouverte à l’arrivée tant qu’une étape reste à faire. Ensuite, l’administration s’ouvre sur « Quand il écoute ».
+L’administration s’ouvre sur **Mise en route** tant qu’une étape nécessaire reste à faire. Ensuite, elle s’ouvre sur **Quand il écoute**.
 
-La carte « Avant la première conversation » (« Tout est prêt » une fois fini) liste les étapes dans l’ordre où elles se font. Chacune porte un état, « Fait », « À faire », « Bloqué » (elle attend une étape précédente) ou « Facultatif », et, quand il y a lieu, un bouton pour agir :
+La barre de progression compte les étapes nécessaires à votre configuration. La liste montre d’abord celles qui restent à faire ou qui attendent une étape précédente. **Voir toutes les étapes et options** affiche aussi les étapes terminées et les choix facultatifs.
 
 1. **Fournisseur vocal**. **Choisir le fournisseur** ouvre **Modèle de conversation**. Choisissez un seul service, puis vérifiez son fonctionnement à la première conversation.
 2. **Écoute et caméra**. Le service local (perception) gère la caméra et entend « Cornelius » même caméra éteinte. S’il est arrêté, relancez Cornelius avec `scripts/start.sh` (`scripts/start.ps1` sous Windows). La raison d’un échec est dans `data/run/logs/perception.err.log`. Bouton « Ouvrir le diagnostic ».
 3. **Caméra choisie**. Elle est facultative pour le mot d’appel ouvert à tous sans reconnaissance par caméra ni vision. Pour les membres, une voix mémorisée peut suffire si la caméra démarre seulement au mot d’appel.
-4. **Miroir ouvert** : sur cet écran, « Activer et ouvrir le miroir » ; si le miroir est un autre écran (tablette, mini-PC derrière le miroir), l’étape donne l’adresse à y ouvrir et se coche d’elle-même dès qu’il s’affiche.
+4. **Miroir ouvert**. Cliquez sur **Activer et ouvrir le miroir** sur cet écran. Pour une tablette ou un mini-PC, dépliez **Utiliser un autre écran** pour trouver l’adresse et la marche à suivre.
 5. **Micro et son du miroir**. Le micro et le son autorisés dans le navigateur du miroir.
 6. **Visage enregistré** ou **Visage ou voix du foyer**. Cliquez sur **Configurer le foyer** si vous réservez l’ouverture à certaines personnes. Pour simplement répondre à « Cornelius », cette étape est facultative.
 7. **Mot d’appel « Cornelius »** : seulement si le mot « Cornelius » ouvre la conversation. Le modèle doit se trouver dans `models/cornelius.onnx`. Bouton « Guide du mot d’appel ».
@@ -103,16 +103,14 @@ La liste se met à jour d’elle-même. Le parcours complet est décrit dans [Pr
 - **Ouverture de la conversation**, en deux questions :
   - « Ce qui l’ouvre » : « La présence », « Le regard » (par défaut) ou « « Cornelius » » ;
   - « Qui peut l’ouvrir » : « Tout le monde » (par défaut) ou « Les membres du foyer » ;
-  - avec « Cornelius » pour tout le monde, la case « Reconnaître la personne pendant la conversation » (décochée par défaut) laisse la caméra allumée en veille pour identifier la personne dès l’appel. Pour la garder éteinte en veille, choisissez **Allumer la caméra seulement quand Cornelius entend son nom** dans **Caméra et reconnaissance**.
+  - avec le mot d’appel, **Allumer la caméra seulement quand Cornelius entend son nom** garde la caméra éteinte en veille. Si tout le monde peut lancer une conversation, **Reconnaître la personne pendant la conversation** permet d’utiliser le profil du seul visage reconnu. Sans ces deux options, la caméra peut rester éteinte.
   
   Un résumé dit ce que fait Cornelius et si la caméra reste allumée en veille. Un avertissement apparaît quand le choix ne peut pas fonctionner aujourd’hui (service caméra arrêté, mot d’appel pas prêt, aucun profil reconnaissable). Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md) et [Le mot d’appel](../fonctionnalites/mot-d-appel.md).
 - **Fin de parole** : « Fermer après un silence de » « Jamais » (par défaut), 10 s, 20 s, 30 s, 1 min, 2 min ou 5 min, même si la personne reste devant le miroir. Un autre délai, de 3 à 300 s, se règle dans « Réglage fin ». Avec « Cornelius » pour tout le monde, « Jamais » n’est pas disponible : la présence ne termine pas la conversation dans ce mode. La case « Fermer après la première réponse » ferme la conversation dès que Cornelius a répondu à la première demande. La case « Fermer quand on dit merci » la ferme quand on clôt l’échange (« merci », « c’est tout », « au revoir ») ; une vraie demande dite juste après l’annule. Cochée, elle montre le champ « Autres formules de fin » : les formules du foyer, une par ligne, 20 au plus (« c’est bon Jarvis »), enregistrées par le bouton du champ. Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
-- **Mode vie privée** (désactivé par défaut) : dès qu’une deuxième personne est détectée, la conversation se ferme et aucune ne s’ouvre tant qu’il y a du monde. Voir [Le miroir](miroir.md#plusieurs-personnes-et-vie-privée).
+- **Mode vie privée**. Quand la caméra voit plusieurs personnes, elle empêche une nouvelle conversation et interrompt celle en cours. Avec le mot d’appel ouvert à tous, elle interrompt seulement les échanges associés à un profil. Ce mode ne distingue pas les voix et ne ferme pas les conversations des satellites. Voir [Le miroir](miroir.md#plusieurs-personnes-et-vie-privée).
 - **Accueil à l’ouverture** : ce que Cornelius dit en premier quand il reconnaît la personne. « « Bonjour » et le prénom » (par défaut), « Accueil libre » (dans le ton choisi dans « Personnaliser Cornelius ») ou « Pas d’accueil ». Sans personne reconnue, il ne salue jamais.
-- **Son d’ouverture** : « Aucun son » (par défaut), ou « Carillon », « Goutte », « Cristal », « Bulle », « Cloche », « Souffle ». Le son choisi est joué une fois pour l’écouter. Le miroir ne le joue qu’après l’activation de la voix.
-- **Réglages avancés** (replié) :
-  - **Micro gardé prêt** (bêta) : « Garder le micro prêt » (désactivé par défaut) permet de dire « Cornelius, allume la lumière » d’une traite. Le micro reste prêt sur cet ordinateur ; le son n’est envoyé qu’une fois la conversation ouverte ;
-  - **Délais de présence** : cinq délais en secondes, avec un bouton « Valeurs par défaut ». « Confirmer un départ » (1,5 s, de 0 à 30), « Terminer après la perte du regard » (8 s, de 0 à 60), « Garder l’identité sans nouvelle preuve » (8 s, de 0 à 60), « Confirmer une présence » (0,4 s, de 0 à 5) et « Confirmer le regard » (0,35 s, de 0 à 5).
+
+Pour changer le [son d’ouverture](#micro-et-haut-parleurs) ou les [délais de présence](#caméra-et-reconnaissance), ouvrez le groupe **Le miroir**.
 
 ## Modèle de conversation
 
@@ -149,16 +147,16 @@ Pour choisir qui reçoit les transcriptions après la conversation, ouvrez [Mém
 
 Chaque texte compte 4 000 caractères au plus. Enregistrer s’applique aussitôt : une conversation en cours redémarre. Voir [La personnalité](../fonctionnalites/personnalite.md).
 
-## Le foyer et les visages
+## Membres du foyer
 
-*Les personnes.* Les personnes que Cornelius connaît, et le visage de chacune.
+*Les personnes.* Un prénom suffit pour créer un profil. Vous pouvez ajouter un visage, une voix ou les deux plus tard.
 
-- **Les membres du foyer** : la liste des profils. Pour chacun : « Personnaliser Cornelius », « Renommer » et « Supprimer ». La suppression efface le visage, les souvenirs, le style et les repères, les sources et commandes personnelles et la connexion à l’agent de la personne, copies de sécurité comprises. Elle propose aussi « Oublier seulement le visage ». Le bouton « Personnaliser Cornelius pour le foyer » mène au style commun.
-- **Une nouvelle personne** : « Prénom ou nom d’affichage », puis « Ajouter au foyer ». La case « Laisser Cornelius retenir des souvenirs pour cette personne » est cochée par défaut, et modifiable ensuite dans la rubrique « Mémoire ». Après l’ajout, « Mémoriser le visage de … maintenant » lance l’enregistrement.
+- Une fois le premier profil créé, la liste des profils apparaît en tête de rubrique. Chaque fiche propose « Personnaliser », « Renommer » et « Supprimer ». La suppression efface le visage, l’empreinte vocale, les souvenirs, le style et les repères, les sources et commandes personnelles et la connexion à l’agent de la personne, copies de sécurité comprises. Elle propose aussi « Oublier seulement le visage ». Le bouton « Personnaliser Cornelius pour le foyer » mène au style commun.
+- **Une nouvelle personne** : « Prénom ou nom d’affichage », puis « Ajouter au foyer ». La case « Laisser Cornelius retenir des souvenirs pour cette personne » est cochée par défaut, et modifiable ensuite dans la rubrique « Mémoire ». Après l’ajout, vous pouvez choisir **Mémoriser le visage** ou **Plus tard**. Si le mot d’appel est actif et que l’option vocale est disponible, **Configurer la voix** ouvre la fiche de la personne sans lancer d’enregistrement.
 - **Reconnaissance de la voix** est facultative. Pour personnaliser l’accueil à la voix, lisez le texte devant le micro du miroir, hors conversation. L’option **La voix ouvre, la caméra confirme** attend le visage avant de donner accès aux données personnelles. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
-- **Reconnaissance des visages** : chaque personne mémorise son visage en cinq positions (de face, un côté, l’autre côté, vers le haut, vers le bas), seule devant le miroir. Aucune photo n’est gardée, seulement des signatures numériques sur cet ordinateur. Pour un visage déjà mémorisé : « Compléter » (ajouter des vues, par exemple le soir ou avec des lunettes), « Refaire » ou « Oublier ». « Tester en direct » montre qui est reconnu. Quand deux proches se ressemblent, un conseil s’affiche. Les étapes « Vers le haut » puis « Vers le bas » demandent un geste léger, 5° par rapport à la position de face : l’angle de la tête est mesuré par un petit modèle dédié (`headpose.onnx`), ce qui compense une caméra plongeante. Un geste trop petit affiche « Levez le menton un peu plus ». Sur une installation existante, `perception/download_models.py --no-vision` ajoute ce modèle ; sans lui, un calcul sur les repères du visage, moins fiable, sert de secours.
+- **Reconnaissance des visages** : chaque personne mémorise son visage en cinq positions (de face, un côté, l’autre côté, vers le haut, vers le bas), seule devant le miroir. Aucune photo n’est gardée, seulement des signatures numériques sur cet ordinateur. Pour un visage déjà mémorisé : « Compléter » (ajouter des vues, par exemple le soir ou avec des lunettes), « Refaire » ou « Oublier ». **Tester la reconnaissance** mène à **Caméra et reconnaissance**. Cliquez sur **Tester en direct** pour voir qui est reconnu. Quand deux proches se ressemblent, un conseil s’affiche. Les étapes « Vers le haut » puis « Vers le bas » demandent un geste léger, 5° par rapport à la position de face : l’angle de la tête est mesuré par un petit modèle dédié (`headpose.onnx`), ce qui compense une caméra plongeante. Un geste trop petit affiche « Levez le menton un peu plus ». Sur une installation existante, `perception/download_models.py --no-vision` ajoute ce modèle ; sans lui, un calcul sur les repères du visage, moins fiable, sert de secours.
 
-L’enregistrement d’un visage demande le service caméra. Quel que soit le mode d’ouverture, la caméra reste allumée tant que la page est ouverte.
+Quand la caméra est en veille, ni la consultation de **Membres du foyer** ni le lien vers le test ne la réveillent. Elle se réveille lorsque vous lancez la mémorisation d’un visage ou le test.
 
 ## Mémoire
 
@@ -185,7 +183,7 @@ Quand il existe des profils, **Sources de** filtre les sources et propose le pro
 - **Au quotidien** regroupe notamment Heure, Météo, Transports, Ragator et Alarmes et rappels. Cliquez sur **Ajouter une source** pour créer par exemple une horloge ou un arrêt de bus. **Configurer** permet de la modifier. **Options de la source** donne accès à l’identifiant, au propriétaire et à l’état. Pour les sources compatibles, un interrupteur règle l’affichage permanent directement sur la ligne. Les jetons nécessaires se saisissent dans le module. Les autres figurent sous **Accès facultatifs**.
   « Alarmes et rappels » : « Activer les alarmes et rappels » (activé par défaut), « Durée de la sonnerie » (5 minutes par défaut), « Sonnerie des réveils et minuteurs » avec « Écouter », « Nouvelle échéance » (« Réveil », « Minuteur » ou « Rappel », « Pour », « Heure », « Date », « Répéter ») et la liste des « Échéances » (« Arrêter », « Supprimer »). Voir [Les alarmes et les rappels](../fonctionnalites/alarmes-et-rappels.md).
 - **Maison** :
-  - « Home Assistant » : « Adresse Home Assistant », « Jeton longue durée », « Connecter Home Assistant », puis le choix des appareils autorisés. « Autoriser Cornelius à utiliser la sélection », « Réserver aux personnes reconnues » et « Régler les thermostats » (désactivés par défaut). Pour faire parler le miroir, utilisez **Annonces** et son **Jeton de déclenchement**, distinct du jeton longue durée. Voir [Home Assistant](../fonctionnalites/home-assistant.md) ;
+  - « Home Assistant » : « Adresse Home Assistant », « Jeton longue durée », « Connecter Home Assistant », puis le choix des appareils autorisés. Une fois connecté, dépliez **Modifier la connexion** pour changer l’adresse ou remplacer le jeton. « Autoriser Cornelius à utiliser la sélection », « Réserver aux personnes reconnues » et « Régler les thermostats » (désactivés par défaut). Le réglage des thermostats apparaît si un thermostat est disponible ou si vous avez déjà donné cette autorisation. Pour faire parler le miroir, utilisez **Annonces** et son **Jeton de déclenchement**, distinct du jeton longue durée. Voir [Home Assistant](../fonctionnalites/home-assistant.md) ;
   - « Commandes HTTP » : les adresses que Cornelius déclenche à la voix (ouvrir le portail, lancer une scène…), avec « Nouvelle commande », les « Commandes à valider » qui attendent votre accord, et les « Dernières exécutions ». Le badge du module compte les demandes à valider.
 - **Capacités de Cornelius** :
   - **Cartes** permet de choisir combien de réponses conserver à l’écran (1 à 4, 3 par défaut) et leur durée (30 secondes, 1 minute par défaut, 2 ou 5 minutes). **Raccourcir les cartes au second plan** est activé par défaut. La quantité de détails s’adapte à la place disponible en [portrait et paysage](miroir.md#portrait-et-paysage).
@@ -198,7 +196,7 @@ Voir [Les modules](../modules/README.md).
 
 ## Installer des modules
 
-Le bouton **Installer** dans **Modules** ouvre aussi cette rubrique. Recherchez un module ou un dépôt et choisissez l’état qui vous intéresse. **Détails du dépôt** donne les informations techniques. Un redémarrage applique les installations et les retraits. La désinstallation conserve les sources. Voir [Le catalogue](../modules/README.md#installer-des-modules).
+Ouvrez **Modules → Installer**. Le lien **Retour aux modules** vous ramène à la liste des modules installés. Recherchez un module ou un dépôt et choisissez l’état qui vous intéresse. **Détails du dépôt** donne les informations techniques. Un redémarrage applique les installations et les retraits. La désinstallation conserve les sources. Voir [Le catalogue](../modules/README.md#installer-des-modules).
 
 ## Agents
 
@@ -231,15 +229,19 @@ L’annulation d’écho reste toujours active : Cornelius écoute pendant qu’
 
 Ce choix appartient au navigateur où il est fait, et à l’adresse utilisée. Faites-le dans le navigateur qui affiche le miroir.
 
+- **Son d’ouverture**. Choisissez **Aucun son** ou l’un des six sons. La sélection est enregistrée et jouée sur cet appareil. **Écouter** rejoue le son choisi. Sur le miroir, le son marque l’ouverture d’une conversation après activation de la voix.
+- **Micro gardé prêt** (bêta). Pour dire « Cornelius, allume la lumière » d’une traite, dépliez cette option et activez **Garder le micro prêt**. Le début de la phrase reste sur l’ordinateur jusqu’à l’ouverture de la conversation.
+
 Carte « Diagnostic du mot d’appel » : **Lancer le diagnostic** montre en direct, pour le miroir et chaque satellite qui écoute, les trames reçues et analysées par seconde (12,5 attendues), le niveau du son (moyenne et pic en dBFS), le meilleur score des 5 dernières secondes face au seuil `CORNELIUS_WAKE_THRESHOLD`, et les quasi-réveils (score au-dessus de la moitié du seuil sans l’atteindre). Un conseil sous chaque appareil dit ce qui cloche en premier. Aucun son n’est enregistré, et rien n’est calculé ni gardé une fois le diagnostic arrêté. Voir [Le mot d’appel](../fonctionnalites/mot-d-appel.md#le-diagnostic-du-mot-dappel).
 
 ## Caméra et reconnaissance
 
 *Le miroir.* La caméra du miroir, la reconnaissance des visages et le regard.
 
-- **Caméra du miroir** : choisissez la « Caméra », puis « Utiliser cette caméra ». « Actualiser la liste » cherche une caméra qui vient d’être branchée, « Afficher l’aperçu » montre l’image en direct (rien n’est enregistré). « Résolution » (640 x 480, 1280 x 720 recommandée, 1920 x 1080) et « Images par seconde » (15, ou 30 recommandée) règlent l’image de la caméra ; un conseil s’affiche sous chaque liste, et « Image reçue » dit ce que la caméra a réellement accepté. « Caméra montée à l’envers » retourne l’image de 180° avant la détection des visages et l’aperçu, pour une caméra fixée tête en bas ; la caméra n’est pas rouverte. Tant que cette page (ou « Reconnaissance des visages ») est ouverte, la caméra reste allumée pour le réglage, même si le mode d’ouverture l’éteint en veille ; elle reprend son fonctionnement habituel moins d’une minute après. Le choix n’est impossible que si le service caméra est arrêté ou pendant un enregistrement de visage. Pendant une conversation, il reste possible : la conversation peut seulement perdre la présence un instant. La raison ou la remarque est écrite sous la liste.
+- **Caméra du miroir** : choisissez la « Caméra », puis « Utiliser cette caméra ». « Actualiser la liste » cherche une caméra qui vient d’être branchée, « Afficher l’aperçu » montre l’image en direct (rien n’est enregistré). « Résolution » (640 x 480, 1280 x 720 recommandée, 1920 x 1080) et « Images par seconde » (15, ou 30 recommandée) règlent l’image de la caméra ; un conseil s’affiche sous chaque liste, et « Image reçue » dit ce que la caméra a réellement accepté. « Caméra montée à l’envers » retourne l’image de 180° avant la détection des visages et l’aperçu, pour une caméra fixée tête en bas ; la caméra n’est pas rouverte. Quand vous ouvrez cette rubrique depuis le menu, la caméra reste allumée pour le réglage, même si le mode d’ouverture l’éteint en veille ; elle reprend son fonctionnement habituel moins d’une minute après. Le choix n’est impossible que si le service caméra est arrêté ou pendant un enregistrement de visage. Pendant une conversation, il reste possible : la conversation peut seulement perdre la présence un instant. La raison ou la remarque est écrite sous la liste.
 - **Exigence de la reconnaissance** : la ressemblance demandée avant de reconnaître une personne. « Très souple », « Souple », « Équilibrée » (par défaut) ou « Stricte ». Le chiffre exact se règle dans « Réglage fin », de 0,20 (souple) à 0,65 (stricte), 0,42 par défaut. « Tester en direct » montre le score de chaque personne face à l’exigence.
 - **Détection du regard** : quand Cornelius estime que vous le regardez, d’après l’orientation et la taille du visage, sans suivre les yeux. « Souple », « Équilibrée » (par défaut, le réglage conseillé) ou « Stricte ». Dans « Réglage fin » : « Orientation de la tête acceptée », de 10 à 50 (30 par défaut), et « Taille minimale du visage (%) », de 5 à 30 (14 par défaut).
+- **Délais de présence** : cinq délais en secondes, avec un bouton « Valeurs par défaut ». « Confirmer un départ » (1,5 s, de 0 à 30), « Terminer après la perte du regard » (8 s, de 0 à 60), « Garder l’identité sans nouvelle preuve » (8 s, de 0 à 60), « Confirmer une présence » (0,4 s, de 0 à 5) et « Confirmer le regard » (0,35 s, de 0 à 5).
 
 Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 
@@ -249,8 +251,8 @@ Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 
 - **Taille de l’orbe** : de 50 à 150 % de sa taille d’origine, appliquée en direct sur le miroir ; « Revenir à 100 % » la remet à l’origine.
 - **Source des images** permet de choisir les images locales ou un [album Google Photos partagé](../fonctionnalites/google-photos.md). Collez le lien obtenu par **Partager → Créer un lien**, réglez la fréquence et enregistrez pour vérifier l’accès et afficher l’aperçu. Cette connexion expérimentale ne nécessite ni clé API ni accès à votre compte Google ; les photos restent sur Google. Les grands albums peuvent être incomplets. Avec l’album, la carte des images devient « Images locales de secours », repliée : elles ne s’affichent que si l’album est indisponible.
-- **Afficher des images au repos** : désactivé par défaut. Sans image, l’écran reste noir.
-- **L’orbe revient** : « Au moindre mouvement » (par défaut) ou « Selon le réveil de Cornelius », qui suit ce qui ouvre la conversation (présence, regard ou mot « Cornelius », réglés dans « Quand il écoute »). La carte dit ce que cela donne avec vos réglages.
+- **Afficher des images au repos** est désactivé par défaut. Vous pouvez préparer les photos avant d’activer la veille. Dépliez ensuite **Affichage et transitions** pour régler les effets.
+- **L’orbe revient** permet de choisir **Au moindre mouvement** ou **Selon le réveil de Cornelius** quand les deux comportements sont possibles. Quand la caméra dort ou que la présence de toute personne réveille Cornelius, une phrase explique le réveil prévu.
 - **Transition** : « Aspiration » (par défaut), « Cendres », « Onde », « Mosaïque », « Rideau », « Fondu », « Au hasard » ou « Sans transition ».
 - **Affichage des images** : « Entière, de bord à bord » (l’image entière, des bandes noires complètent), « Comme une toile » (par défaut : posée sur son propre flou, ou plein écran si ses proportions sont proches de celles de l’écran) ou « Plein écran » (bords coupés). Une image n’est jamais étirée.
 - **Durée de l’effet** : 0,5, 1 (par défaut), 1,5, 2 ou 3 secondes pour la disparition de l’image ; son retour prend 1,6 fois plus longtemps.
@@ -264,8 +266,8 @@ Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 
 - **Nouveaux satellites** (quand un satellite neuf attend) : « Faire clignoter », une pièce, puis « Associer » ; ou « Refuser ».
 - Une fiche par satellite : en ligne ou non, firmware, micro coupé ; la pièce et « Conversations au nom de » (« Le foyer » par défaut), avec « Enregistrer » ; puis, enregistrés aussitôt, le volume (0 à 10), la couleur et la luminosité de l’anneau, la veilleuse, l’écoute attentive et la fin de parole propre au satellite (« Comme le foyer » par défaut, ou 5 s à 1 min, valable à partir de la conversation suivante) ; à 0, le volume rend aussi muettes les sonneries du satellite ; enfin « Nouveau jeton » et « Retirer ».
-- Un satellite qui entend mal « Cornelius » se vérifie dans le diagnostic du mot d’appel, rubrique **Micro et haut-parleurs** (lien dans la description de la page).
-- Le formulaire « Pièce du nouveau satellite » crée un accès pour un satellite configuré à la main (développement) : le jeton est affiché une seule fois, avec les adresses et l’empreinte de la clé.
+- Un satellite qui entend mal « Cornelius » se vérifie dans le diagnostic du mot d’appel, rubrique **Micro et haut-parleurs**.
+- **Ajouter un satellite manuellement** sert uniquement si vous devez saisir un jeton sur le satellite. Renseignez la pièce et cliquez sur **Ajouter**. Le jeton s’affiche une seule fois avec les adresses et l’empreinte de la clé.
 
 ## Accès et sécurité
 
@@ -281,6 +283,8 @@ Voir [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md).
 
 La rubrique montre, sans rien modifier : l’« État des services » (connexion de l’administration, navigateur du miroir, session, microphone, caméra, présence, cartes en cours), le « Dernier signal » du serveur, l’état de la génération d’image et de la description de la scène, les « Sources et modules » avec leur dernier relevé, et les « Dernières exécutions d’actions ». « Actualiser » relit les sources et les actions. Hors connexion, la rubrique reste lisible et dit de quelle heure datent les valeurs.
 
+Les diagnostics précèdent les commandes de mise à jour et de redémarrage. La génération d’images indique l’état du service choisi. Avec OpenAI, aucun modèle local n’est requis.
+
 La carte **Serveur** porte « Redémarrer le serveur », après confirmation : le serveur relit le fichier `.env`, la conversation en cours est coupée, le miroir et l’administration se reconnectent en quelques secondes et il faut se reconnecter à l’administration. Sous systemd, le service redémarre seul ; avec les scripts `start`, une nouvelle instance prend la place de l’ancienne.
 
 Voir [Dépannage](depannage.md).
@@ -293,11 +297,11 @@ La carte « Journal détaillé » montre les 1 000 derniers événements depuis 
 
 ## Dans une fenêtre étroite
 
-Sous 760 pixels de large (une petite fenêtre, un écran de tablette), la barre latérale laisse la place à un bouton « Rubrique : … » en haut de la page. Il ouvre la liste des rubriques, rangées dans les mêmes six groupes. Les boutons s’agrandissent pour le toucher.
+À 760 pixels de large ou moins, le bouton **Menu** en haut de la page ouvre les mêmes groupes que la barre latérale. Une coche indique la rubrique en cours. Sur un téléphone en portrait, le menu reste à portée de main pendant le défilement. Les boutons s’agrandissent pour le toucher.
 
 Sur un téléphone du réseau local, l’administration s’ouvre par l’adresse HTTPS : voir [Accès depuis le réseau local](reseau-local.md).
 
-Chaque rubrique a sa propre adresse. À la fin de `http://127.0.0.1:3000/admin`, ajoutez `#access` pour « Accès et sécurité », `#assistant` pour « Modèle de conversation », `#memory` pour « Mémoire » ou `#modules/commandes` pour « Commandes HTTP ». Un rechargement ou le bouton Précédent ramène au même endroit.
+Chaque rubrique a sa propre adresse. À la fin de `http://127.0.0.1:3000/admin`, ajoutez `#access` pour « Accès et sécurité », `#assistant` pour « Modèle de conversation », `#memory` pour « Mémoire » ou `#catalogue` pour installer des modules. Utilisez `#modules/commandes` pour « Commandes HTTP ». Un rechargement ou le bouton Précédent ramène au même endroit.
 
 ## Voir aussi
 

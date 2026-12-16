@@ -6,7 +6,38 @@
   outline: none;
 }
 
-/* Sélecteur de rubrique : seulement sur téléphone, à la place de la bande de rubriques. */
+.admin-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--primary);
+}
+.admin-back:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-back svg {
+  width: 16px;
+  height: 16px;
+}
+
+.admin-shell.admin-picker-menu {
+  width: min(320px, calc(100vw - 32px));
+  padding: 8px;
+  background: #101c1b;
+  border-radius: 16px;
+  border-color: var(--border);
+}
+.admin-picker-menu [role='menuitem'] {
+  border-radius: 8px;
+}
+.admin-picker-menu [aria-current='page'] {
+  color: var(--primary);
+  background: #93e0cd16;
+}
+
+/* Le menu remplace la barre latérale sur téléphone. */
 .admin-section-picker {
   display: none;
 }

@@ -4,7 +4,7 @@ Cette page décrit l’écoute d’une radio, d’un podcast ou d’un son sur l
 
 ## Ce qu’il faut
 
-Pour écouter une station, ouvrez [Installer des modules](../modules/README.md#installer-des-modules), installez [Radio](https://github.com/lfpoulain/cornelius-modules/blob/main/radio/README.md) et redémarrez Cornelius. Renseignez la clé de l’annuaire et ajoutez une source. Les flux directs nécessitent Cornelius 0.4.1 ou plus récent. La lecture HLS nécessite 0.5.0 ou plus récent. Un podcast demande un module qui fournit ses épisodes.
+Pour écouter une station, ouvrez [Modules → Installer](../modules/README.md#installer-des-modules), installez [Radio](https://github.com/lfpoulain/cornelius-modules/blob/main/radio/README.md) et redémarrez Cornelius. Renseignez la clé de l’annuaire et ajoutez une source. Les flux directs nécessitent Cornelius 0.4.1 ou plus récent. La lecture HLS nécessite 0.5.0 ou plus récent. Un podcast demande un module qui fournit ses épisodes.
 
 Le son sort du haut-parleur choisi pour la voix (**Le miroir → Micro et haut-parleurs** dans l’administration). Le navigateur du miroir doit avoir été autorisé une fois avec **Activer la voix** : sans ce geste, il refuse de jouer un son, et Cornelius le dit.
 

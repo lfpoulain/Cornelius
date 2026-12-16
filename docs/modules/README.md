@@ -7,7 +7,7 @@ Le tableau distingue les modules livrés, ceux installés depuis le catalogue et
 | | Où | Mis à jour |
 | --- | --- | --- |
 | **Modules livrés** : Heure, Météo, Transports, Ragator | `addons/`, dans Cornelius | avec Cornelius |
-| **Modules installés** : Vacances et jours fériés, Vélos… | le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules) ou un autre dépôt, depuis **Installer des modules** | depuis la même rubrique (voir [Installer des modules](#installer-des-modules)) |
+| **Modules installés** : Vacances et jours fériés, Vélos… | le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules) ou un autre dépôt, depuis **Modules → Installer** | depuis le même catalogue (voir [Installer des modules](#installer-des-modules)) |
 | **Dossier local** (développement) | un dépôt de modules cloné à côté de Cornelius | à part, par `git pull` (voir [Dossier local](#dossier-local)) |
 
 Pour écrire un module, tout se passe dans [cornelius-modules](https://github.com/lfpoulain/cornelius-modules) : [tutoriel](https://github.com/lfpoulain/cornelius-modules/blob/main/docs/creer-un-module.md), gabarit et commandes de test. Les règles du contrat sont dans la [référence](reference.md), ici, car elles décrivent le code de Cornelius.
@@ -52,9 +52,9 @@ Un module installé mais refusé au démarrage apparaît en bas, sous « Module 
 
 ### Installer des modules
 
-Le bouton **Installer** ouvre le catalogue. Une fois la liste disponible, cherchez un module ou un dépôt et filtrez par état avec **Afficher**. **Tout afficher** efface les filtres. Les alertes et les mises à jour restent visibles. **Détails du dépôt** indique son adresse, sa branche et le commit téléchargé.
+Dans **Modules**, cliquez sur **Installer** pour ouvrir le catalogue. Une fois la liste disponible, cherchez un module ou un dépôt et filtrez par état avec **Afficher**. **Tout afficher** efface les filtres. Les alertes et les mises à jour restent visibles. **Détails du dépôt** indique son adresse, sa branche et le commit téléchargé.
 
-La rubrique **Installer des modules** comprend toujours le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules). Cliquez sur **Vérifier ce dépôt** pour télécharger le catalogue. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait dès la première ouverture.
+Le catalogue comprend toujours le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules). Cliquez sur **Vérifier ce dépôt** pour télécharger le catalogue. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait dès la première ouverture.
 
 - **Installer** ajoute un module ; **Désinstaller** le retire. Ses sources sont gardées : une réinstallation les retrouve telles quelles.
 - **Vérifier ce dépôt** ou **Rechercher des mises à jour** cherche un commit plus récent. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait aussi seul une fois par jour ; par défaut, il attend un clic. Une mise à jour prête affiche le nombre de modules modifiés ou nouveaux, et la version suivante à côté de chaque module ; **Mettre à jour le dépôt** l’applique. Un dépôt dont aucun module n’est installé avance sans rien demander.
@@ -80,7 +80,7 @@ git clone https://github.com/lfpoulain/cornelius-modules.git ../cornelius-module
 git -C ../cornelius-modules pull
 ```
 
-Redémarrez ensuite Cornelius : les modules ne sont lus qu’au démarrage. Un module du dossier local est refusé, avec la raison sous « Module non chargé », s’il porte l’identifiant d’un module livré avec Cornelius ou s’il demande une version de Cornelius plus récente que celle installée. Un module installé depuis **Installer des modules** remplace celui du même nom du dossier local.
+Redémarrez ensuite Cornelius : les modules ne sont lus qu’au démarrage. Un module du dossier local est refusé, avec la raison sous « Module non chargé », s’il porte l’identifiant d’un module livré avec Cornelius ou s’il demande une version de Cornelius plus récente que celle installée. Un module installé depuis le catalogue remplace celui du même nom du dossier local.
 
 ## Ajouter une source
 
@@ -178,7 +178,7 @@ Les données se renouvellent seules, à la fin de leur durée de validité, tant
 
 ## Écouter une radio ou un podcast
 
-Pour écouter une station, ouvrez **Installer des modules**, installez **Radio**, puis redémarrez Cornelius. Dans **Modules → Radio**, saisissez la clé de l’annuaire et ajoutez une source. Dites « mets France Inter », « plus fort » ou « arrête la musique ». Vous pouvez aussi arrêter la lecture dans **Modules**. Le [lecteur audio](../fonctionnalites/lecteur-audio.md) utilise le miroir ou une enceinte configurée dans Home Assistant.
+Pour écouter une station, ouvrez **Modules → Installer**, installez **Radio**, puis redémarrez Cornelius. Dans **Modules → Radio**, saisissez la clé de l’annuaire et ajoutez une source. Dites « mets France Inter », « plus fort » ou « arrête la musique ». Vous pouvez aussi arrêter la lecture dans **Modules**. Le [lecteur audio](../fonctionnalites/lecteur-audio.md) utilise le miroir ou une enceinte configurée dans Home Assistant.
 
 ## Les commandes HTTP
 

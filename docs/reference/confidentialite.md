@@ -20,10 +20,10 @@ Cette page dit ce qui reste sur l’ordinateur du miroir, ce qui part chez le fo
 
 ## Où va le son du micro
 
-La caméra est lue par la perception, mais le micro est lu par le navigateur qui affiche le miroir, car la conversation passe par la page. Selon les réglages de **Quand il écoute** :
+Le service de perception lit la caméra. Le navigateur qui affiche le miroir gère le micro selon les réglages de **Quand il écoute** et de **Micro et haut-parleurs**.
 
 - **Le mot « Cornelius » ouvre la conversation.** Après **Activer la voix**, le micro reste ouvert pendant la veille. Le serveur du foyer transmet le son à la perception, qui guette le mot. La détection elle-même ne contacte aucun fournisseur.
-- **Micro gardé prêt** (dans **Quand il écoute → Réglages avancés**). Le micro reste prêt sur l’ordinateur. Le son n’est envoyé à la conversation qu’une fois celle-ci ouverte, avec le début de la phrase.
+- **Micro et haut-parleurs → Micro gardé prêt**. Le micro reste prêt sur l’ordinateur. Le son n’est envoyé à la conversation qu’une fois celle-ci ouverte, avec le début de la phrase.
 - **Sans mot d’appel ni micro gardé prêt.** Le micro préparé est relâché après 15 secondes si aucune conversation ne s’ouvre.
 - **Pendant une conversation.** Le son part chez le fournisseur vocal, le temps de la conversation seulement. Avec Live, le navigateur communique avec le serveur Live choisi. Avec Mistral ou xAI, le son passe par le serveur Cornelius. Il passe aussi par la détection locale de la parole. **Même si Cornelius vous a reconnu, le fournisseur peut entendre et traiter les paroles des personnes autour de vous.** L’empreinte vocale ne filtre pas le micro. Fermez la conversation avant un échange privé.
 
@@ -66,7 +66,7 @@ Le fournisseur vocal ne reçoit ni les images de la caméra ni les empreintes de
 - **Les agents** (Hermes) reçoivent la demande confiée par la personne reconnue, à l’adresse de votre agent.
 - **Les e-mails** (**Modules → E-mail**) partent par le serveur de messagerie réglé (Gmail, iCloud, votre fournisseur…), vers les seuls destinataires de la liste, avec l’image demandée en pièce jointe ou le court message dicté. Une photo de la caméra n’est jamais envoyée. Voir [L’envoi par e-mail](../fonctionnalites/envoi-par-e-mail.md).
 - **Les modèles** sont téléchargés depuis leurs sites (GitHub, Hugging Face) lors de leur installation.
-- **Les mises à jour et le catalogue de modules.** Pour savoir s’il existe une version plus récente, Cornelius interroge son propre dépôt (`git fetch` vers `origin`, GitHub pour une installation officielle) et chaque dépôt de modules listé dans **Installer des modules** (le dépôt officiel est sur GitHub). Par défaut, il ne le fait que lorsque vous cliquez sur un bouton de l’administration (**Rechercher une mise à jour**, **Vérifier ce dépôt**…). Avec `CORNELIUS_UPDATE_CHECK=1`, il le fait aussi seul une fois par jour et à la première ouverture du catalogue (voir [Configuration](configuration.md)). Seules partent des requêtes de lecture de ces dépôts : aucun réglage, aucune donnée du foyer. Le service qui héberge le dépôt voit, comme pour toute visite, l’adresse IP de la maison et l’heure. À l’ajout d’un dépôt ou lors d’une vérification qui trouve une nouvelle révision, Cornelius télécharge une copie complète du dépôt de modules si elle manque localement. Le catalogue est lu sans exécuter les modules. Les modules sélectionnés sont chargés au redémarrage avec les mêmes droits que le serveur.
+- **Les mises à jour et le catalogue de modules.** Pour savoir s’il existe une version plus récente, Cornelius interroge son propre dépôt (`git fetch` vers `origin`, GitHub pour une installation officielle) et chaque dépôt de modules listé dans **Modules → Installer** (le dépôt officiel est sur GitHub). Par défaut, il ne le fait que lorsque vous cliquez sur un bouton de l’administration (**Rechercher une mise à jour**, **Vérifier ce dépôt**…). Avec `CORNELIUS_UPDATE_CHECK=1`, il le fait aussi seul une fois par jour et à la première ouverture du catalogue (voir [Configuration](configuration.md)). Seules partent des requêtes de lecture de ces dépôts : aucun réglage, aucune donnée du foyer. Le service qui héberge le dépôt voit, comme pour toute visite, l’adresse IP de la maison et l’heure. À l’ajout d’un dépôt ou lors d’une vérification qui trouve une nouvelle révision, Cornelius télécharge une copie complète du dépôt de modules si elle manque localement. Le catalogue est lu sans exécuter les modules. Les modules sélectionnés sont chargés au redémarrage avec les mêmes droits que le serveur.
 - **Les peintures de l’écran de veille** sont téléchargées depuis Wikimedia Commons, seulement quand vous cliquez sur « Télécharger les peintures ». Les photos importées dans Cornelius ne quittent jamais l’ordinateur. Avec la source facultative [Google Photos](../fonctionnalites/google-photos.md), le serveur contacte Google pour lire l’album partagé et relayer les photos au miroir, sans import sur disque. Toute personne possédant le lien peut consulter cet album. Le lien reste dans la base et ses sauvegardes ; il n’est transmis ni au miroir ni aux fournisseurs IA. La liste distante reste en mémoire jusqu’à l’actualisation ou l’arrêt du serveur.
 
 ## Les données enregistrées
@@ -100,8 +100,8 @@ Avant de mettre à jour la structure de la base, Cornelius en fait une copie dan
 Quand on efface une donnée personnelle, elle disparaît aussi de ces copies :
 
 - **supprimer un profil** ;
-- **Oublier le visage** (**Le foyer et les visages → Reconnaissance des visages**) ;
-- **Oublier la voix** (**Le foyer et les visages → Reconnaissance de la voix**) ;
+- **Oublier le visage** (**Membres du foyer → Reconnaissance des visages**) ;
+- **Oublier la voix** (**Membres du foyer → Reconnaissance de la voix**) ;
 - **Oublier** un souvenir ou **Tout oublier** (rubrique **Mémoire**).
 
 La base efface vraiment les données supprimées, au lieu de seulement libérer leur place. Une copie illisible est supprimée plutôt que gardée.
@@ -112,7 +112,7 @@ Il n’existe pas encore de sauvegarde chiffrée ni de restauration. Ne publiez 
 
 ## Supprimer un profil
 
-Dans **Le foyer et les visages**, **Supprimer** puis **Supprimer … définitivement** efface, sans retour possible :
+Dans **Membres du foyer**, **Supprimer** puis **Supprimer … définitivement** efface, sans retour possible :
 
 - le profil, ses signatures de visage et ses empreintes vocales ;
 - ses souvenirs, son réglage de mémoire et le résultat de ses analyses ;

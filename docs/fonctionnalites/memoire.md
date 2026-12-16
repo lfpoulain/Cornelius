@@ -51,15 +51,15 @@ Bloquer les services IA, ou arrêter Cornelius, annule les extractions en cours.
 
 ## Comment Cornelius s’en sert
 
-Aucun souvenir n’est donné à Cornelius à l’ouverture de la conversation. Quand une question porte sur un souvenir, il les consulte, par mots-clés ou parmi les plus récents, dix au plus à la fois. Il ne peut consulter que les souvenirs de la personne seule et reconnue devant le miroir.
+Aucun souvenir n’est donné à Cornelius à l’ouverture de la conversation. Quand une question porte sur un souvenir, il les consulte, par mots-clés ou parmi les plus récents, dix au plus à la fois. Sur le miroir, seul le profil de la personne reconnue seule devant la caméra peut être consulté. Sur un satellite, c’est le profil associé ou reconnu par sa caméra.
 
 ## Le consentement à la création du profil
 
-En ajoutant une personne dans **Le foyer et les visages → Une nouvelle personne**, la case **Laisser Cornelius retenir des souvenirs pour cette personne (extraits par le fournisseur mémoire choisi après la conversation)** est cochée au départ. Décochez-la pour créer le profil sans mémoire. Ce choix reste modifiable à tout moment dans la rubrique **Mémoire**.
+En ajoutant une personne dans **Membres du foyer → Une nouvelle personne**, la case **Laisser Cornelius retenir des souvenirs pour cette personne (extraits par le fournisseur mémoire choisi après la conversation)** est cochée au départ. Décochez-la pour créer le profil sans mémoire. Ce choix reste modifiable à tout moment dans la rubrique **Mémoire**.
 
 ## Gérer la mémoire
 
-Dans l’administration, rubrique **Mémoire**, choisissez la personne dans la liste **Souvenirs de**. Chaque personne a ses propres souvenirs.
+Dans **Membres du foyer**, choisissez **Mémoire** à côté du prénom. Vous pouvez aussi ouvrir la rubrique **Mémoire** et choisir la personne dans **Souvenirs de**. Si vous avez commencé à corriger un souvenir, Cornelius demande confirmation avant d’abandonner la correction pour changer de personne.
 
 La carte **Mémoire de …** propose :
 
@@ -84,7 +84,7 @@ Corriger, oublier ou changer l’autorisation ferme la conversation en cours ave
 - Les souvenirs sont conservés sur l’ordinateur du miroir, dans la base de Cornelius. Une personne peut en avoir 256 au plus.
 - Un souvenir temporaire disparaît à son expiration.
 - **Oublier** et **Tout oublier** effacent aussi le souvenir des copies de sécurité de la base, celles que Cornelius crée avant une mise à jour de la base.
-- Supprimer une personne dans **Le foyer et les visages** efface ses souvenirs avec le reste de son profil, copies de sécurité comprises.
+- Supprimer une personne dans **Membres du foyer** efface ses souvenirs avec le reste de son profil, copies de sécurité comprises.
 - Désactiver la mémoire n’efface rien.
 
 Voir aussi [Confidentialité](../reference/confidentialite.md).

@@ -4,17 +4,9 @@ import { login, screenshots } from './env';
 test('les délais se règlent en secondes, persistent et restent modifiables après une erreur', async ({
   page,
 }) => {
-  await login(page, '/admin#voice');
-  // Les délais vivent dans le repli « Réglages avancés », fermé par défaut : une carte dont les
-  // valeurs se règlent dans « Réglage fin », comme partout ailleurs.
-  const advanced = page.locator('summary').filter({ hasText: 'Réglages avancés' });
-  const card = page
-    .locator('[data-slot="card"]')
-    .filter({ has: page.getByRole('heading', { level: 4, name: 'Délais de présence' }) });
-  const summary = card.locator('summary').filter({ hasText: 'Réglage fin' });
+  await login(page, '/admin#camera');
+  const summary = page.locator('summary').filter({ hasText: 'Délais de présence' });
   const accordion = summary.locator('..');
-  await expect(advanced.locator('..')).not.toHaveAttribute('open');
-  await advanced.click();
   await expect(accordion).not.toHaveAttribute('open');
   await summary.click();
   const departure = page.getByLabel('Confirmer un départ (s)', { exact: true });
@@ -47,7 +39,6 @@ test('les délais se règlent en secondes, persistent et restent modifiables apr
   await expect(accordion.locator('summary')).toContainText('Départ : 4,5 s');
   await expect(accordion.locator('summary')).toContainText('Identité : 5 s');
   await page.reload();
-  await advanced.click();
   await summary.click();
   await expect(departure).toHaveValue('4,5');
   await expect(gaze).toHaveValue('12');
@@ -69,7 +60,7 @@ test('les délais se règlent en secondes, persistent et restent modifiables apr
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(departure).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Valeurs par défaut' }).click();
+  await accordion.getByRole('button', { name: 'Valeurs par défaut' }).click();
   await expect(departure).toHaveValue('1,5');
   await expect(gaze).toHaveValue('8');
   await expect(identity).toHaveValue('8');

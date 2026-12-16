@@ -176,7 +176,7 @@ test('le miroir garde son orbe centré et propose uniquement l’activation init
     await page.screenshot({ path: `${screenshots}/mirror-sleeping.png` });
     await login(admin, url + '/admin');
     await expect(admin.locator('.admin-shell')).toHaveCSS('color-scheme', 'dark');
-    await admin.getByRole('button', { name: /Le foyer/ }).click();
+    await admin.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
     for (const name of ['Camille', 'Robin']) {
       await admin.getByLabel('Prénom ou nom d’affichage').fill(name);
       await admin.getByRole('button', { name: /Ajouter au foyer/ }).click();

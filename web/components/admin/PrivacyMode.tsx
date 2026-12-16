@@ -12,9 +12,11 @@ export function PrivacyMode({ state, run }: { state: MirrorState; run: RunAction
       <CardHeader>
         <CardTitle>Mode vie privée</CardTitle>
         <CardDescription>
-          Dès qu’une deuxième personne est détectée, la conversation en cours se ferme immédiatement
-          et aucune nouvelle conversation ne s’ouvre tant qu’il y a du monde. Le profil reconnu
-          reste affiché.
+          Quand la caméra du miroir détecte plusieurs personnes, Cornelius bloque toute nouvelle
+          conversation et{' '}
+          {state.session.mode === 4
+            ? 'termine la conversation en cours si elle est associée à un profil.'
+            : 'termine la conversation en cours.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -33,7 +35,8 @@ export function PrivacyMode({ state, run }: { state: MirrorState; run: RunAction
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          Une personne choisie à la main dans l’administration reste prioritaire.
+          Ce réglage nécessite une caméra allumée. Il ne détecte pas les voix autour de vous et ne
+          ferme pas les conversations des satellites.
         </p>
       </CardContent>
     </Card>

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ScanFace, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ScanFace } from 'lucide-react';
 import { PresenceTimingSettings } from './PresenceTimingSettings';
 import type { DevicesStatus, MirrorState } from '../../../shared/types';
 import type { RunAction } from './types';
@@ -15,8 +15,8 @@ import { GreetingSettings } from './GreetingSettings';
 import { SilenceCloseSettings } from './SilenceCloseSettings';
 import { AdvancedAudioBuffer } from './AdvancedAudioBuffer';
 import { RecognitionTester } from './RecognitionTester';
+import { useCameraHold } from './useCameraHold';
 import { WakeDiagnosticCard } from './WakeDiagnostic';
-import { CollapsibleSection } from './shared';
 import { Button } from '../ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 
@@ -25,8 +25,10 @@ export function Devices({
   state,
   status,
   run,
+  openRecognitionTest = false,
 }: {
   section: 'voice' | 'camera' | 'audio';
+  openRecognitionTest?: boolean;
   state: MirrorState;
   status: DevicesStatus | null;
   run: RunAction;
@@ -35,13 +37,15 @@ export function Devices({
     return (
       <div className="space-y-5">
         <AudioDevices active={isSessionActive(state)} run={run} />
+        <AdmissionSoundSettings state={state} run={run} />
+        <AdvancedAudioBuffer state={state} run={run} />
         <WakeDiagnosticCard wakeEnabled={state.wakeWord.enabled} />
       </div>
     );
   if (section === 'camera')
     return (
       <div className="space-y-5">
-        <Camera state={state} status={status} run={run} />
+        <Camera state={state} status={status} run={run} deferHold={openRecognitionTest} />
         <Card>
           <CardHeader>
             <CardTitle>Exigence de la reconnaissance</CardTitle>
@@ -51,10 +55,11 @@ export function Devices({
           </CardHeader>
           <CardContent className="space-y-5">
             <RecognitionSettings status={status} run={run} />
-            <LiveTest state={state} status={status} />
+            <LiveTest state={state} status={status} targeted={openRecognitionTest} />
           </CardContent>
         </Card>
         <EngagementSettings status={status} run={run} />
+        <PresenceTimingSettings status={status} run={run} />
       </div>
     );
   return (
@@ -62,46 +67,54 @@ export function Devices({
       <SessionMode state={state} status={status} run={run} />
       <SilenceCloseSettings state={state} run={run} />
       <PrivacyMode state={state} run={run} />
-      <div className="admin-voice-columns">
-        <GreetingSettings state={state} run={run} />
-        <AdmissionSoundSettings state={state} run={run} />
-      </div>
-      <CollapsibleSection
-        icon={SlidersHorizontal}
-        title="Réglages avancés"
-        description="Micro gardé prêt et délais de présence."
-        defaultOpen={false}
-      >
-        <AdvancedAudioBuffer state={state} run={run} />
-        <PresenceTimingSettings status={status} run={run} />
-      </CollapsibleSection>
-      <p className="text-xs text-muted-foreground">
-        Ces réglages sont enregistrés sur le serveur et conservés après un redémarrage.
-      </p>
+      <GreetingSettings state={state} run={run} />
     </div>
   );
 }
 
-function LiveTest({ state, status }: { state: MirrorState; status: DevicesStatus | null }) {
+function LiveTest({
+  state,
+  status,
+  targeted,
+}: {
+  state: MirrorState;
+  status: DevicesStatus | null;
+  targeted: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const connected = !!status?.perception.connected;
+  const testing = open && connected;
+  // Un lien enregistré ne rallume jamais la caméra à lui seul.
+  useCameraHold(targeted && testing);
+  useEffect(() => {
+    if (!connected) setOpen(false);
+  }, [connected]);
+  useEffect(() => {
+    if (!targeted) return;
+    const frame = requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, [targeted]);
   return (
-    <div className="space-y-3 border-t pt-5">
+    <div className="space-y-3 border-t pt-5" ref={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Vérifiez l’effet d’un réglage en direct : score de chaque personne face à l’exigence.
+          {connected
+            ? 'Le test utilise la caméra pour comparer le visage aux profils mémorisés, sans afficher la vidéo.'
+            : 'Relancez le service caméra pour tester la reconnaissance.'}
         </p>
         <Button
           variant="outline"
           size="sm"
-          aria-expanded={open}
-          disabled={!status?.perception.connected || state.session.mode === 4}
+          aria-expanded={testing}
+          disabled={!connected}
           onClick={() => setOpen((value) => !value)}
         >
           <ScanFace />
-          {open ? 'Arrêter le test' : 'Tester en direct'}
+          {testing ? 'Arrêter le test' : 'Tester en direct'}
         </Button>
       </div>
-      {open && <RecognitionTester profiles={state.profiles} />}
+      {testing && <RecognitionTester profiles={state.profiles} />}
     </div>
   );
 }

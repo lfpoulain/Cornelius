@@ -1400,7 +1400,9 @@ export class SessionController {
    */
   setOpening(opening: Opening): void {
     const target = settingsForOpening(opening);
-    if (this.cameraOnWake !== (target.cameraOnWake === true)) {
+    const sequence = this.sequence;
+    const cameraChanged = this.cameraOnWake !== (target.cameraOnWake === true);
+    if (cameraChanged) {
       this.cameraOnWake = target.cameraOnWake === true;
       this.preferences?.setCameraOnWake?.(this.cameraOnWake);
     }
@@ -1408,6 +1410,8 @@ export class SessionController {
     this.setKnownPeopleOnly(target.knownPeopleOnly);
     this.setVoiceRecognition(target.voiceRecognition);
     this.setWakeWordEnabled(target.wakeWord);
+    // En mode vocal, la caméra peut changer seule, sans publication par les autres réglages.
+    if (cameraChanged && this.sequence === sequence) this.publish();
   }
 
   opening(): Opening {

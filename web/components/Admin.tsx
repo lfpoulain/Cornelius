@@ -3,7 +3,9 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useS
 import {
   Check,
   CheckCircle2,
-  ChevronDown,
+  ArrowLeft,
+  Menu,
+  ShieldCheck,
   CircleAlert,
   LoaderCircle,
   LogOut,
@@ -52,6 +54,15 @@ import {
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
 import { openMirrorWindow } from '../mirror-window';
+import {
+  groups,
+  hashOf,
+  readLocation,
+  readingSections,
+  sections,
+  type Section,
+  type SectionView,
+} from './admin/navigation';
 import './Admin.css';
 
 // Le premier démarrage n’a pas besoin des éditeurs de tous les modules.
@@ -73,154 +84,6 @@ const Addons = lazy(async () => {
   }
 });
 
-// Six groupes, dans l’ordre où l’on s’en sert : installer, régler la conversation, les personnes,
-// ce que Cornelius sait faire, le matériel, puis le dépannage. Une rubrique ne porte que ce que
-// dit son titre : « Mise en route » est la seule liste d’étapes, les clés et les accès ont la leur.
-const sections = [
-  {
-    id: 'start',
-    group: 'Pour commencer',
-    label: 'Mise en route',
-    description: 'Ce qu’il reste à faire avant la première conversation, étape par étape.',
-  },
-  {
-    id: 'voice',
-    group: 'Conversation',
-    label: 'Quand il écoute',
-    description: 'Ce qui ouvre la conversation, qui peut l’ouvrir et quand elle se termine.',
-  },
-  {
-    id: 'assistant',
-    group: 'Conversation',
-    label: 'Modèle de conversation',
-    description:
-      'Choisissez un service distant ou votre propre serveur, puis la voix de Cornelius.',
-  },
-  {
-    id: 'personality',
-    group: 'Conversation',
-    label: 'Personnaliser Cornelius',
-    description: 'Son caractère pour toute la maison, et sa façon de parler à chacun.',
-  },
-  {
-    id: 'profiles',
-    group: 'Les personnes',
-    label: 'Le foyer et les visages',
-    description: 'Ajoutez une personne, puis choisissez de mémoriser son visage ou sa voix.',
-  },
-  {
-    id: 'memory',
-    group: 'Les personnes',
-    label: 'Mémoire',
-    description: 'Choisissez le fournisseur de mémoire et gérez les souvenirs de chaque personne.',
-  },
-  {
-    id: 'modules',
-    group: 'Ce qu’il sait faire',
-    label: 'Modules',
-    description: 'Réglez les sources et les commandes de Cornelius.',
-  },
-  {
-    id: 'catalogue',
-    group: 'Ce qu’il sait faire',
-    label: 'Installer des modules',
-    description:
-      'Les modules à installer depuis le dépôt officiel ou d’autres dépôts, et leurs mises à jour.',
-  },
-  {
-    id: 'agents',
-    group: 'Ce qu’il sait faire',
-    label: 'Agents',
-    description: 'Les agents personnels reliés au miroir, et vos demandes en cours.',
-  },
-  {
-    id: 'audio',
-    group: 'Le miroir',
-    label: 'Micro et haut-parleurs',
-    description: 'Par où Cornelius vous entend, et par où il vous répond.',
-  },
-  {
-    id: 'camera',
-    group: 'Le miroir',
-    label: 'Caméra et reconnaissance',
-    description: 'La caméra du miroir, la reconnaissance des visages et le regard.',
-  },
-  {
-    id: 'screensaver',
-    group: 'Le miroir',
-    label: 'Orbe et écran de veille',
-    description:
-      'La taille de l’orbe, et les images affichées quand personne n’est devant le miroir.',
-  },
-  {
-    id: 'satellites',
-    group: 'Le miroir',
-    label: 'Satellites audio',
-    description: 'Les micros et haut-parleurs des autres pièces, qui répondent à « Cornelius ».',
-  },
-  {
-    id: 'access',
-    group: 'Système',
-    label: 'Accès et sécurité',
-    description: 'Gérez le mot de passe administrateur, le réseau local et l’accès à distance.',
-  },
-  {
-    id: 'diagnostic',
-    group: 'Système',
-    label: 'État du système',
-    description: 'À consulter quand quelque chose ne répond pas.',
-  },
-  {
-    id: 'logs',
-    group: 'Système',
-    label: 'Journal',
-    description: 'Tout ce que fait Cornelius, dans l’ordre, à joindre à une demande d’aide.',
-  },
-] as const;
-type Section = (typeof sections)[number]['id'];
-type SectionView = 'commandes' | 'annonces' | 'openai' | null;
-const groups = [...new Set(sections.map((item) => item.group))];
-// Rubriques de lecture seule : hors connexion, leurs filtres, leur recherche et leur export
-// restent utilisables. Ailleurs, les réglages sont grisés tant que le serveur ne répond pas.
-const readingSections: ReadonlySet<Section> = new Set(['diagnostic', 'logs']);
-
-// La rubrique vit dans l’adresse (#modules, #modules/commandes) : un rechargement, une
-// reconnexion ou le bouton Précédent ramènent au même endroit. Sans rubrique dans l’adresse,
-// l’arrivée attend l’état du miroir (voir landing).
-function readLocation() {
-  // Les identifiants sont en ASCII. Un lien tronqué ne doit pas faire échouer le rendu.
-  let hash = location.hash.slice(1);
-  try {
-    hash = decodeURIComponent(hash);
-  } catch {
-    hash = '';
-  }
-  // Les anciens favoris de la carte des clés ouvrent le formulaire correspondant.
-  const redirect =
-    hash === 'access/annonces'
-      ? 'modules/annonces'
-      : hash === 'access/openai'
-        ? 'assistant/openai'
-        : null;
-  const [id, view] = (redirect ?? hash).split('/');
-  const match = sections.find((item) => item.id === id)?.id;
-  const section = match ?? 'start';
-  const target: SectionView =
-    (section === 'modules' && (view === 'commandes' || view === 'annonces')) ||
-    (section === 'assistant' && view === 'openai')
-      ? view
-      : null;
-  return {
-    known: !!match,
-    section,
-    target,
-    redirect,
-  };
-}
-function hashOf(section: Section, target: SectionView = null): string {
-  return '#' + section + (target ? '/' + target : '');
-}
-
 export function Admin({
   connection,
   onLogout,
@@ -236,7 +99,6 @@ export function Admin({
   // « Quand il écoute ». Le choix attend l’état du miroir et celui des périphériques.
   const [landing, setLanding] = useState(() => !readLocation().known);
   const [devicesLate, setDevicesLate] = useState(false);
-  const [personalityProfile, setPersonalityProfile] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [slow, setSlow] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -250,9 +112,14 @@ export function Admin({
   // nouvelle rubrique et la tabulation repart du haut du contenu.
   const focusHeading = useRef(false);
   const picked = useRef(false);
-  const latest = useRef({ section, target });
-  latest.current = { section, target };
+  // Conserver l’adresse complète, y compris la personne choisie, si l’on refuse de partir.
+  const activeHash = useRef(location.hash);
+  const replaceHash = useCallback((hash: string) => {
+    history.replaceState(null, '', hash);
+    activeHash.current = hash;
+  }, []);
   const { state, fresh, devices } = connection;
+  const activeSection = section === 'catalogue' ? 'modules' : section;
   const current = sections.find((item) => item.id === section)!;
   const readiness = useMemo(
     () =>
@@ -295,10 +162,10 @@ export function Admin({
 
   useEffect(() => {
     if (!landing || !readiness || (!devices && !devicesLate)) return;
-    history.replaceState(null, '', hashOf(home));
+    replaceHash(hashOf(home));
     setSection(home);
     setLanding(false);
-  }, [landing, readiness, devices, devicesLate, home]);
+  }, [landing, readiness, devices, devicesLate, home, replaceHash]);
 
   useEffect(() => {
     document.title = landing
@@ -345,27 +212,23 @@ export function Admin({
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
 
-  const showTop = () => {
-    const main = document.getElementById('admin-content');
-    if (!main) return;
-    // Sur mobile, la navigation précède le contenu : ne remonter que si on l’a dépassée.
-    const top = main.getBoundingClientRect().top + window.scrollY;
-    if (window.scrollY > top) window.scrollTo(0, top);
-  };
+  const showTop = () => window.scrollTo(0, 0);
 
   useEffect(() => {
     const sync = () => {
       const next = readLocation();
-      const previous = latest.current;
+      const previous = readLocation(activeHash.current);
       // Ancre interne (lien d’évitement…) : pas un changement de rubrique.
       if (!next.known) return;
       setLanding(false);
-      if (next.redirect) history.replaceState(null, '', '#' + next.redirect);
-      if (next.section === previous.section && next.target === previous.target) return;
-      if (!confirmLeave()) {
-        history.pushState(null, '', hashOf(previous.section, previous.target));
+      const changed = next.section !== previous.section || next.target !== previous.target;
+      if (changed && !confirmLeave()) {
+        history.pushState(null, '', activeHash.current);
         return;
       }
+      if (next.redirect) replaceHash('#' + next.redirect);
+      else activeHash.current = location.hash;
+      if (!changed) return;
       if (next.section !== previous.section) focusHeading.current = true;
       setSection(next.section);
       setTarget(next.target);
@@ -376,13 +239,13 @@ export function Admin({
     sync();
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
-  }, []);
+  }, [replaceHash]);
 
   const go = (next: Section) => {
     // Un choix fait avant l’arrivée automatique l’emporte sur elle.
     if (landing) {
       setLanding(false);
-      if (next === section) history.replaceState(null, '', hashOf(next));
+      if (next === section) replaceHash(hashOf(next));
     }
     if (next === section) {
       showTop();
@@ -390,6 +253,7 @@ export function Admin({
     }
     if (!confirmLeave()) return;
     history.pushState(null, '', hashOf(next));
+    activeHash.current = location.hash;
     focusHeading.current = true;
     setSection(next);
     setTarget(null);
@@ -448,20 +312,22 @@ export function Admin({
               <span className="admin-eyebrow">Administration</span>
             </span>
           </a>
-          {/* Téléphone : un sélecteur remplace la bande de rubriques. */}
+          {/* Sur téléphone, le titre de la page suffit à indiquer la rubrique ouverte. */}
           <nav className="admin-section-picker" aria-label="Sections d’administration">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="admin-picker-trigger w-full justify-between">
-                  <span className="min-w-0 truncate">
-                    Rubrique : {landing ? 'chargement…' : current.label}
-                  </span>
-                  <ChevronDown aria-hidden="true" />
+                <Button
+                  variant="outline"
+                  className="admin-picker-trigger"
+                  aria-label="Menu des rubriques"
+                >
+                  <Menu aria-hidden="true" />
+                  Menu
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
-                align="start"
-                className="admin-shell dark w-(--radix-dropdown-menu-trigger-width)"
+                align="end"
+                className="admin-shell admin-picker-menu dark"
                 onCloseAutoFocus={(event) => {
                   // Après un choix, le focus va au titre de la nouvelle rubrique : le menu,
                   // modal, le retenait jusqu’à sa fermeture.
@@ -471,61 +337,51 @@ export function Admin({
                   heading.current?.focus({ preventScroll: true });
                 }}
               >
-                {groups.map((group, index) => (
+                {groups.map(({ name: group, items }, index) => (
                   <Fragment key={group}>
                     {index > 0 && <DropdownMenuSeparator />}
                     <DropdownMenuLabel className="admin-eyebrow">{group}</DropdownMenuLabel>
-                    {sections
-                      .filter((item) => item.group === group)
-                      .map((item) => (
-                        <DropdownMenuItem
-                          key={item.id}
-                          className="min-h-11 justify-between"
-                          aria-current={!landing && section === item.id ? 'page' : undefined}
-                          onSelect={() => {
-                            picked.current = true;
-                            go(item.id);
-                          }}
-                        >
-                          {item.label}
-                          {!landing && section === item.id && (
-                            <Check className="text-primary" aria-hidden="true" />
-                          )}
-                        </DropdownMenuItem>
-                      ))}
+                    {items.map((item) => (
+                      <DropdownMenuItem
+                        key={item.id}
+                        className="min-h-11 gap-3"
+                        aria-current={!landing && activeSection === item.id ? 'page' : undefined}
+                        onSelect={() => {
+                          picked.current = true;
+                          go(item.id);
+                        }}
+                      >
+                        <item.icon aria-hidden="true" />
+                        {item.label}
+                        {!landing && activeSection === item.id && (
+                          <Check className="ml-auto text-primary" aria-hidden="true" />
+                        )}
+                      </DropdownMenuItem>
+                    ))}
                   </Fragment>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
           </nav>
           <nav className="admin-navigation" aria-label="Sections d’administration">
-            {groups.map((group) => (
+            {groups.map(({ name: group, items }) => (
               <div className="admin-nav-group" key={group}>
                 <p className="admin-eyebrow">{group}</p>
-                {sections
-                  .filter((item) => item.group === group)
-                  .map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="admin-nav-item"
-                      aria-current={!landing && section === item.id ? 'page' : undefined}
-                      onClick={() => go(item.id)}
-                    >
-                      {item.label}
-                      <span className="admin-dot" aria-hidden="true" />
-                    </button>
-                  ))}
+                {items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="admin-nav-item"
+                    aria-current={!landing && activeSection === item.id ? 'page' : undefined}
+                    onClick={() => go(item.id)}
+                  >
+                    <item.icon aria-hidden="true" />
+                    {item.label}
+                  </button>
+                ))}
               </div>
             ))}
           </nav>
-          <div className="admin-data-note">
-            <p className="admin-eyebrow">Où vont les données</p>
-            <p>
-              Les visages sont analysés chez vous. Le service vocal reçoit la conversation et son
-              contexte. La mémoire, les images et les agents ont leurs propres destinataires.
-            </p>
-          </div>
         </aside>
         <main className="admin-main" id="admin-content" tabIndex={-1}>
           <header className="admin-header">
@@ -538,7 +394,13 @@ export function Admin({
                 </div>
               ) : (
                 <div className="admin-heading">
-                  <p className="admin-eyebrow">{current.group}</p>
+                  {section === 'catalogue' ? (
+                    <a className="admin-back" href="#modules">
+                      <ArrowLeft aria-hidden="true" /> Retour aux modules
+                    </a>
+                  ) : (
+                    <p className="admin-eyebrow">{current.group}</p>
+                  )}
                   <h1 ref={heading} tabIndex={-1}>
                     {current.label}
                   </h1>
@@ -670,7 +532,13 @@ export function Admin({
                     />
                   )}
                   {(section === 'voice' || section === 'camera' || section === 'audio') && (
-                    <Devices section={section} state={state} status={devices} run={run} />
+                    <Devices
+                      section={section}
+                      state={state}
+                      status={devices}
+                      run={run}
+                      openRecognitionTest={target === 'test'}
+                    />
                   )}
                   {section === 'profiles' && (
                     <div className="space-y-5">
@@ -678,10 +546,7 @@ export function Admin({
                         profiles={state.profiles}
                         run={run}
                         faceBlocker={faceEnrollmentBlocker(state, devices)}
-                        onPersonalize={(profileId) => {
-                          setPersonalityProfile(profileId);
-                          go('personality');
-                        }}
+                        showVoice={state.wakeWord.enabled && !!devices?.perception.voice}
                       />
                       <FaceEnrollment
                         state={state}
@@ -693,11 +558,7 @@ export function Admin({
                     </div>
                   )}
                   {section === 'personality' && (
-                    <Personality
-                      profiles={state.profiles}
-                      initialProfileId={personalityProfile}
-                      run={run}
-                    />
+                    <Personality replaceHash={replaceHash} profiles={state.profiles} run={run} />
                   )}
                   {section === 'screensaver' && <OrbScaleSettings state={state} run={run} />}
                   {section === 'screensaver' && <ScreensaverSettings state={state} run={run} />}
@@ -718,13 +579,11 @@ export function Admin({
                   {section === 'memory' && (
                     <>
                       <MemoryProviderSettings run={run} blocked={state.openaiBlocked} />
-                      <Memory profiles={state.profiles} run={run} />
+                      <Memory replaceHash={replaceHash} profiles={state.profiles} run={run} />
                     </>
                   )}
                   {section === 'agents' && <Agents profiles={state.profiles} run={run} />}
                   {section === 'catalogue' && <ModuleStore run={run} />}
-                  {section === 'diagnostic' && <CoreUpdateCard run={run} />}
-                  {section === 'diagnostic' && <RestartServerCard run={run} />}
                   {section === 'diagnostic' && (
                     <Diagnostics
                       connection={connection}
@@ -733,14 +592,22 @@ export function Admin({
                       onShowStart={() => go('start')}
                     />
                   )}
+                  {section === 'diagnostic' && <CoreUpdateCard run={run} />}
+                  {section === 'diagnostic' && <RestartServerCard run={run} />}
                   {section === 'logs' && <Logs />}
                 </fieldset>
               </>
             )}
-            <footer className="admin-footer">
-              <span>Cornelius · Un assistant, à la maison.</span>
-              <span>Voix et caméra</span>
-            </footer>
+            <details className="admin-data-note">
+              <summary>
+                <ShieldCheck aria-hidden="true" /> Où vont les données ?
+              </summary>
+              <p>
+                Les visages sont analysés sur votre ordinateur. Le service de conversation reçoit
+                vos paroles et leur contexte. La mémoire, les images et les agents utilisent les
+                services que vous avez choisis pour ces fonctions.
+              </p>
+            </details>
           </div>
         </main>
         <div className="admin-toast-region">

@@ -233,7 +233,13 @@ export function Diagnostics({
         <Card className="shadow-none">
           <LiveHeader
             title="Génération d’image"
-            description="Modèle local, installation, calcul et durée de la dernière image."
+            description={
+              connection.devices?.imageGeneration?.provider === 'openai'
+                ? 'Images créées par OpenAI.'
+                : connection.devices?.imageGeneration
+                  ? 'Images créées sur cet ordinateur.'
+                  : 'Modèle et disponibilité du service.'
+            }
             staleSince={staleSince}
           />
           <CardContent className={stale ? 'space-y-4 opacity-70' : 'space-y-4'}>
@@ -245,94 +251,130 @@ export function Diagnostics({
                     État de la génération d’image en attente du serveur…
                   </p>
                 );
-              const installation = generation.installations?.[generation.model];
-              const installed = installation
-                ? ['present', 'ready'].includes(installation.state)
-                : false;
+              const remote = generation.provider === 'openai';
+              const installation = remote
+                ? undefined
+                : generation.installations?.[generation.model];
+              const model = remote ? generation.openaiModel : generation.model;
+              const rows = [
+                ['Modèle sélectionné', imageModelLabels[model] ?? model],
+                [
+                  'Dernière génération',
+                  generation.lastDurationMs === null
+                    ? 'Jamais'
+                    : (generation.lastDurationMs / 1000).toFixed(1) + ' s',
+                ],
+              ];
+              if (remote) {
+                rows.push(
+                  [
+                    'Qualité',
+                    { low: 'Rapide', medium: 'Équilibrée', high: 'Soignée' }[
+                      generation.openaiQuality
+                    ],
+                  ],
+                  ['Format', '1024 × 1024'],
+                );
+              } else {
+                rows.push(
+                  [
+                    'Modèle chargé',
+                    generation.loadedModel
+                      ? (imageModelLabels[generation.loadedModel] ?? generation.loadedModel)
+                      : 'Aucun',
+                  ],
+                  [
+                    'Calcul de l’image',
+                    generation.model === 'sana-sprint-0.6b'
+                      ? `1024 × 1024 · ${generation.sanaSteps} étapes → 512 × 512`
+                      : '512 × 512',
+                  ],
+                  [
+                    'Périphérique',
+                    generation.device === 'cuda'
+                      ? 'GPU · CUDA'
+                      : (generation.device?.toUpperCase() ?? 'Non détecté'),
+                  ],
+                );
+                if (
+                  installation &&
+                  (installation.state === 'checking' || installation.state === 'downloading')
+                ) {
+                  rows.push([
+                    'Progression installation',
+                    `${installation.completed} / ${installation.files} étapes`,
+                  ]);
+                  if (installation.file) rows.push(['Étape en cours', installation.file]);
+                }
+              }
+              const detail = remote
+                ? generation.openaiUnavailable
+                : (generation.localUnavailable ?? generation.detail);
               return (
                 <>
                   <div className="flex flex-wrap gap-2">
                     <Badge variant={generation.enabled ? 'secondary' : 'outline'}>
                       {generation.enabled ? 'Outil activé' : 'Outil désactivé'}
                     </Badge>
-                    <Badge variant={installed ? 'secondary' : 'outline'}>
-                      {installationLabels[installation?.state ?? 'missing'] ?? installation?.state}
-                    </Badge>
-                    <Badge variant={generation.connected ? 'secondary' : 'outline'}>
-                      {generation.connected ? 'Service d’images lancé' : 'Service d’images arrêté'}
-                    </Badge>
+                    {remote ? (
+                      <Badge variant={generation.openaiUnavailable ? 'outline' : 'secondary'}>
+                        {generation.openaiUnavailable
+                          ? 'OpenAI indisponible'
+                          : 'Accès OpenAI configuré'}
+                      </Badge>
+                    ) : (
+                      <>
+                        {installation && (
+                          <Badge
+                            variant={
+                              ['present', 'ready'].includes(installation.state)
+                                ? 'secondary'
+                                : 'outline'
+                            }
+                          >
+                            {installationLabels[installation.state] ?? installation.state}
+                          </Badge>
+                        )}
+                        <Badge variant={generation.connected ? 'secondary' : 'outline'}>
+                          {generation.connected
+                            ? 'Service d’images lancé'
+                            : 'Service d’images arrêté'}
+                        </Badge>
+                      </>
+                    )}
                     {generation.busy && <Badge variant="default">Génération en cours</Badge>}
                   </div>
                   <dl className="divide-y text-sm">
-                    {(
-                      [
-                        [
-                          'Modèle sélectionné',
-                          generation.provider === 'openai'
-                            ? (imageModelLabels[generation.openaiModel] ?? generation.openaiModel) +
-                              ` (qualité ${generation.openaiQuality})`
-                            : (imageModelLabels[generation.model] ?? generation.model),
-                        ],
-                        [
-                          'Modèle chargé',
-                          generation.loadedModel
-                            ? (imageModelLabels[generation.loadedModel] ?? generation.loadedModel)
-                            : 'Aucun',
-                        ],
-                        [
-                          'Calcul de l’image',
-                          generation.provider === 'openai'
-                            ? '1024 × 1024 · API d’images OpenAI'
-                            : generation.model === 'sana-sprint-0.6b'
-                              ? `1024 × 1024 · ${generation.sanaSteps} étapes → 512 × 512`
-                              : '512 × 512',
-                        ],
-                        [
-                          'Périphérique',
-                          generation.device === 'cuda'
-                            ? 'GPU · CUDA'
-                            : (generation.device?.toUpperCase() ?? 'Non détecté'),
-                        ],
-                        [
-                          'Dernière génération',
-                          generation.lastDurationMs === null
-                            ? 'Jamais'
-                            : (generation.lastDurationMs / 1000).toFixed(1) + ' s',
-                        ],
-                        [
-                          'Progression installation',
-                          installation
-                            ? `${installation.completed} / ${installation.files} étapes`
-                            : 'Indisponible',
-                        ],
-                        ['Étape en cours', installation?.file ?? 'Aucune'],
-                      ] as [string, string][]
-                    ).map(([label, value]) => (
+                    {rows.map(([label, value]) => (
                       <div key={label} className="flex justify-between gap-5 py-2 first:pt-0">
                         <dt className="text-muted-foreground">{label}</dt>
-                        <dd className="break-words text-right">{value}</dd>
+                        <dd className="min-w-0 break-words text-right">{value}</dd>
                       </div>
                     ))}
                   </dl>
-                  {generation.detail && (
+                  {detail && (
                     <Alert role="status">
-                      <AlertDescription>{generation.detail}</AlertDescription>
+                      <AlertDescription>{detail}</AlertDescription>
                     </Alert>
+                  )}
+                  {remote && (
+                    <a href="#logs" className="text-sm underline underline-offset-4">
+                      Consulter le journal en cas d’échec
+                    </a>
                   )}
                   {installation?.error && (
                     <Alert variant="destructive" role="status">
                       <AlertDescription>{installation.error}</AlertDescription>
                     </Alert>
                   )}
-                  {generation.installations && (
-                    <div className="space-y-2">
-                      <p className="text-xs font-medium text-muted-foreground">Modèles locaux</p>
-                      {Object.entries(generation.installations).map(([model, status]) => (
+                  {!remote && generation.installations && (
+                    <Fold summary="Modèles locaux">
+                      {Object.entries(generation.installations).map(([name, status]) => (
                         <div
                           className="flex items-center justify-between gap-3 border-b pb-2 text-xs last:border-b-0 last:pb-0"
-                          key={model}
+                          key={name}
                         >
-                          <span>{imageModelLabels[model] ?? model}</span>
+                          <span>{imageModelLabels[name] ?? name}</span>
                           <Badge
                             variant={
                               ['present', 'ready'].includes(status.state) ? 'secondary' : 'outline'
@@ -342,7 +384,7 @@ export function Diagnostics({
                           </Badge>
                         </div>
                       ))}
-                    </div>
+                    </Fold>
                   )}
                 </>
               );

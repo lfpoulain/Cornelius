@@ -12,7 +12,9 @@ import {
 import { api } from '../../api';
 import type { RunAction } from './types';
 import { ChoiceGroup } from '../ui/choice-card';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
+import { Label } from '../ui/label';
+import { Switch } from '../ui/switch';
+import { Card, CardHeader, CardTitle, CardContent } from '../ui/card';
 
 const triggers: { value: OpeningTrigger; label: string; description: string }[] = [
   {
@@ -161,6 +163,8 @@ export function SessionMode({
   });
   const save = async (next: Partial<Opening>) => {
     const value = { ...opening, ...next };
+    // Quand cette option est désactivée, le serveur omet le champ.
+    if (!value.cameraOnWake) delete value.cameraOnWake;
     setRequested(value);
     const ok = await run('Ouverture enregistrée.', () => api.opening(value), { payload: value });
     if (!ok) setRequested((current) => (current === value ? null : current));
@@ -170,9 +174,6 @@ export function SessionMode({
     <Card>
       <CardHeader>
         <CardTitle>Ouverture de la conversation</CardTitle>
-        <CardDescription>
-          Deux questions indépendantes : ce qui ouvre la conversation, puis qui peut l’ouvrir.
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <ChoiceGroup
@@ -211,14 +212,33 @@ export function SessionMode({
                 <span className="admin-checkbox" aria-hidden="true" />
               </span>
               <span className="admin-mode-detail" id="opening-recognize-detail">
-                {opening.cameraOnWake
-                  ? 'La caméra démarre après « Cornelius ».'
-                  : 'La caméra reste allumée en veille.'}{' '}
-                Si elle reconnaît un seul visage dans les premières secondes, Cornelius utilise le
-                profil de cette personne.
+                Si la caméra reconnaît un seul visage dans les premières secondes, Cornelius utilise
+                le profil de cette personne.
               </span>
             </span>
           </label>
+        )}
+        {voice && (
+          <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+            <div className="space-y-1">
+              <Label htmlFor="camera-on-wake">
+                Allumer la caméra seulement quand Cornelius entend son nom
+              </Label>
+              <p className="text-xs text-muted-foreground" id="camera-on-wake-detail">
+                {opening.audience === 'members'
+                  ? 'Avec cette option, une voix mémorisée suffit pour ouvrir la conversation. Si la voix est inconnue, Cornelius cherche un visage du foyer après le mot d’appel.'
+                  : opening.recognizeVoice
+                    ? 'Activez cette option pour attendre le mot d’appel avant de chercher un visage. Sinon, la caméra reste allumée en veille.'
+                    : 'Sans cette option, la caméra reste éteinte sauf si la vision ou la confirmation par le visage en a besoin.'}
+              </p>
+            </div>
+            <Switch
+              id="camera-on-wake"
+              aria-describedby="camera-on-wake-detail"
+              checked={opening.cameraOnWake === true}
+              onCheckedChange={(cameraOnWake) => void save({ cameraOnWake })}
+            />
+          </div>
         )}
         <div className="admin-opening-summary" role="status">
           <strong>{summary(opening)}</strong>

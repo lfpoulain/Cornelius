@@ -82,7 +82,7 @@
 .admin-layout {
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: 272px minmax(0, 1fr);
+  grid-template-columns: 278px minmax(0, 1fr);
   background: var(--background);
 }
 .admin-sidebar {
@@ -90,10 +90,12 @@
   top: 0;
   height: 100dvh;
   overflow-y: auto;
-  padding: 28px 18px;
+  padding: 24px 16px;
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 22px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   background: #0c1211;
   border-right: 1px solid #212a27;
 }
@@ -101,7 +103,8 @@
   display: flex;
   align-items: center;
   gap: 13px;
-  padding: 0 8px;
+  padding: 0 10px 20px;
+  border-bottom: 1px solid var(--border);
   color: inherit;
   text-decoration: none;
 }
@@ -109,7 +112,7 @@
   display: block;
   margin-bottom: 5px;
   font:
-    600 17px/1.1 'Epilogue',
+    600 18px/1.1 'Epilogue',
     'Segoe UI',
     sans-serif;
   letter-spacing: -0.01em;
@@ -117,11 +120,13 @@
 .admin-orb {
   display: block;
   flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #8fdccb, #2e9e8c 70%);
-  box-shadow: 0 0 18px -8px #38b4a070;
+  background: radial-gradient(circle at 36% 24%, #cff7e5, #75d6bf 25%, #328a80 62%, #133d43 85%);
+  box-shadow:
+    inset 0 0 5px #adf7db66,
+    0 0 22px -5px #39cfa555;
 }
 .admin-eyebrow {
   display: block;
@@ -137,27 +142,30 @@
 .admin-navigation {
   display: flex;
   flex-direction: column;
-  /* Six groupes : assez serrés pour tenir d’un regard sur un écran d’ordinateur. */
-  gap: 20px;
+  gap: clamp(10px, 1.7vh, 18px);
 }
 .admin-nav-group > .admin-eyebrow {
   padding: 0 12px;
-  margin: 0 0 6px;
+  margin: 0 0 4px;
+  font:
+    600 11px/1.5 'DM Sans',
+    'Segoe UI',
+    sans-serif;
+  letter-spacing: 0.1em;
 }
 .admin-nav-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 11px;
   width: 100%;
-  min-height: 38px;
-  margin: 2px 0;
-  padding: 8px 12px;
+  min-height: clamp(34px, 4.3vh, 42px);
+  margin: 1px 0;
+  padding: 7px 11px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
   text-align: left;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   color: #aebdb8;
   cursor: pointer;
@@ -174,12 +182,15 @@
   background: #19332d;
   border-color: #275147;
 }
-.admin-nav-item .admin-dot {
-  opacity: 0;
-  transition: opacity 0.18s;
+.admin-nav-item svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+  color: #8daba4;
 }
-.admin-nav-item[aria-current='page'] .admin-dot {
-  opacity: 1;
+.admin-nav-item[aria-current='page'] svg {
+  color: var(--primary);
 }
 .admin-dot {
   display: inline-block;
@@ -191,36 +202,45 @@
   box-shadow: 0 0 7px #38b4a040;
 }
 .admin-data-note {
-  margin-top: auto;
-  padding: 16px;
-  border-radius: 14px;
-  background: #131a19;
-  border: 1px solid #252e2b;
-}
-.admin-data-note .admin-eyebrow {
-  margin: 0 0 9px;
-  font-size: 10px;
-}
-.admin-data-note > p:last-child {
-  margin: 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
   color: var(--muted-foreground);
-  font-size: 12.5px;
-  line-height: 1.65;
+}
+.admin-data-note > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 8px;
+  cursor: pointer;
+}
+.admin-data-note > summary:hover,
+.admin-data-note[open] > summary {
+  color: var(--primary);
+}
+.admin-data-note svg {
+  width: 16px;
+  height: 16px;
+}
+.admin-data-note p {
+  max-width: 75ch;
+  line-height: 1.6;
 }
 .admin-main {
   min-width: 0;
-  background: radial-gradient(1100px 420px at 18% -8%, #38b4a00d, transparent 70%);
+  background: radial-gradient(900px 310px at 12% 0, #38b4a010, transparent 85%);
 }
 .admin-header {
-  padding: 28px 36px 24px;
+  padding: 26px 36px 21px;
   border-bottom: 1px solid #252e2b;
 }
 .admin-header-inner {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 20px;
+  margin-inline: auto;
+  gap: 14px;
   /* Même largeur utile que .admin-content (1252 px moins ses marges). */
   max-width: calc(1252px - 72px);
 }
@@ -230,12 +250,12 @@
 }
 .admin-heading > .admin-eyebrow {
   color: var(--primary);
-  margin: 0 0 11px;
+  margin: 0 0 7px;
 }
 .admin-heading h1 {
   margin: 0 0 8px;
   font:
-    600 27px/1.25 'Epilogue',
+    600 28px/1.25 'Epilogue',
     'Segoe UI',
     sans-serif;
   letter-spacing: -0.025em;
@@ -243,8 +263,6 @@
 .admin-heading > p:last-child {
   margin: 0;
   max-width: 66ch;
-  /* Deux lignes réservées : le contenu commence à la même hauteur dans chaque rubrique. */
-  min-height: 3.2em;
   font-size: 14px;
   line-height: 1.6;
   color: var(--muted-foreground);
@@ -283,7 +301,8 @@
   --admin-toast-room: 112px;
   width: 100%;
   max-width: 1252px;
-  padding: 26px 36px var(--admin-toast-room);
+  margin-inline: auto;
+  padding: 24px 36px var(--admin-toast-room);
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -473,14 +492,8 @@
     0 0 0 7px #38b4a010,
     0 0 18px #38b4a02b;
 }
-.admin-session-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
 /* Un paragraphe, pas un titre (voir SessionControls) : il passe devant .admin-session-summary p. */
-.admin-session-title .admin-session-heading {
+.admin-session-summary .admin-session-heading {
   margin: 0;
   font:
     600 19px/1.35 'Epilogue',
@@ -654,22 +667,6 @@
   color: var(--foreground);
   font-weight: 500;
 }
-.admin-voice-columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 22px;
-}
-.admin-footer {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  border-top: 1px solid var(--border);
-  padding-top: 20px;
-  font-size: 11px;
-  color: #91a19c;
-}
 .admin-skip {
   position: fixed;
   left: 16px;
@@ -692,7 +689,7 @@
 }
 @media (max-width: 1100px) {
   .admin-layout {
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: 242px minmax(0, 1fr);
   }
   .admin-header {
     padding: 24px;
@@ -700,11 +697,24 @@
   .admin-content {
     padding: 24px 24px var(--admin-toast-room);
   }
-  .admin-voice-columns {
-    grid-template-columns: 1fr;
-  }
   .admin-mode-card {
     padding: 15px;
+  }
+}
+@media (min-width: 761px) and (max-height: 870px) {
+  .admin-sidebar {
+    padding-block: 14px;
+    gap: 12px;
+  }
+  .admin-brand {
+    padding-bottom: 12px;
+  }
+  .admin-navigation {
+    gap: 8px;
+  }
+  .admin-nav-item {
+    min-height: 32px;
+    padding-block: 5px;
   }
 }
 @media (max-width: 760px) {
@@ -714,35 +724,35 @@
   .admin-sidebar {
     position: static;
     height: auto;
-    padding: 14px 16px 10px;
-    gap: 12px;
+    padding: 10px 16px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
-  .admin-navigation {
-    flex-direction: row;
-    gap: 24px;
-    overflow-x: auto;
-    padding-bottom: 5px;
+  .admin-brand {
+    gap: 10px;
+    padding: 0;
+    border: 0;
   }
-  .admin-nav-group {
-    flex: 0 0 218px;
+  .admin-orb {
+    width: 30px;
+    height: 30px;
   }
-  .admin-nav-group > .admin-eyebrow {
+  .admin-brand strong {
+    font-size: 16px;
+    margin-bottom: 2px;
+  }
+  .admin-brand .admin-eyebrow {
     font-size: 9px;
-  }
-  .admin-nav-item {
-    min-height: 38px;
-    padding: 8px 10px;
-  }
-  .admin-data-note {
-    display: none;
   }
   .admin-header {
     padding: 14px 16px;
   }
   .admin-header-inner {
-    gap: 12px;
+    gap: 10px;
   }
   .admin-heading > p:last-child {
     min-height: 0;
@@ -777,10 +787,8 @@
     display: none;
   }
   .admin-content {
-    padding: 20px 16px var(--admin-toast-room);
-  }
-  .admin-voice-columns {
-    grid-template-columns: 1fr;
+    padding: 16px 16px var(--admin-toast-room);
+    gap: 16px;
   }
   .admin-session-top {
     padding: 20px;
@@ -794,7 +802,7 @@
     height: 12px;
     margin-top: 7px;
   }
-  .admin-session-title .admin-session-heading {
+  .admin-session-summary .admin-session-heading {
     font-size: 17px;
   }
   .admin-presence {
@@ -811,6 +819,16 @@
   .admin-shell [data-slot='card-content'] {
     padding-left: 20px;
     padding-right: 20px;
+  }
+}
+/* Garder le menu à portée de main, sauf si l’écran est trop bas pour le formulaire. */
+@media (max-width: 760px) and (min-height: 580px) {
+  :root:has(.admin-layout) {
+    scroll-padding-top: 74px;
+  }
+  .admin-sidebar {
+    position: sticky;
+    z-index: 30;
   }
 }
 @media (prefers-reduced-motion: reduce) {

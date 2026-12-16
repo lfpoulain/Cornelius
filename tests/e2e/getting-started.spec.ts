@@ -116,12 +116,9 @@ test('sans clé vocale, la mise en route laisse le choix du fournisseur', async 
   // La mise en route ne porte que les étapes : les clés et les accès ont leur rubrique.
   await expect(page.locator('.admin-settings [data-slot="card-title"]')).toHaveCount(1);
   await expect(page.getByText('Tout est prêt', { exact: true })).toHaveCount(0);
-  // Panneau de session compact : la consigne de la clé n’apparaît qu’à son étape, et un seul
-  // bouton ouvre le miroir, sous le libellé du panneau complet.
-  await expect(page.getByRole('region', { name: 'Conversation' })).toHaveAttribute(
-    'data-compact',
-    'true',
-  );
+  await expect(page.getByRole('region', { name: 'Conversation' })).toHaveCount(0);
+  await expect(page.getByRole('progressbar', { name: 'Mise en route' })).toBeVisible();
+  await expect(steps.locator('[data-status="done"], [data-status="optional"]')).toHaveCount(0);
   await expect(page.getByText(/Une seule suffit pour parler/)).toHaveCount(1);
   await expect(page.getByText('OPENAI_API_KEY', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /ouvrir le miroir/i })).toHaveCount(1);
@@ -153,6 +150,8 @@ test('l’accès aux services IA bloqué s’autorise depuis son étape', async 
       .getByRole('listitem')
       .filter({ hasText: 'Accès aux services IA' });
     await step.getByRole('button', { name: 'Autoriser les services IA', exact: true }).click();
+    await expect(step).toHaveCount(0);
+    await page.getByRole('button', { name: 'Voir toutes les étapes et options' }).click();
     await expect(step).toContainText('Fait');
     await expect
       .poll(async () => (await (await page.request.get('/api/state')).json()).state.openaiBlocked)

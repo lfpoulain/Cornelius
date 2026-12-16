@@ -19,6 +19,38 @@ test('le diagnostic montre la santé des sources et le journal des actions', asy
   await expect(page.getByRole('heading', { level: 1, name: 'Mise en route' })).toBeVisible();
 });
 
+test('le diagnostic OpenAI indique l’accès requis sans état du moteur local', async ({ page }) => {
+  await page.routeWebSocket('**/events?role=admin', (socket) => {
+    socket.connectToServer().onMessage((message) => {
+      const event = JSON.parse(String(message));
+      if (event.type !== 'devices') return socket.send(message);
+      Object.assign(event.status.imageGeneration, {
+        provider: 'openai',
+        openaiModel: 'gpt-image-2.5-flare',
+        openaiQuality: 'high',
+        openaiUnavailable: 'Clé OpenAI absente.',
+        connected: false,
+        detail: 'Générateur d’image arrêté.',
+      });
+      socket.send(JSON.stringify(event));
+    });
+  });
+  await login(page, '/admin#diagnostic');
+  const card = page
+    .locator('[data-slot="card"]')
+    .filter({ has: page.getByRole('heading', { name: 'Génération d’image', exact: true }) });
+  await expect(card).toContainText('OpenAI · GPT Image 2.5 Flare');
+  await expect(card).toContainText('Soignée');
+  await expect(card).toContainText('Clé OpenAI absente.');
+  await expect(card).not.toContainText(
+    /Service d’images arrêté|Générateur d’image arrêté|Modèles locaux|Périphérique/,
+  );
+  await expect(card.getByRole('link', { name: /Consulter le journal/ })).toHaveAttribute(
+    'href',
+    '#logs',
+  );
+});
+
 test('une lecture en échec n’affiche pas en même temps « Lecture… »', async ({ page }) => {
   await page.route('**/api/admin/addons', (route) =>
     route.fulfill({ status: 500, json: { error: 'Sources indisponibles (test).' } }),
@@ -83,7 +115,9 @@ test('hors connexion, les valeurs sont datées de la dernière connexion', async
   await expect(banner).toHaveCount(1);
   await expect(page.getByText('Reconnexion…', { exact: true })).toBeVisible();
   await expect(page.getByText('Connexion interrompue', { exact: true })).toHaveCount(0);
-  await page.mouse.wheel(0, 4000);
-  await expect(page.getByText('Dernières exécutions d’actions', { exact: true })).toBeInViewport();
+  await page.mouse.wheel(0, 10_000);
+  await expect(
+    page.getByRole('button', { name: 'Redémarrer le serveur', exact: true }),
+  ).toBeInViewport();
   await expect(banner).toBeInViewport();
 });

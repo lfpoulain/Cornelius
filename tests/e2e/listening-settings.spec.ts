@@ -121,7 +121,7 @@ test('l’ouverture dit ce qui l’empêche de fonctionner, avec où agir', asyn
     await expect(page.getByText('Ouverture enregistrée.', { exact: true })).toBeVisible();
     await card.screenshot({ path: `${screenshots}/admin-opening-warnings.png` });
     await warnings.getByRole('link', { name: 'Enregistrer un visage' }).click();
-    await expect(heading(page)).toHaveText('Le foyer et les visages');
+    await expect(heading(page)).toHaveText('Membres du foyer');
   } finally {
     await page.request.patch('/api/admin/opening', {
       headers: { origin },

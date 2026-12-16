@@ -10,7 +10,7 @@ test('Agents : configuration réelle, découverte, demande, accord, profil et af
   page.on('pageerror', (error) => errors.push(error.message));
   try {
     await login(page, '/admin');
-    await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+    await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
     for (const name of ['Alice Hermes navigateur', 'Bob Hermes navigateur']) {
       await page.getByLabel('Prénom ou nom d’affichage').fill(name);
       await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
@@ -32,6 +32,11 @@ test('Agents : configuration réelle, découverte, demande, accord, profil et af
     ).toBeVisible();
     await page.getByLabel('Adresse de Hermes', { exact: true }).fill(fake.url);
     await page.getByLabel('Jeton de connexion', { exact: true }).fill(fake.token);
+    const owner = page.getByLabel('Agent de', { exact: true });
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await owner.selectOption(bob.id);
+    await expect(owner).toHaveValue(alice.id);
+    await expect(page.getByLabel('Jeton de connexion', { exact: true })).toHaveValue(fake.token);
     await page
       .getByLabel('À quoi sert cet agent ?', { exact: true })
       .fill('Agenda et organisation des sorties.');
@@ -67,6 +72,12 @@ test('Agents : configuration réelle, découverte, demande, accord, profil et af
     fake.options.initialStatus = 'completed';
     fake.options.initialOutput = 'Voici trois idées de sorties pour samedi.';
     await page.getByLabel('Message à Hermes', { exact: true }).fill('Que faire samedi ?');
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await owner.selectOption(bob.id);
+    await expect(owner).toHaveValue(alice.id);
+    await expect(page.getByLabel('Message à Hermes', { exact: true })).toHaveValue(
+      'Que faire samedi ?',
+    );
     await page.getByRole('button', { name: 'Envoyer à Hermes', exact: true }).click();
     await expect(page.getByText(fake.options.initialOutput, { exact: true })).toBeVisible();
     const task = (await (await page.request.get('/api/admin/agents/' + alice.id)).json()).tasks[0];
@@ -123,7 +134,7 @@ test('Agents : jeton conservé et vérification explicite en cours, refusée, pa
   let closed = false;
   try {
     await login(page, '/admin');
-    await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+    await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
     const name = 'Hermes erreurs navigateur';
     await page.getByLabel('Prénom ou nom d’affichage').fill(name);
     await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
@@ -186,7 +197,7 @@ test('Agents : jeton conservé et vérification explicite en cours, refusée, pa
       )
       .toBe(before + 1);
     await expect(feedback).toHaveText('Configuration enregistrée. Connexion à Hermes vérifiée.');
-    await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+    await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
     await page.getByRole('button', { name: 'Agents', exact: true }).click();
     await page.getByLabel('Agent de', { exact: true }).selectOption(profile.id);
     await expect(token).toHaveAttribute('placeholder', 'Jeton enregistré (masqué)');
@@ -276,7 +287,5 @@ test('Agents sans personne : Hermes expliqué et un bouton pour ajouter quelqu�
     page.getByRole('list').filter({ hasText: 'Installez Hermes' }).getByRole('listitem'),
   ).toHaveCount(3);
   await page.getByRole('link', { name: 'Ajouter une personne' }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Le foyer et les visages' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Membres du foyer' })).toBeVisible();
 });

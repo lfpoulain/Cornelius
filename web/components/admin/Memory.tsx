@@ -15,7 +15,7 @@ import {
   PersonPicker,
   SearchInput,
 } from './shared';
-import { useUnsavedChanges } from './unsaved';
+import { UnsavedChangesContext, usePersonDrafts, useUnsavedChanges } from './unsaved';
 import { personFromHash, personHref } from './person-links';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -26,18 +26,29 @@ import { Switch } from '../ui/switch';
 import { Alert, AlertDescription } from '../ui/alert';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 
-export function Memory({ profiles, run }: { profiles: Profile[]; run: RunAction }) {
+export function Memory({
+  profiles,
+  run,
+  replaceHash,
+}: {
+  profiles: Profile[];
+  run: RunAction;
+  replaceHash: (hash: string) => void;
+}) {
   const [selected, setSelected] = useState(() => personFromHash('memory') ?? profiles[0]?.id ?? '');
+  const { register, confirmChange } = usePersonDrafts();
+  const profile = profiles.find((p) => p.id === selected) ?? profiles[0];
   // Un lien « Voir ce que Cornelius a retenu » ouvert alors que la rubrique l’est déjà.
   useEffect(() => {
     const linked = () => {
       const id = personFromHash('memory');
-      if (id) setSelected(id);
+      if (!id || id === profile?.id || !profiles.some((p) => p.id === id)) return;
+      if (confirmChange()) setSelected(id);
+      else if (profile) replaceHash(personHref('memory', profile.id));
     };
     window.addEventListener('hashchange', linked);
     return () => window.removeEventListener('hashchange', linked);
-  }, []);
-  const profile = profiles.find((p) => p.id === selected) ?? profiles[0];
+  }, [profile, profiles, confirmChange, replaceHash]);
   if (!profile)
     return (
       <Card>
@@ -63,12 +74,18 @@ export function Memory({ profiles, run }: { profiles: Profile[]; run: RunAction 
         id="memory-profile"
         label="Souvenirs de"
         value={profile.id}
-        onChange={setSelected}
+        onChange={(id) => {
+          if (id === profile.id || !confirmChange()) return;
+          setSelected(id);
+          replaceHash(personHref('memory', id));
+        }}
         profiles={profiles}
         description={`Chaque personne a ses propres souvenirs : vous consultez, corrigez ou oubliez ceux ${ofName(profile.name)}.`}
       />
       <KeepHeight holdKey={profile.id}>
-        <MemoryLoader key={profile.id} profile={profile} run={run} />
+        <UnsavedChangesContext.Provider value={register}>
+          <MemoryLoader key={profile.id} profile={profile} run={run} />
+        </UnsavedChangesContext.Provider>
       </KeepHeight>
     </div>
   );
@@ -171,8 +188,9 @@ function MemoryPanel({
     });
     return { ok, conflict: conflicted };
   };
-  const memories = view.memories.filter((m) =>
-    (m.topic + ' ' + m.fact).toLocaleLowerCase('fr').includes(filter.toLocaleLowerCase('fr')),
+  const query = filter.toLocaleLowerCase('fr');
+  const visible = new Set(
+    view.memories.filter((m) => (m.topic + ' ' + m.fact).toLocaleLowerCase('fr').includes(query)),
   );
   const count = view.memories.length;
   return (
@@ -216,8 +234,8 @@ function MemoryPanel({
         <CardHeader>
           <CardTitle>Mémoire de {name}</CardTitle>
           <CardDescription>
-            Les souvenirs sont retenus après une conversation où {name} est la seule personne devant
-            le miroir, reconnue par la caméra. Ils restent propres à {name}.
+            Sur le miroir, la caméra doit voir uniquement le visage de {name} et le reconnaître. Sur
+            un satellite, Cornelius utilise le profil associé ou celui que sa caméra reconnaît.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -242,12 +260,13 @@ function MemoryPanel({
               ? 'Cornelius peut retenir des faits et s’en servir quand on le lui demande.'
               : 'Cornelius ne retient plus rien et ne consulte plus ces souvenirs. Ils restent visibles ici.'}
           </p>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Après la conversation, ce que {name} a dit et ses souvenirs actuels sont envoyés au
-            fournisseur de mémoire choisi, qui propose quoi retenir. Le texte de la conversation est
-            ensuite effacé : seul reste le nombre de phrases à l’origine de chaque souvenir. À
-            plusieurs, ou si la caméra ne sait pas qui parle, rien n’est retenu.
-          </p>
+          {view.enabled && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Après la conversation, le fournisseur de mémoire reçoit les paroles transcrites et les
+              souvenirs de {name} pour proposer quoi retenir. Cornelius efface ensuite la
+              transcription.
+            </p>
+          )}
           <p className="text-xs text-muted-foreground">
             Corriger, oublier ou changer l’autorisation ferme la conversation en cours avec {name},
             pour qu’elle reparte avec la mémoire à jour.
@@ -258,7 +277,7 @@ function MemoryPanel({
               Actualiser les souvenirs
             </Button>
             <Button asChild variant="ghost">
-              <a href={personHref('personality', view.profileId)}>
+              <a href={personHref('personality', view.profileId) + '/reperes'}>
                 <PenLine />
                 Écrire un fait permanent
               </a>
@@ -296,7 +315,7 @@ function MemoryPanel({
           label="Rechercher un souvenir"
           help={
             filter
-              ? plural(memories.length, 'souvenir affiché', 'souvenirs affichés') +
+              ? plural(visible.size, 'souvenir affiché', 'souvenirs affichés') +
                 ' sur ' +
                 count.toLocaleString('fr-FR') +
                 '.'
@@ -311,17 +330,27 @@ function MemoryPanel({
           />
         </Field>
       )}
-      {!memories.length && (
+      {!visible.size && (
         <p className="text-sm text-muted-foreground">
-          {filter
-            ? 'Aucun souvenir correspondant.'
-            : `Aucun souvenir pour l’instant. Ils apparaîtront après une conversation où ${name} est la seule personne devant le miroir.`}
+          {filter ? 'Aucun souvenir correspondant.' : 'Aucun souvenir pour l’instant.'}
         </p>
       )}
-      {memories.length > 0 && (
-        <ul className="space-y-2" aria-label={'Ce que Cornelius sait de ' + name}>
-          {memories.map((memory) => (
-            <MemoryRow key={memory.id} memory={memory} view={view} name={name} mutate={mutate} />
+      {/* Masquer les lignes sans démonter leurs formulaires préserve les corrections en cours. */}
+      {count > 0 && (
+        <ul
+          className="space-y-2"
+          aria-label={'Ce que Cornelius sait de ' + name}
+          hidden={!visible.size}
+        >
+          {view.memories.map((memory) => (
+            <MemoryRow
+              key={memory.id}
+              memory={memory}
+              hidden={!visible.has(memory)}
+              view={view}
+              name={name}
+              mutate={mutate}
+            />
           ))}
         </ul>
       )}
@@ -335,11 +364,13 @@ function localDate(date: number): string {
 
 function MemoryRow({
   memory,
+  hidden,
   view,
   name,
   mutate,
 }: {
   memory: MemoryFact;
+  hidden: boolean;
   view: MemoryView;
   name: string;
   mutate: Mutate;
@@ -371,7 +402,7 @@ function MemoryRow({
     setEditing(true);
   };
   return (
-    <li className="rounded-lg border bg-card px-4 py-3">
+    <li hidden={hidden} className="rounded-lg border bg-card px-4 py-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-64 space-y-1">
           <p className="flex flex-wrap items-center gap-2 text-sm">

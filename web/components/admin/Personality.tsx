@@ -9,7 +9,15 @@ import {
 import { api } from '../../api';
 import type { RunAction } from './types';
 import { useAdminResource } from './useAdminResource';
-import { KeepHeight, LoadError, LoadingCard, PersonPicker, SaveBar, StableMessage } from './shared';
+import {
+  CollapsibleSection,
+  KeepHeight,
+  LoadError,
+  LoadingCard,
+  PersonPicker,
+  SaveBar,
+  StableMessage,
+} from './shared';
 import { Label } from '../ui/label';
 import { personFromHash, personHref } from './person-links';
 import { faceHref } from './FaceEnrollment';
@@ -49,16 +57,15 @@ const personalIdeas: Idea[] = [
 
 export function Personality({
   profiles,
-  initialProfileId,
   run,
+  replaceHash,
 }: {
   profiles: Profile[];
-  initialProfileId: string | null;
   run: RunAction;
+  replaceHash: (hash: string) => void;
 }) {
-  // Arrivée par « Écrire un fait permanent » (Mémoire) : la personne vient de l’adresse.
-  const [linked] = useState(() => personFromHash('personality'));
-  const [profileId, setProfileId] = useState(linked ?? initialProfileId);
+  const [profileId, setProfileId] = useState(() => personFromHash('personality'));
+  const [focusContext, setFocusContext] = useState(() => location.hash.endsWith('/reperes'));
   const [dirty, setDirty] = useState(false);
   const selected = profiles.find((profile) => profile.id === profileId);
   const scope = selected?.id ?? null;
@@ -68,14 +75,18 @@ export function Personality({
         id="personality-scope"
         label="Personnaliser pour"
         value={scope ?? ''}
-        onChange={(value) => setProfileId(value || null)}
+        onChange={(value) => {
+          setProfileId(value || null);
+          setFocusContext(false);
+          replaceHash(value ? personHref('personality', value) : '#personality');
+        }}
         profiles={profiles}
         options={[{ value: '', label: 'Tout le foyer' }]}
         disabled={dirty}
         description={
           selected
-            ? `Vous réglez les préférences de ${selected.name}. Elles s’ajoutent au style du foyer, l’emportent en cas de désaccord et ne s’appliquent que lorsque Cornelius reconnaît ${selected.name}.`
-            : 'Vous réglez le style commun : il s’applique à tout le monde, y compris aux personnes que Cornelius ne reconnaît pas. Choisissez une personne pour ajouter ses préférences et ses repères.'
+            ? `Quand le profil de ${selected.name} est actif, ses préférences priment sur le style du foyer.`
+            : 'Le style du foyer s’applique à tout le monde. Choisissez un prénom pour personnaliser les réponses.'
         }
         help={
           <StableMessage
@@ -95,7 +106,7 @@ export function Personality({
           key={scope ?? 'household'}
           profileId={scope}
           name={selected?.name ?? null}
-          focusContext={scope !== null && scope === linked}
+          focusContext={scope !== null && focusContext}
           run={run}
           onDirty={setDirty}
         />
@@ -257,13 +268,10 @@ function PersonalityForm({
     <div className="space-y-5">
       <Card>
         <CardHeader>
-          <p className="admin-eyebrow">
-            {personal ? `Pour ${name} · s’ajoute au style du foyer` : 'Pour tout le monde'}
-          </p>
           <CardTitle>{personal ? `Réglages de ${name}` : 'Style commun du foyer'}</CardTitle>
           <CardDescription>
             {personal
-              ? `Deux choses à dire à Cornelius : comment parler à ${name}, et ce qu’il doit savoir pour bien comprendre ses demandes.`
+              ? `Indiquez comment parler à ${name} et quels repères utiliser pour comprendre ses demandes.`
               : 'Le ton, l’humour, le tutoiement ou le vouvoiement et la longueur des réponses, pour toute la maison.'}
           </CardDescription>
         </CardHeader>
@@ -274,8 +282,8 @@ function PersonalityForm({
                 <p className="flex items-start gap-2">
                   <ScanFace className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
                   <span>
-                    Aucun visage mémorisé pour {name} : tant que Cornelius ne reconnaît pas {name},
-                    ces réglages ne s’appliquent pas.
+                    Aucun visage mémorisé pour {name}. Cette étape est facultative. Une voix
+                    reconnue au mot d’appel ou un satellite associé peut aussi activer ce profil.
                   </span>
                 </p>
                 <Button asChild size="sm" variant="outline">
@@ -290,7 +298,7 @@ function PersonalityForm({
               label={personal ? `Comment parler à ${name}` : 'Comment parler à tout le monde'}
               description={
                 personal
-                  ? 'Tutoiement ou vouvoiement, longueur des réponses, ton, humour. En cas de désaccord, ce style l’emporte sur celui du foyer.'
+                  ? 'Tutoiement ou vouvoiement, longueur des réponses, ton, humour.'
                   : 'S’applique à toute la maison, y compris aux personnes que Cornelius ne reconnaît pas.'
               }
               action={
@@ -403,7 +411,7 @@ function PersonalityForm({
                     <Counter
                       length={context.length}
                       max={PERSONAL_CONTEXT_MAX_LENGTH}
-                      hint="Transmis seulement lorsque la caméra reconnaît cette personne. N’autorise aucun appareil supplémentaire."
+                      hint="Ces repères suivent les droits d’accès du profil. Ils n’autorisent aucun appareil supplémentaire."
                     />
                   }
                 >
@@ -518,18 +526,17 @@ function PromptPreview({ prompts }: { prompts: PersonalityView['prompts'] }) {
       ? withPreferences
       : prompts.map((prompt) => ({ ...prompt, base: prompt.content, added: null }));
   return (
-    <Card>
-      <CardHeader>
-        <p className="admin-eyebrow">Aperçu · réglages enregistrés</p>
-        <CardTitle>Ce que Cornelius reçoit</CardTitle>
-        <CardDescription>
-          Le texte complet transmis au modèle au début de chaque conversation. Vos réglages
-          apparaissent surlignés, à la fin. Cornelius ne prononce jamais ces textes. « Luna » y
-          désigne le modèle chargé des recherches et des actions (« Délégation », dans « Quand il
-          écoute »).
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <CollapsibleSection
+      title="Ce que Cornelius reçoit"
+      description="Voir les consignes envoyées au modèle avec vos réglages enregistrés."
+      icon={BookOpen}
+      defaultOpen={false}
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          Vos réglages apparaissent surlignés à la fin du texte. « Luna » y désigne le modèle chargé
+          des recherches et des actions.
+        </p>
         <ul className="admin-knowhow">
           <li>
             Vos consignes règlent le style : elles ne changent jamais les règles de silence, de
@@ -545,8 +552,8 @@ function PromptPreview({ prompts }: { prompts: PersonalityView['prompts'] }) {
             <PromptDetails key={prompt.title} {...prompt} />
           ))}
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </CollapsibleSection>
   );
 }
 

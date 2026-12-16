@@ -93,7 +93,7 @@ test('choisir une caméra et afficher un aperçu seulement pendant sa consultati
   expect(frames).toBe(hidden);
   await page.getByRole('button', { name: 'Afficher l’aperçu' }).click();
   await expect(image).toBeVisible();
-  await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+  await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const left = frames;
   await page.waitForTimeout(650);
   expect(frames).toBe(left);

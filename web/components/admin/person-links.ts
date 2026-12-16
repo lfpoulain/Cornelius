@@ -14,7 +14,7 @@ export function personFromHash(section: PersonSection): string | null {
   const prefix = `#${section}/personne-`;
   if (!location.hash.startsWith(prefix)) return null;
   try {
-    return decodeURIComponent(location.hash.slice(prefix.length)) || null;
+    return decodeURIComponent(location.hash.slice(prefix.length).split('/')[0]!) || null;
   } catch {
     return null;
   }

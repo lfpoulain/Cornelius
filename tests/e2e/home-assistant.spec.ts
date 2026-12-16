@@ -36,11 +36,28 @@ test('connexion HA, sélection Assist, contrôle réel simulé et suppression du
     await expect(address).toHaveAccessibleDescription(failure);
     await expect(alert).toHaveCount(0);
     await address.fill(fake.url);
+    // Un brouillon de jeton ne suit jamais une adresse différente.
+    const token = module.getByLabel('Jeton longue durée');
+    await expect(token).toHaveValue('');
+    await token.fill(fake.token);
     await expect(module.getByRole('alert')).toHaveCount(0);
     await module.getByRole('button', { name: 'Connecter Home Assistant', exact: true }).click();
     await expect(module.getByText('Connecté', { exact: true })).toBeVisible();
     await expect(toast).toContainText('Home Assistant connecté.');
-    await expect(module.getByLabel('Jeton longue durée')).toHaveValue('');
+    await expect(token).toHaveValue('');
+    await expect(address).toBeHidden();
+    await expect(module.getByRole('switch', { name: 'Régler les thermostats' })).toHaveCount(0);
+    const edit = module.getByRole('button', { name: 'Modifier la connexion' });
+    const connect = module.getByRole('button', { name: 'Connecter Home Assistant', exact: true });
+    await edit.click();
+    await address.fill('http://127.0.0.1:9');
+    await expect(
+      module.getByText('Une nouvelle adresse nécessite un nouveau jeton.'),
+    ).toBeVisible();
+    await expect(connect).toBeDisabled();
+    await module.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(address).toHaveValue(fake.url);
+    await expect(address).toBeHidden();
     await expect(module.getByLabel('Autoriser Lampe du salon', { exact: true })).not.toBeChecked();
     await expect(module.getByText('Autres noms : Lumière du canapé, Salon cosy')).toBeVisible();
     await expect(module.getByRole('button', { name: /Recharger/ })).toHaveCount(0);
@@ -101,6 +118,14 @@ test('connexion HA, sélection Assist, contrôle réel simulé et suppression du
     await expect(bar).toHaveCount(0);
     await expect(module.getByLabel('Autoriser Lampe du salon', { exact: true })).not.toBeChecked();
     await module.getByLabel('Autoriser Lampe du salon', { exact: true }).check();
+    await expect(bar).toContainText('1 modification non enregistrée');
+    // Une autre connexion effacerait la sélection. Une simple reconnexion doit la préserver.
+    await edit.click();
+    await token.fill('autre-jeton');
+    await expect(connect).toBeDisabled();
+    await token.fill('');
+    await connect.click();
+    await expect(address).toBeHidden();
     await expect(bar).toContainText('1 modification non enregistrée');
     // Activer l’autorisation n’emporte pas la sélection en cours de modification.
     await enabled.click();
@@ -173,4 +198,48 @@ test('connexion HA, sélection Assist, contrôle réel simulé et suppression du
     });
     await fake.close();
   }
+});
+
+test('une coupure rouvre la connexion et le retour du serveur conserve la saisie', async ({
+  page,
+}) => {
+  const url = 'http://homeassistant.local:8123';
+  let connected = true;
+  const view = () => ({
+    url,
+    hasToken: true,
+    connected,
+    enabled: false,
+    knownPeopleOnly: false,
+    climateControl: true,
+    entities: [],
+    newEntities: [],
+    selected: [],
+    labels: {},
+    revision: 1,
+    error: connected ? null : 'Connexion interrompue.',
+  });
+  await page.route('**/api/admin/home-assistant', (route) => route.fulfill({ json: view() }));
+  await page.route('**/api/admin/home-assistant/refresh', (route) =>
+    route.fulfill({ json: view() }),
+  );
+  await login(page, '/admin#modules');
+  const module = page.locator('#module-home-assistant');
+  await module.locator(':scope > summary').click();
+  const address = module.getByLabel('Adresse Home Assistant');
+  const refresh = module.getByRole('button', { name: 'Actualiser les appareils' });
+  await expect(module.getByRole('button', { name: 'Modifier la connexion' })).toBeVisible();
+  // Un accès déjà accordé peut être retiré, même si les thermostats ont disparu.
+  await expect(module.getByRole('switch', { name: 'Régler les thermostats' })).toBeChecked();
+  connected = false;
+  await refresh.click();
+  await expect(address).toBeVisible();
+  await address.fill('http://autre.local:8123');
+  connected = true;
+  await refresh.click();
+  await expect(module.getByText('Connecté', { exact: true })).toBeVisible();
+  await expect(address).toHaveValue('http://autre.local:8123');
+  await module.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(address).toBeHidden();
+  await expect(module.getByText(url, { exact: true })).toBeVisible();
 });

@@ -4,7 +4,7 @@ Cette page explique comment régler le caractère de Cornelius pour toute la mai
 
 ## Où se trouve le réglage
 
-Tout se règle dans l’administration, rubrique **Personnaliser Cornelius**. On y arrive aussi depuis **Le foyer et les visages**, avec le bouton **Personnaliser Cornelius** de chaque personne ou **Personnaliser Cornelius pour le foyer**.
+Dans l’administration, ouvrez **Personnaliser Cornelius**. Depuis **Membres du foyer**, le lien **Personnaliser** ouvre directement les réglages d’une personne. Pour le style commun, choisissez **Personnaliser Cornelius pour le foyer**.
 
 En haut de la rubrique, la liste **Personnaliser pour** choisit ce que vous réglez :
 
@@ -35,7 +35,7 @@ Le style d’une personne s’ajoute à celui du foyer. En cas de désaccord, il
 
 Tant que rien n’est enregistré pour elle, l’encadré **Hérité du foyer** montre le style qu’elle reçoit : celui du foyer, ou le caractère par défaut s’il n’y a pas de style commun. Le bouton **Revenir au style du foyer** vide le champ.
 
-Ces réglages ne s’appliquent que lorsque la caméra reconnaît la personne. Si aucun visage n’est mémorisé pour elle, un message le signale, avec le bouton **Mémoriser le visage de …**.
+Cornelius applique ce style lorsque la caméra reconnaît la personne, lorsque [sa voix est reconnue au mot d’appel](reconnaissance-de-la-voix.md) ou lorsqu’elle utilise un satellite associé à son profil. Mémoriser un visage reste facultatif pour le style.
 
 ## Ce qu’il faut savoir sur une personne
 
@@ -44,11 +44,9 @@ Le second champ, **Ce qu’il faut savoir sur …**, contient des repères : des
 - « Quand je dis « mon bureau », je parle de la pièce appelée Pivoine. »
 - « « Le grand » désigne mon fils Noé. »
 
-Cornelius s’en sert pour comprendre la personne, sans les réciter. Ces repères :
+Cornelius utilise ces repères seulement lorsqu’il a accès aux données du profil. Avec **La voix ouvre, la caméra confirme**, le style peut s’appliquer dès le mot d’appel, mais les repères attendent la confirmation du visage.
 
-- ne sont transmis que lorsque la caméra reconnaît cette personne, y compris quand elle est reconnue en cours de conversation ;
-- ne sont jamais donnés au foyer, aux visiteurs ni aux autres personnes ;
-- n’autorisent aucun appareil supplémentaire : pour piloter la maison, Cornelius choisit parmi les appareils déjà autorisés dans Home Assistant, ou demande une précision.
+Les repères ne donnent accès à aucun appareil supplémentaire. Pour piloter la maison, Cornelius choisit parmi les appareils déjà autorisés dans Home Assistant ou demande une précision.
 
 Le bouton **Effacer les repères** vide le champ ; enregistrez ensuite pour confirmer. Le bouton **Voir ce que Cornelius a retenu** mène à la mémoire de la personne.
 
@@ -67,7 +65,7 @@ Si une conversation est en cours avec la personne concernée (ou avec n’import
 
 ## Ce que Cornelius reçoit
 
-La carte **Ce que Cornelius reçoit** montre, pour les réglages enregistrés, le texte complet transmis au modèle au début de chaque conversation :
+Dépliez **Ce que Cornelius reçoit** pour consulter les textes construits à partir des réglages enregistrés.
 
 - **Conversation**, pour les réponses orales ;
 - **Recherches et actions**, pour les demandes qui utilisent des outils.
@@ -78,7 +76,7 @@ Les fichiers qui construisent ces textes sont décrits dans [Les prompts](../dev
 
 ## Conservation
 
-Le style et les repères sont conservés sur l’ordinateur du miroir, dans la base de Cornelius, et transmis au fournisseur vocal choisi pour la conversation. Supprimer une personne dans **Le foyer et les visages** efface aussi son style et ses repères.
+Le style et les repères sont conservés sur l’ordinateur du miroir, dans la base de Cornelius, et transmis au fournisseur vocal choisi pour la conversation. Supprimer une personne dans **Membres du foyer** efface aussi son style et ses repères.
 
 Les repères sont distincts de la mémoire. Vous les écrivez vous-même et ils restent tels quels. La mémoire, elle, est retenue après les conversations (voir [La mémoire](memoire.md)).
 

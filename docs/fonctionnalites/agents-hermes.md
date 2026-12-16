@@ -37,6 +37,8 @@ La vérification contacte seulement les pages de découverte de Hermes : elle ne
 
 « Jeton enregistré » confirme que le jeton est gardé, sans jamais le renvoyer au navigateur. Laissez le champ vide pour le conserver ; ce n’est possible qu’à la même adresse. « Modifications non enregistrées » signale une saisie pas encore enregistrée.
 
+Si vous changez de personne avec des réglages modifiés ou une demande en cours de rédaction, Cornelius vous demande de confirmer l’abandon du brouillon.
+
 **Supprimer la connexion** puis **Retirer du miroir** efface la connexion et les références de tâches de cette personne dans Cornelius. Les tâches et l’historique restent dans Hermes.
 
 ## Ce que Cornelius peut déléguer

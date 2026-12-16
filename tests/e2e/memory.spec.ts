@@ -8,13 +8,16 @@ test('mémoire : consultation, correction, oubli, désactivation et affichage mo
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await login(page, '/admin');
-  await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+  await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   await page.getByLabel('Prénom ou nom d’affichage').fill('Camille mémoire');
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   await expect(page.getByText('Profil créé.', { exact: true })).toBeVisible();
   const profile = (
     (await (await page.request.get('/api/admin/profiles')).json()) as { id: string; name: string }[]
   ).find((p) => p.name === 'Camille mémoire')!;
+  await page.getByLabel('Prénom ou nom d’affichage').fill('Robin mémoire');
+  await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+  await expect(page.getByText('Robin mémoire', { exact: true }).first()).toBeVisible();
   const stamp = Date.now();
   const view: MemoryView = {
     profileId: profile.id,
@@ -141,6 +144,18 @@ test('mémoire : consultation, correction, oubli, désactivation et affichage mo
   await row.getByRole('button', { name: 'Corriger le souvenir « Communication »' }).click();
   const fact = page.getByLabel('Souvenir', { exact: true });
   await fact.fill('Préfère des explications détaillées.');
+  const filter = page.getByLabel('Rechercher un souvenir', { exact: true });
+  await filter.fill('aucune correspondance');
+  await expect(page.getByText('Aucun souvenir correspondant.', { exact: true })).toBeVisible();
+  await expect(fact).toBeHidden();
+  await filter.clear();
+  await expect(fact).toBeVisible();
+  await expect(fact).toHaveValue('Préfère des explications détaillées.');
+  const owner = page.getByLabel('Souvenirs de', { exact: true });
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await owner.selectOption({ label: 'Robin mémoire' });
+  await expect(owner).toHaveValue(profile.id);
+  await expect(fact).toHaveValue('Préfère des explications détaillées.');
   await page.getByRole('button', { name: 'Enregistrer le souvenir' }).click();
   // Conflit : la liste est relue, la correction reste ouverte avec le brouillon.
   await expect(
@@ -205,8 +220,9 @@ test('mémoire sans personne : un bouton mène à l’ajout d’une personne', a
   await login(page, '/admin#memory');
   await expect(page.getByRole('heading', { level: 1, name: 'Mémoire' })).toBeVisible();
   await page.getByRole('link', { name: 'Ajouter une personne' }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Le foyer et les visages' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Membres du foyer' })).toBeVisible();
+  await expect(page.locator('[data-slot="card-title"]').first()).toHaveText(
+    'Une nouvelle personne',
+  );
   await expect(page.getByLabel('Prénom ou nom d’affichage')).toBeVisible();
 });

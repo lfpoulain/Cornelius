@@ -337,7 +337,7 @@ elif [ "$wake" = 1 ]; then
   if [ "$voice_failed" = 1 ]; then
     warn "modèle de reconnaissance de la voix non téléchargé. Relancez avec --voice pour réessayer."
   elif [ "$voice" = 1 ]; then
-    echo "Pour reconnaître qui parle, ouvrez le miroir puis « Le foyer et les visages » → « Mémoriser la voix »."
+    echo "Pour reconnaître qui parle, ouvrez le miroir puis « Membres du foyer » → « Mémoriser la voix »."
   fi
 else
   echo "Dans « Quand il écoute », choisissez « Le regard ». Pour dire « Cornelius », relancez avec --wake."

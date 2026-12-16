@@ -14,12 +14,12 @@ import {
   type ScreensaverTransition,
   type ScreensaverWake,
 } from '../../../shared/screensaver';
-import { currentOpening, type Opening } from '../../../shared/opening';
+import { cameraWatchesInStandby, currentOpening, type Opening } from '../../../shared/opening';
 import type { MirrorState } from '../../../shared/types';
 import { api } from '../../api';
 import type { RunAction } from './types';
 import { plural } from './format';
-import { ConfirmAction, ResourceState } from './shared';
+import { ConfirmAction, Fold, ResourceState } from './shared';
 import { useAdminResource } from './useAdminResource';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
@@ -150,6 +150,10 @@ export function ScreensaverSettings({ state, run }: { state: MirrorState; run: R
     setRequested((value) => (value && settingsKey(value) === confirmedKey ? null : value));
   }, [confirmedKey]);
   const saved = requested ?? confirmed;
+  const opening = currentOpening(state);
+  const cameraWatching = cameraWatchesInStandby(opening);
+  const wakeChoice =
+    cameraWatching && !(opening.trigger === 'presence' && opening.audience === 'everyone');
   const wakeOptions: ChoiceOption<ScreensaverWake>[] = [
     {
       value: 'presence',
@@ -159,7 +163,7 @@ export function ScreensaverSettings({ state, run }: { state: MirrorState; run: R
     {
       value: 'opening',
       label: 'Selon le réveil de Cornelius',
-      description: openingWake(currentOpening(state)),
+      description: openingWake(opening),
     },
   ];
   const save = async (label: string, changes: Partial<Settings>) => {
@@ -180,9 +184,7 @@ export function ScreensaverSettings({ state, run }: { state: MirrorState; run: R
         <CardHeader>
           <CardTitle>Écran de veille</CardTitle>
           <CardDescription>
-            Plutôt qu’un écran noir, le miroir affiche des peintures et vos photos quand personne
-            n’est devant lui. Au retour d’une personne, l’orbe réapparaît devant l’image et
-            l’efface.
+            Affichez des peintures ou vos photos quand le miroir est au repos.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
@@ -205,119 +207,145 @@ export function ScreensaverSettings({ state, run }: { state: MirrorState; run: R
               }
             />
           </div>
-          <ChoiceGroup
-            legend="L’orbe revient"
-            disabled={!saved.enabled}
-            value={saved.wake}
-            options={wakeOptions}
-            describedBy="screensaver-wake-help"
-            onValueChange={(wake) =>
-              save(
-                wake === 'presence'
-                  ? 'L’orbe revient au moindre mouvement.'
-                  : 'L’orbe revient selon le réveil de Cornelius.',
-                { wake },
-              )
-            }
-          />
-          <p id="screensaver-wake-help" className="text-xs leading-relaxed text-muted-foreground">
-            « Selon le réveil de Cornelius » suit « Quand il écoute » : présence, regard ou mot «
-            Cornelius », et seulement les personnes reconnues si l’ouverture leur est réservée.
-            Changer ce réglage-là change aussi l’écran de veille. Une conversation qui s’ouvre fait
-            toujours revenir l’orbe.
-          </p>
-          <ChoiceGroup
-            legend="Transition"
-            disabled={!saved.enabled}
-            value={saved.transition}
-            options={transitionOptions}
-            describedBy="screensaver-transition-help"
-            onValueChange={(transition) =>
-              save(
-                `Transition : ${transitionOptions.find((option) => option.value === transition)?.label}.`,
-                { transition },
-              )
-            }
-          />
-          <p
-            id="screensaver-transition-help"
-            className="text-xs leading-relaxed text-muted-foreground"
-          >
-            La même transition, jouée à l’envers, fait revenir les images. Si l’ordinateur demande
-            de réduire les animations, c’est toujours un simple fondu.
-          </p>
-          <ChoiceGroup
-            legend="Durée de l’effet"
-            compact
-            disabled={!saved.enabled || saved.transition === 'none'}
-            value={String(saved.durationMs)}
-            options={[
-              ...SCREENSAVER_DURATIONS_MS,
-              ...(SCREENSAVER_DURATIONS_MS.includes(saved.durationMs) ? [] : [saved.durationMs]),
-            ].map((ms) => ({ value: String(ms), label: secondsLabel(ms) }))}
-            describedBy="screensaver-duration-help"
-            onValueChange={(value) =>
-              save(`Durée de l’effet : ${secondsLabel(Number(value))}.`, {
-                durationMs: Number(value),
-              })
-            }
-          />
-          <p
-            id="screensaver-duration-help"
-            className="text-xs leading-relaxed text-muted-foreground"
-          >
-            Temps que met l’image à disparaître quand l’orbe revient. Son retour prend un peu plus
-            longtemps, pour s’installer sans hâte.
-          </p>
-          <ChoiceGroup
-            legend="Affichage des images"
-            disabled={!saved.enabled}
-            value={saved.fit}
-            options={fitOptions}
-            describedBy="screensaver-fit-help"
-            onValueChange={(fit) =>
-              save(`Images : ${fitOptions.find((option) => option.value === fit)?.label}.`, {
-                fit,
-              })
-            }
-          />
-          <p id="screensaver-fit-help" className="text-xs leading-relaxed text-muted-foreground">
-            Une image n’est jamais étirée. Les peintures verticales conviennent à un miroir en
-            portrait, les horizontales à un écran en paysage.
-          </p>
-          <ChoiceGroup
-            legend="Changer d’image toutes les"
-            compact
-            disabled={!saved.enabled}
-            value={String(saved.intervalMs)}
-            options={durationOptions(SCREENSAVER_INTERVALS_MS, saved.intervalMs)}
-            onValueChange={(value) =>
-              save(`Une image toutes les ${durationLabel(Number(value))}.`, {
-                intervalMs: Number(value),
-              })
-            }
-          />
-          <ChoiceGroup
-            legend="Revenir aux images après"
-            compact
-            disabled={!saved.enabled}
-            value={String(saved.returnDelayMs)}
-            options={durationOptions(SCREENSAVER_RETURN_DELAYS_MS, saved.returnDelayMs)}
-            describedBy="screensaver-return-help"
-            onValueChange={(value) =>
-              save(`Retour aux images après ${durationLabel(Number(value))} sans personne.`, {
-                returnDelayMs: Number(value),
-              })
-            }
-          />
-          <p id="screensaver-return-help" className="text-xs leading-relaxed text-muted-foreground">
-            {saved.wake === 'presence'
-              ? 'Temps sans personne devant le miroir, sans conversation ni carte affichée.'
-              : 'Temps sans réveil de Cornelius (personne, regard ou conversation, selon le réglage), sans carte affichée.'}{' '}
-            {
-              'Avec « Cornelius » pour tout le monde, la caméra reste éteinte : les images restent jusqu’au mot d’appel.'
-            }
-          </p>
+          {saved.enabled && (
+            <>
+              {wakeChoice && (
+                <ChoiceGroup
+                  legend="L’orbe revient"
+                  value={saved.wake}
+                  options={wakeOptions}
+                  describedBy="screensaver-wake-help"
+                  onValueChange={(wake) =>
+                    save(
+                      wake === 'presence'
+                        ? 'L’orbe revient au moindre mouvement.'
+                        : 'L’orbe revient selon le réveil de Cornelius.',
+                      { wake },
+                    )
+                  }
+                />
+              )}
+              <p
+                id="screensaver-wake-help"
+                className="text-sm leading-relaxed text-muted-foreground"
+              >
+                {wakeChoice
+                  ? 'Une conversation fait toujours revenir l’orbe.'
+                  : cameraWatching
+                    ? 'L’orbe revient dès qu’une personne passe devant le miroir.'
+                    : 'La caméra est éteinte en veille. Pour retrouver l’orbe, appelez Cornelius ou faites glisser un doigt ou la souris sur l’image.'}{' '}
+                Le réveil de Cornelius se règle dans{' '}
+                <a href="#voice" className="underline underline-offset-4">
+                  Quand il écoute
+                </a>
+                .
+              </p>
+              <ChoiceGroup
+                legend="Changer d’image toutes les"
+                compact
+                value={String(saved.intervalMs)}
+                options={durationOptions(SCREENSAVER_INTERVALS_MS, saved.intervalMs)}
+                onValueChange={(value) =>
+                  save(`Une image toutes les ${durationLabel(Number(value))}.`, {
+                    intervalMs: Number(value),
+                  })
+                }
+              />
+
+              <ChoiceGroup
+                legend="Revenir aux images après"
+                compact
+                value={String(saved.returnDelayMs)}
+                options={durationOptions(SCREENSAVER_RETURN_DELAYS_MS, saved.returnDelayMs)}
+                describedBy="screensaver-return-help"
+                onValueChange={(value) =>
+                  save(`Retour aux images après ${durationLabel(Number(value))} au repos.`, {
+                    returnDelayMs: Number(value),
+                  })
+                }
+              />
+
+              <p
+                id="screensaver-return-help"
+                className="text-xs leading-relaxed text-muted-foreground"
+              >
+                Ce délai commence quand le miroir est au repos, sans conversation ni carte affichée.
+              </p>
+              <Fold
+                contentClassName="space-y-5"
+                summary="Affichage et transitions"
+                hint={transitionOptions.find((option) => option.value === saved.transition)?.label}
+              >
+                <ChoiceGroup
+                  legend="Affichage des images"
+                  value={saved.fit}
+                  options={fitOptions}
+                  describedBy="screensaver-fit-help"
+                  onValueChange={(fit) =>
+                    save(`Images : ${fitOptions.find((option) => option.value === fit)?.label}.`, {
+                      fit,
+                    })
+                  }
+                />
+                <p
+                  id="screensaver-fit-help"
+                  className="text-xs leading-relaxed text-muted-foreground"
+                >
+                  Une image n’est jamais étirée. Les peintures verticales conviennent à un miroir en
+                  portrait, les horizontales à un écran en paysage.
+                </p>
+
+                <ChoiceGroup
+                  legend="Transition"
+                  value={saved.transition}
+                  options={transitionOptions}
+                  describedBy="screensaver-transition-help"
+                  onValueChange={(transition) =>
+                    save(
+                      `Transition : ${transitionOptions.find((option) => option.value === transition)?.label}.`,
+                      { transition },
+                    )
+                  }
+                />
+                <p
+                  id="screensaver-transition-help"
+                  className="text-xs leading-relaxed text-muted-foreground"
+                >
+                  La même transition, jouée à l’envers, fait revenir les images. Si l’ordinateur
+                  demande de réduire les animations, c’est toujours un simple fondu.
+                </p>
+
+                {saved.transition !== 'none' && (
+                  <>
+                    <ChoiceGroup
+                      legend="Durée de l’effet"
+                      compact
+                      value={String(saved.durationMs)}
+                      options={[
+                        ...SCREENSAVER_DURATIONS_MS,
+                        ...(SCREENSAVER_DURATIONS_MS.includes(saved.durationMs)
+                          ? []
+                          : [saved.durationMs]),
+                      ].map((ms) => ({ value: String(ms), label: secondsLabel(ms) }))}
+                      describedBy="screensaver-duration-help"
+                      onValueChange={(value) =>
+                        save(`Durée de l’effet : ${secondsLabel(Number(value))}.`, {
+                          durationMs: Number(value),
+                        })
+                      }
+                    />
+                    <p
+                      id="screensaver-duration-help"
+                      className="text-xs leading-relaxed text-muted-foreground"
+                    >
+                      Temps que met l’image à disparaître quand l’orbe revient. Son retour prend un
+                      peu plus longtemps, pour s’installer sans hâte.
+                    </p>
+                  </>
+                )}
+              </Fold>
+            </>
+          )}
         </CardContent>
       </Card>
       <GooglePhotosSettings run={run} onSourceChange={setSource} />

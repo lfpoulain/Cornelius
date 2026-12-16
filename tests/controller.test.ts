@@ -1966,6 +1966,23 @@ test('vie privée : une image de groupe ne confirme pas une voix, même avant la
   assert.equal(f.transport.identified.length, 1);
 });
 
+test('caméra au mot d’appel : le changement seul est diffusé une fois', (t) => {
+  const { controller } = fixture(t);
+  const voice = { trigger: 'voice', audience: 'everyone', recognizeVoice: false } as const;
+  controller.setOpening(voice);
+  const events: boolean[] = [];
+  controller.subscribe(({ state }) => events.push(state.opening?.cameraOnWake === true));
+  controller.setOpening({ ...voice, cameraOnWake: true });
+  assert.deepEqual(events, [true]);
+  controller.setOpening({ ...voice, cameraOnWake: true });
+  assert.deepEqual(events, [true]);
+  controller.setOpening(voice);
+  assert.deepEqual(events, [true, false]);
+  // Le changement de reconnaissance diffuse déjà le nouvel état de la caméra.
+  controller.setOpening({ ...voice, recognizeVoice: true, cameraOnWake: true });
+  assert.deepEqual(events, [true, false, true]);
+});
+
 test('vie privée : le visage de secours attend une personne seule après le mot d’appel', (t) => {
   const f = voiceFixture(t, false);
   f.controller.setAmbientWithoutPresence(true);

@@ -13,6 +13,7 @@ import { api } from '../../api';
 import { formatWhen } from './format';
 import { ConfirmAction, Field, OwnerSelect, ResourceState } from './shared';
 import type { RunAction } from './types';
+import { useUnsavedChanges } from './unsaved';
 import { useAdminResource } from './useAdminResource';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -58,6 +59,7 @@ export function Satellites({
   }, [reload]);
   const pending = resource.data?.pending ?? [];
   const [name, setName] = useState('');
+  useUnsavedChanges(!!name.trim());
   const [issued, setIssued] = useState<Issued | null>(null);
   const create = async () => {
     const trimmed = name.trim();
@@ -77,13 +79,10 @@ export function Satellites({
     <div className="space-y-5">
       <Card>
         <CardHeader>
-          <CardTitle>Satellites audio</CardTitle>
+          <CardTitle>Associer un satellite</CardTitle>
           <CardDescription>
-            Un satellite écoute « Cornelius » dans une autre pièce et y tient la conversation, à
-            voix seule : ni carte, ni caméra. Une seule conversation à la fois dans la maison. Un
-            satellite neuf, relié au Wi-Fi, apparaît tout seul ci-dessous pour être associé ; le
-            formulaire suivant ne sert qu’à un satellite configuré à la main. Un satellite qui
-            entend mal « Cornelius » se vérifie dans le{' '}
+            Connectez le satellite au Wi-Fi de la maison. Il apparaîtra ici pour être associé. S’il
+            entend mal « Cornelius », lancez le{' '}
             <a className="font-medium text-primary underline underline-offset-4" href="#audio">
               diagnostic du mot d’appel
             </a>
@@ -104,30 +103,39 @@ export function Satellites({
               </span>
             </p>
           )}
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void create();
-            }}
-          >
-            <Field
-              id="satellite-name"
-              label="Pièce du nouveau satellite"
-              className="min-w-56 flex-1"
+          <details>
+            <summary className="cursor-pointer py-2 font-medium text-primary">
+              Ajouter un satellite manuellement
+            </summary>
+            <p className="mb-3 text-muted-foreground">
+              Utilisez ce formulaire uniquement si vous devez saisir vous-même le jeton sur le
+              satellite.
+            </p>
+            <form
+              className="flex flex-wrap items-end gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void create();
+              }}
             >
-              <Input
+              <Field
                 id="satellite-name"
-                value={name}
-                maxLength={SATELLITE_NAME_MAX}
-                placeholder="Chambre, cuisine…"
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            <Button type="submit" disabled={!name.trim()}>
-              Ajouter
-            </Button>
-          </form>
+                label="Pièce du nouveau satellite"
+                className="min-w-56 flex-1"
+              >
+                <Input
+                  id="satellite-name"
+                  value={name}
+                  maxLength={SATELLITE_NAME_MAX}
+                  placeholder="Chambre, cuisine…"
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </Field>
+              <Button type="submit" disabled={!name.trim()}>
+                Ajouter
+              </Button>
+            </form>
+          </details>
           {issued && (
             <IssuedToken issued={issued} network={network} onClose={() => setIssued(null)} />
           )}
@@ -143,7 +151,7 @@ export function Satellites({
         empty={{
           title: 'Aucun satellite associé pour l’instant.',
           description:
-            'Branchez un satellite neuf : il ouvre un réseau Wi-Fi « Cornelius-Satellite », où vous choisissez le Wi-Fi de la maison, puis il apparaît ici pour être associé.',
+            'Pour choisir le Wi-Fi de la maison, connectez-vous au réseau « Cornelius-Satellite » du nouvel appareil.',
         }}
       >
         {({ satellites }) => (

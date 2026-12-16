@@ -11,23 +11,10 @@ import { api } from '../../api';
 import { previewAdmissionSound } from '../../audio/admission-sound';
 import type { RunAction } from './types';
 import { Button } from '../ui/button';
-import { ChoiceGroup, type ChoiceOption } from '../ui/choice-card';
+import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 
 type Choice = AdmissionSoundId | 'none';
-
-const choices: ChoiceOption<Choice>[] = [
-  {
-    value: 'none',
-    label: 'Aucun son',
-    description: 'La conversation s’ouvre en silence.',
-  },
-  ...ADMISSION_SOUNDS.map((sound) => ({
-    value: sound,
-    label: ADMISSION_SOUND_LABELS[sound].label,
-    description: ADMISSION_SOUND_LABELS[sound].detail,
-  })),
-];
 
 /** Un seul choix : aucun son, ou l’un des sons, écouté dès qu’il est choisi. */
 export function AdmissionSoundSettings({ state, run }: { state: MirrorState; run: RunAction }) {
@@ -48,25 +35,30 @@ export function AdmissionSoundSettings({ state, run }: { state: MirrorState; run
       <CardHeader>
         <CardTitle>Son d’ouverture</CardTitle>
         <CardDescription>
-          Un son court, joué par le miroir dès qu’une conversation s’ouvre, avant même que Cornelius
-          soit prêt à écouter. Chaque son choisi est joué une fois sur cet appareil.
+          Le miroir émet ce son au début de la conversation, dès que la voix est activée. Choisissez
+          un son pour l’écouter sur cet appareil.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <ChoiceGroup
-          legend="Son joué à l’ouverture"
-          hideLegend
-          value={current}
-          options={choices}
-          onChoose={(choice) => {
-            if (choice !== 'none') void previewAdmissionSound(choice);
-          }}
-          onValueChange={save}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            Le miroir joue le son seulement après l’activation de la voix.
-          </p>
+      <CardContent>
+        <div className="flex flex-wrap items-center gap-3">
+          <NativeSelect
+            aria-label="Son joué à l’ouverture"
+            aria-describedby="admission-sound-description"
+            wrapperClassName="w-full max-w-sm"
+            value={current}
+            onChange={(event) => {
+              const choice = event.target.value as Choice;
+              if (choice !== 'none') void previewAdmissionSound(choice);
+              void save(choice);
+            }}
+          >
+            <NativeSelectOption value="none">Aucun son</NativeSelectOption>
+            {ADMISSION_SOUNDS.map((sound) => (
+              <NativeSelectOption key={sound} value={sound}>
+                {ADMISSION_SOUND_LABELS[sound].label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
           {current !== 'none' && (
             <Button
               variant="outline"
@@ -79,6 +71,11 @@ export function AdmissionSoundSettings({ state, run }: { state: MirrorState; run
             </Button>
           )}
         </div>
+        <p id="admission-sound-description" className="mt-2 text-sm text-muted-foreground">
+          {current === 'none'
+            ? 'La conversation s’ouvre en silence.'
+            : ADMISSION_SOUND_LABELS[current].detail}
+        </p>
       </CardContent>
     </Card>
   );

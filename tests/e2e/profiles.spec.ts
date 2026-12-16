@@ -24,12 +24,12 @@ async function createProfile(page: Page, name: string): Promise<Profile> {
 
 // Les specs partagent le même serveur : l’ouverture modifiée ici est rétablie après le test.
 let previousOpening: unknown = null;
-async function useCameraOpening(page: Page) {
+async function useCameraOpening(page: Page, trigger: 'presence' | 'voice' = 'presence') {
   const event = (await (await page.request.get('/api/state')).json()) as StateEvent;
   previousOpening = event.state.opening;
   const response = await page.request.patch('/api/admin/opening', {
     headers: { origin },
-    data: { trigger: 'presence', audience: 'everyone', recognizeVoice: false },
+    data: { trigger, audience: 'everyone', recognizeVoice: false },
   });
   expect(response.ok()).toBe(true);
 }
@@ -135,6 +135,92 @@ async function fakePerception(page: Page) {
   };
 }
 
+test('en veille vocale, seul un enregistrement ou un test demandé réveille la caméra depuis le foyer', async ({
+  page,
+}) => {
+  const camera = await fakePerception(page);
+  const webcam = camera.perception.camera!;
+  webcam.suspended = true;
+  let holds = 0;
+  let frames = 0;
+  let scores = 0;
+  let scoresUnavailable = false;
+  await page.route('**/api/admin/camera/hold', async (route) => {
+    holds++;
+    webcam.suspended = false;
+    camera.send();
+    await route.fulfill({ json: { ok: true } });
+  });
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/admin/camera/frame') frames++;
+  });
+  await login(page);
+  await useCameraOpening(page, 'voice');
+  const profile = await createProfile(page, 'Lou veille');
+  try {
+    await page.route('**/api/admin/recognition/live', (route) => {
+      scores++;
+      if (scoresUnavailable) return route.fulfill({ status: 503, json: { error: 'Hors ligne' } });
+      const face = {
+        identity: profile.id,
+        usable: true,
+        issue: null,
+        required: null,
+        scores: [{ profileId: profile.id, score: 0.6 }],
+      };
+      return route.fulfill({
+        json: { live: { faces: [face], threshold: 0.42, observedAt: Date.now() } },
+      });
+    });
+    await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
+    const enroll = page.getByRole('button', {
+      name: 'Mémoriser le visage de Lou veille',
+      exact: true,
+    });
+    await expect(enroll).toBeEnabled();
+    expect(holds).toBe(0);
+    expect(frames).toBe(0);
+
+    await enroll.click();
+    await expect(page.getByText('Enregistrement du visage de Lou veille')).toBeVisible();
+    expect(holds).toBe(1);
+    await expect.poll(() => frames).toBeGreaterThan(0);
+    camera.end('saved', 'Visage mémorisé.');
+    const link = page.getByRole('link', { name: 'Tester la reconnaissance' });
+    await expect(link).toBeVisible();
+    const before = frames;
+    webcam.suspended = true;
+    camera.send();
+    await link.click();
+    await expect(page).toHaveURL(/#camera\/test$/);
+    const start = page.getByRole('button', { name: 'Tester en direct' });
+    await expect(start).toBeInViewport();
+    await expect(start).toBeEnabled();
+    expect(holds).toBe(1);
+    expect(scores).toBe(0);
+
+    await start.click();
+    const result = page.getByRole('meter', { name: 'Ressemblance avec Lou veille' });
+    await expect(result).toBeVisible();
+    await expect.poll(() => holds).toBe(2);
+    expect(frames).toBe(before);
+    scoresUnavailable = true;
+    await expect(page.getByText(/Ressemblances indisponibles/)).toBeVisible();
+    await expect(result).toHaveCount(0);
+    scoresUnavailable = false;
+    await expect(result).toBeVisible();
+    camera.perception.connected = false;
+    camera.send();
+    await expect(start).toBeDisabled();
+    await expect(result).toHaveCount(0);
+    camera.perception.connected = true;
+    camera.send();
+    await expect(start).toBeEnabled();
+  } finally {
+    await page.request.delete('/api/admin/profiles/' + profile.id, { headers: { origin } });
+  }
+});
+
 test('un visage n’est annoncé mémorisé que si le serveur l’a enregistré', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -144,7 +230,7 @@ test('un visage n’est annoncé mémorisé que si le serveur l’a enregistré'
   const camille = await createProfile(page, 'Camille visage');
   const robin = await createProfile(page, 'Robin visage');
   camera.face(camille.id);
-  await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+  await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const camilleFace = page.locator('#face-' + camille.id);
   const card = page.locator('#face-enrollment');
   await expect(camilleFace.getByText(/^Visage mémorisé/)).toBeVisible();
@@ -205,7 +291,7 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await login(page);
-  await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+  await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const memoryConsent = page.getByLabel(
     'Laisser Cornelius retenir des souvenirs pour cette personne (extraits par le fournisseur mémoire choisi après la conversation)',
   );
@@ -269,12 +355,12 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
     faces = faces.filter((id) => id !== forgotten);
     await route.fulfill({ json: { ok: true } });
   });
-  await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+  await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const row = page.locator('.profile-row').filter({ hasText: 'Camille suppression' });
   await row.getByRole('button', { name: 'Supprimer Camille suppression', exact: true }).click();
   await expect(
     row.getByText(
-      'Supprimer définitivement Camille suppression ? Son visage, ses souvenirs, son style et ses repères, ses sources et commandes personnelles et la connexion à son agent seront effacés, copies de sécurité comprises. Cette action ne peut pas être annulée.',
+      'Supprimer définitivement Camille suppression ? Son visage, sa voix, ses souvenirs, son style et ses repères, ses sources et commandes personnelles et la connexion à son agent seront effacés, copies de sécurité comprises. Cette action ne peut pas être annulée.',
       { exact: true },
     ),
   ).toBeVisible();
@@ -313,16 +399,15 @@ test('le foyer : membres d’abord, nouvelle personne montrée et visage propos�
   const camera = await fakePerception(page);
   await login(page);
   await useCameraOpening(page);
-  await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
-  const titles = await page.locator('[data-slot="card-title"]').allTextContents();
-  expect(titles.indexOf('Les membres du foyer')).toBeLessThan(
-    titles.indexOf('Une nouvelle personne'),
-  );
+  await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
+  const titles = page.locator('[data-slot="card-title"]');
   await expect(page.getByText(/reste toujours disponible/)).toHaveCount(0);
   await expect(page.getByText(/Aucune photo n’est conservée/)).toHaveCount(1);
 
   await page.getByLabel('Prénom ou nom d’affichage').fill('Noé foyer');
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+  await expect(titles.first()).toHaveText(/^\d+ profils? enregistrés?$/);
+  await expect(titles.nth(1)).toHaveText('Une nouvelle personne');
   const row = page.locator('.profile-row').filter({ hasText: 'Noé foyer' });
   const offer = row.getByRole('button', {
     name: 'Mémoriser le visage de Noé foyer maintenant',
@@ -382,7 +467,7 @@ test('deux visages qui se ressemblent : un conseil sans score, et l’exigence �
   try {
     camera.perception.enrolledProfileIds = [anna.id, lou.id];
     camera.perception.lookalikes = [{ profileIds: [anna.id, lou.id], similarity: 0.61 }];
-    await page.getByRole('button', { name: 'Le foyer et les visages', exact: true }).click();
+    await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
     camera.send();
     const alert = page
       .getByRole('note')
@@ -399,5 +484,54 @@ test('deux visages qui se ressemblent : un conseil sans score, et l’exigence �
   } finally {
     for (const profile of [anna, lou])
       await page.request.delete('/api/admin/profiles/' + profile.id, { headers: { origin } });
+  }
+});
+
+test('après la création, Configurer la voix montre la bonne personne sans lancer la lecture', async ({
+  page,
+}) => {
+  await page.routeWebSocket('**/events?role=admin', (route) => {
+    const server = route.connectToServer();
+    server.onMessage((message) => {
+      const event = JSON.parse(String(message)) as StateEvent | DevicesEvent;
+      if (event.type === 'state') {
+        event.state.wakeWord = { enabled: true, ready: true, detail: null };
+        event.state.browserConnected = true;
+        event.state.browserAudioReady = true;
+      } else if (event.type === 'devices') {
+        event.status.perception.connected = true;
+        event.status.perception.voice = {
+          ready: true,
+          detail: null,
+          threshold: 0.45,
+          margin: 0.08,
+          cameraConfirms: false,
+          voices: [],
+          history: [],
+          enrollment: null,
+          result: null,
+        };
+      }
+      route.send(JSON.stringify(event));
+    });
+  });
+  let started = false;
+  await page.route('**/api/admin/profiles/*/voice', async (route) => {
+    started = true;
+    await route.fulfill({ json: { ok: true } });
+  });
+  await login(page, '/admin#profiles');
+  await page.getByLabel('Prénom ou nom d’affichage').fill('Camille voix');
+  const response = page.waitForResponse('**/api/admin/profiles');
+  await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+  const profile = (await (await response).json()) as Profile;
+  try {
+    await page.getByRole('button', { name: 'Configurer la voix', exact: true }).click();
+    const button = page.getByRole('button', { name: 'Mémoriser la voix de Camille voix' });
+    await expect(button).toBeFocused();
+    await expect(button).toBeInViewport();
+    expect(started).toBe(false);
+  } finally {
+    await page.request.delete('/api/admin/profiles/' + profile.id, { headers: { origin } });
   }
 });

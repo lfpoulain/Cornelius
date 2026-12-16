@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { request } from '../../api';
 
 /**
- * Garde la caméra allumée tant qu’une page de réglage (Caméra, Visages) est affichée, quel que
- * soit le mode d’ouverture. Le serveur l’éteint seul une minute au plus après le dernier signal,
+ * Garde la caméra active pendant les réglages, un test ou la mémorisation d’un visage.
+ * Ce maintien cesse une minute au plus après le dernier signal,
  * et un onglet masqué n’en envoie plus.
  */
 export function useCameraHold(active: boolean) {
