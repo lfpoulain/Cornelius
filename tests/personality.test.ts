@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { openDatabase, PersonalityRepository, ProfileRepository } from '../server/storage.js';
 import { liveConfiguration } from '../server/live/configuration.js';
-import { DEFAULT_GUIDANCE } from '../shared/personality.js';
+import { DEFAULT_DIRECT_GUIDANCE, DEFAULT_GUIDANCE } from '../shared/personality.js';
 
 test('Localive reçoit une seule fois les préférences et distingue une nouvelle capture du suivi', () => {
   const tools = ['vision__look', 'date__difference', 'conversation__end'].map((name) => ({
@@ -17,40 +17,90 @@ test('Localive reçoit une seule fois les préférences et distingue une nouvell
     household: 'Humour charmant',
     personal: 'Style direct',
     personalContext: 'Bureau Pivoine',
+    directGuidance: 'Va droit au but.',
     guidance: { conversation: 'Réponds au présent.', actions: 'Présente deux options.' },
   };
-  const messages = (localive: boolean) => {
-    const config = liveConfiguration(tools, preferences, undefined, {
-      localive,
-      endPhrases: ['À demain'],
+  const options = { endPhrases: ['À demain'] };
+  const delegated = liveConfiguration(tools, preferences, undefined, options);
+  assert.equal(delegated.tools, undefined);
+  if (delegated.delegation?.type !== 'responses') return assert.fail('délégation absente');
+  const dual = delegated.delegation.responses;
+  assert.match(delegated.instructions!, /Réponds au présent/);
+  assert.match(dual.instructions!, /Présente deux options/);
+  assert.doesNotMatch(delegated.instructions!, /Présente deux options|Va droit au but/);
+  assert.doesNotMatch(dual.instructions!, /Réponds au présent|Va droit au but/);
+  for (const provider of ['localive', 'mistral', 'xai'] as const) {
+    const direct = liveConfiguration(tools, preferences, 'ultrafast', {
+      ...options,
+      provider,
+      delegationModel: 'modèle-inutilisé',
     });
-    if (config.delegation?.type !== 'responses') return assert.fail('délégation absente');
-    return [config.instructions, config.delegation.responses.instructions].join('\n');
-  };
-  const local = messages(true);
-  for (const token of [
-    'Humour charmant',
-    'Style direct',
-    'Bureau Pivoine',
-    ...Object.values(preferences.guidance),
-  ])
-    assert.equal(local.split(token).length, 2, token);
-  assert.ok(local.length < messages(false).length);
-  assert.match(local, /Et là.*nouvelle capture.*vision__look/);
-  assert.match(local, /date__difference/);
-  assert.match(local, /À demain/);
-  assert.doesNotMatch(
-    local,
-    /Backchannel policy|Delegate to the backend|home_assistant__|image__generate/,
-  );
-  assert.ok(!local.includes(DEFAULT_GUIDANCE.conversation));
+    assert.ok(!('delegation' in direct));
+    assert.deepEqual(direct.tools, dual.tools);
+    const local = direct.instructions!;
+    for (const token of [
+      'Humour charmant',
+      'Style direct',
+      'Bureau Pivoine',
+      preferences.directGuidance,
+    ])
+      assert.equal(local.split(token).length, 2, token);
+    assert.ok(local.length < delegated.instructions!.length + dual.instructions!.length);
+    assert.doesNotMatch(
+      local,
+      /Tu aides Cornelius|délègue|Réponds au présent|Présente deux options|memory__recall|http__send/,
+    );
+    assert.equal(local.includes('speak_summary'), provider === 'localive');
+    assert.match(local, /Et là.*nouvelle capture.*vision__look/);
+    assert.match(local, /date__difference/);
+    assert.match(local, /À demain/);
+    assert.doesNotMatch(
+      local,
+      /Backchannel policy|Delegate to the backend|home_assistant__|image__generate/,
+    );
+    assert.ok(!local.includes(DEFAULT_GUIDANCE.conversation));
+    assert.ok(!local.includes(DEFAULT_DIRECT_GUIDANCE));
+  }
   const satellite = liveConfiguration([], undefined, undefined, {
-    localive: true,
+    provider: 'localive',
     voiceOnly: true,
     webSearch: false,
   });
   assert.match(satellite.instructions!, /sans écran/);
-  assert.doesNotMatch(JSON.stringify(satellite), /vision__look|web_search/);
+  assert.doesNotMatch(
+    JSON.stringify(satellite),
+    /vision__look|web_search|ui__show_luna_card|délégation/,
+  );
+  assert.match(satellite.instructions!, /Réponds en français/);
+});
+
+test('une ancienne personnalisation est réunie une seule fois puis les deux modes évoluent séparément', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'cornelius-guidance-upgrade-'));
+  const path = join(directory, 'db.sqlite');
+  const custom = { conversation: 'Fais court.', actions: 'Précise la date.' };
+  let db = openDatabase(path);
+  try {
+    new PersonalityRepository(db).setHousehold('Souriant', custom);
+    const version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
+    db.exec('DROP TABLE household_direct_guidance; PRAGMA user_version = ' + (version - 1));
+    db.close();
+    db = openDatabase(path);
+    let repository = new PersonalityRepository(db);
+    assert.equal(repository.get(null).directGuidance, 'Fais court.\nPrécise la date.');
+    repository.setHousehold('Souriant', { direct: 'Une phrase.' });
+    db.close();
+    db = openDatabase(path);
+    repository = new PersonalityRepository(db);
+    assert.equal(repository.get(null).directGuidance, 'Une phrase.');
+    assert.deepEqual(repository.get(null).guidance, custom);
+    repository.setHousehold('Souriant', { direct: '' });
+    repository.setHousehold('Souriant', { ...custom, actions: 'Deux phrases.' });
+    assert.equal(repository.get(null).directGuidance, undefined);
+    assert.deepEqual(repository.get(null).guidance, { ...custom, actions: 'Deux phrases.' });
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('les consignes du foyer persistent et peuvent suivre de nouveau les valeurs par défaut', () => {

@@ -14,6 +14,11 @@ export class ProviderModels {
     return this.cached;
   }
 
+  /** Une session peut identifier la passerelle avant la première lecture de /models. */
+  markLocalive() {
+    this.cached.localive = true;
+  }
+
   clear() {
     this.requests.abort();
     this.requests = new AbortController();

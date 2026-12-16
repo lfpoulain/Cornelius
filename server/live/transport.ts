@@ -1,4 +1,8 @@
-import { usesLiveProtocol, type VoiceProvider } from '../../shared/voice-provider.js';
+import {
+  usesDelegation,
+  usesLiveProtocol,
+  type VoiceProvider,
+} from '../../shared/voice-provider.js';
 import { randomUUID } from 'node:crypto';
 import type { HomeAssistant } from '../home-assistant.js';
 import { sameScope, type Agents } from '../agents.js';
@@ -25,12 +29,12 @@ import {
 import { illustrationPrompt } from '../image-illustration.js';
 import { validators } from '../../shared/validation.js';
 import type { PersonalityPreferences } from '../../shared/personality.js';
+import { liveConfiguration } from './configuration.js';
 import {
   homeDevicesDelegation,
-  liveConfiguration,
   personalityInstructions,
   personalContextInstructions,
-} from './configuration.js';
+} from './instructions.js';
 import { cardOverlap, cardTokens, DUPLICATE_CARD_OVERLAP } from './card-overlap.js';
 import type { LiveAudioConnection, LiveConnection, LiveGateway } from './gateway.js';
 import { isHlsAddress, PLAYER_CONTROL_TOOL, playerControlTool, type Player } from '../player.js';
@@ -245,7 +249,7 @@ interface ActiveSession {
 
 /** Le journal suit la session, même après un changement de passerelle. Une adresse compatible
  * reconnue comme Localive garde son ancien compteur d’usage. */
-function diagnosticSource(active: ActiveSession): VoiceProvider {
+function sessionProvider(active: ActiveSession): VoiceProvider {
   return active.localive ? 'localive' : (active.gateway?.provider ?? 'openai');
 }
 
@@ -398,6 +402,7 @@ export class LiveTransport implements SessionTransport {
       /** Localive : attendre la réponse avant de réécouter ; undefined : rien n’est envoyé. */
       waitForReply?: () => boolean | undefined;
       isLocalive?: () => boolean;
+      onLocaliveDetected?: () => void;
     } = {},
     private readonly now: () => number = Date.now,
   ) {}
@@ -561,6 +566,26 @@ export class LiveTransport implements SessionTransport {
     active.diagnostics.stop();
     this.syncTranscription(active);
   }
+  /** Anciennes adresses compatibles dont la nature n'est connue qu'à l'ouverture. */
+  private detectLocalive(active: ActiveSession, session: unknown) {
+    if (active.localive || this.provider() !== 'openai' || object(session).model !== 'localive')
+      return;
+    active.localive = true;
+    if (active.gateway === this.gateway) this.integrations.onLocaliveDetected?.();
+    // Localive conserve les champs absents d'une mise à jour. Effacer explicitement
+    // le texte de délégation reçu avant l'identification de la passerelle.
+    const { instructions, tools } = this.configuration(
+      active.toolsProfileId,
+      !!active.satelliteId,
+      this.controller.activeProfile()?.id ?? null,
+    );
+    const update = {
+      instructions,
+      tools,
+      delegation: { type: 'responses' as const, responses: { instructions: '' } },
+    };
+    this.deliver(active, { type: 'session.update', session: update });
+  }
   private syncTranscription(active: ActiveSession) {
     const metrics = active.diagnostics.enabled;
     const transcription = active.transcription || metrics;
@@ -602,7 +627,7 @@ export class LiveTransport implements SessionTransport {
     active.toolsProfileId = profileId;
     this.logs?.write(
       'info',
-      diagnosticSource(active),
+      sessionProvider(active),
       active.satelliteId
         ? 'Session vocale du satellite demandée'
         : 'Session vocale du navigateur demandée',
@@ -625,6 +650,7 @@ export class LiveTransport implements SessionTransport {
             if (active.closing) this.send(active, { type: 'session.close' });
             else {
               this.controller.controlAttached(active.scope);
+              this.detectLocalive(active, event.session);
               this.syncTranscription(active);
               // Une reconnaissance entre connect() et session.started n’a pas encore pu
               // transmettre les droits du profil au fournisseur.
@@ -705,7 +731,12 @@ export class LiveTransport implements SessionTransport {
       this.sessionPreferences(profileId, styleProfileId),
       this.controller.getDelegationMode(),
       {
-        localive: this.active?.localive ?? this.usesLocalive(),
+        provider:
+          this.active && !this.active.finalized
+            ? sessionProvider(this.active)
+            : this.usesLocalive()
+              ? 'localive'
+              : this.provider(),
         conversationModel: gateway?.conversationModel,
         webSearch: this.controller.isWebSearchEnabled(),
         voice: gateway?.localiveVoice ?? this.controller.getSpeechVoice(),
@@ -816,15 +847,10 @@ export class LiveTransport implements SessionTransport {
         resolve(accepted && sameScope(scope, this.controller.scope()));
       };
       const timer = setTimeout(() => {
-        this.logs?.write(
-          'warn',
-          diagnosticSource(active),
-          'Contexte caméra non confirmé par Live',
-          {
-            interactionId: scope.interactionId,
-            eventId,
-          },
-        );
+        this.logs?.write('warn', sessionProvider(active), 'Contexte caméra non confirmé par Live', {
+          interactionId: scope.interactionId,
+          eventId,
+        });
         finish(false);
       }, 5_000);
       timer.unref();
@@ -854,7 +880,7 @@ export class LiveTransport implements SessionTransport {
     if (!gateway) throw new Error('Clé du fournisseur vocal absente.');
     if (active.offer && active.offer !== sdp) throw new Error('Une offre média existe déjà.');
     if (active.response) return active.response;
-    this.logs?.write('info', diagnosticSource(active), 'Offre média reçue', {
+    this.logs?.write('info', sessionProvider(active), 'Offre média reçue', {
       interactionId: scope.interactionId,
     });
     active.offer = sdp;
@@ -878,7 +904,7 @@ export class LiveTransport implements SessionTransport {
             await gateway.hangup?.(result.session.id).catch((error: unknown) => {
               this.logs?.write(
                 'warn',
-                diagnosticSource(active),
+                sessionProvider(active),
                 'Clôture de la création tardive non confirmée',
                 {
                   interactionId: scope.interactionId,
@@ -890,7 +916,6 @@ export class LiveTransport implements SessionTransport {
           throw new Error('Session média périmée.');
         }
         if (active.blocked || this.isBlocked()) throw new Error('Connexions IA bloquées.');
-        if (object(result.session).model === 'localive') active.localive = true;
         active.connection = gateway.attach(result.session.id, {
           open: () => {
             if (this.disposed || active.finalized || this.active !== active) return;
@@ -898,6 +923,7 @@ export class LiveTransport implements SessionTransport {
             if (active.closing) this.send(active, { type: 'session.close' });
             else {
               this.controller.controlAttached(active.scope);
+              this.detectLocalive(active, result.session);
               this.syncTranscription(active);
               this.identify(active.scope);
               this.greet(active);
@@ -914,7 +940,7 @@ export class LiveTransport implements SessionTransport {
         return result;
       })
       .catch((error: unknown) => {
-        const source = diagnosticSource(active);
+        const source = sessionProvider(active);
         this.logs?.write('error', source, 'Connexion Live impossible', {
           interactionId: scope.interactionId,
           error,
@@ -1020,7 +1046,7 @@ export class LiveTransport implements SessionTransport {
       active.connection.send(event);
       return true;
     } catch (error) {
-      this.logs?.write('error', diagnosticSource(active), 'Envoi sur le canal de contrôle échoué', {
+      this.logs?.write('error', sessionProvider(active), 'Envoi sur le canal de contrôle échoué', {
         interactionId: active.scope.interactionId,
         event: event.type,
         error,
@@ -1034,7 +1060,7 @@ export class LiveTransport implements SessionTransport {
     if (active.appended.has(key)) return false;
     if (!this.deliverInstruction(active, content)) return false;
     active.appended.add(key);
-    this.logs?.write('info', diagnosticSource(active), 'Instruction Live ajoutée', {
+    this.logs?.write('info', sessionProvider(active), 'Instruction Live ajoutée', {
       interactionId: active.scope.interactionId,
       instruction: key,
     });
@@ -1073,7 +1099,7 @@ export class LiveTransport implements SessionTransport {
       })
     )
       return;
-    this.logs?.write('info', diagnosticSource(active), 'Information de carte confiée à la voix', {
+    this.logs?.write('info', sessionProvider(active), 'Information de carte confiée à la voix', {
       interactionId: active.scope.interactionId,
     });
   }
@@ -1094,43 +1120,41 @@ export class LiveTransport implements SessionTransport {
     if (active.toolsProfileId !== profileId) {
       const homeBefore = this.homeTools(active.toolsProfileId);
       const config = this.configuration(profileId, !!active.satelliteId, styleProfileId);
-      if (config.delegation?.type !== 'responses') return;
-      if (
-        !this.deliver(active, {
-          type: 'session.update',
-          session: {
-            // Localive remplace les deux textes du même modèle. Les ajouter à nouveau
-            // répéterait le style du foyer et les repères à chaque reconnaissance.
-            ...(active.localive && { instructions: config.instructions }),
+      const delegated =
+        config.delegation?.type === 'responses' ? config.delegation.responses : null;
+      // Remplacer le prompt direct avec les outils. Les anciennes préférences ne
+      // doivent ni survivre à la reconnaissance, ni s'ajouter une deuxième fois.
+      const session = delegated
+        ? {
             delegation: {
-              type: 'responses',
+              type: 'responses' as const,
               responses: {
-                tools: config.delegation.responses.tools,
-                instructions: config.delegation.responses.instructions,
+                tools: delegated.tools,
+                instructions: delegated.instructions,
               },
             },
-          },
-        })
-      )
-        return;
-      if (!active.localive) {
+          }
+        : { instructions: config.instructions, tools: config.tools };
+      if (!this.deliver(active, { type: 'session.update', session })) return;
+      if (delegated) {
         const preferences = this.sessionPreferences(profileId, styleProfileId);
+        // La voix Live conserve déjà le style du foyer depuis l'ouverture.
         const custom =
-          personalityInstructions(preferences) + personalContextInstructions(preferences);
+          personalityInstructions(preferences && { ...preferences, household: '' }) +
+          personalContextInstructions(preferences);
         if (custom && !this.append(active, 'personality-profile-' + profileId, custom)) return;
       }
       // Home Assistant réservé aux personnes reconnues : la session anonyme n’en parlait pas.
-      if (!active.localive && !homeBefore && this.homeTools(profileId))
+      if (delegated && !homeBefore && this.homeTools(profileId))
         this.append(
           active,
           'home-devices',
-          'Appareils de la maison désormais autorisés. Délègue au backend ' +
-            homeDevicesDelegation.trim().replace(/;$/u, '.'),
+          'Appareils de la maison désormais autorisés. Délègue au backend ' + homeDevicesDelegation,
         );
       active.toolsProfileId = profileId;
       this.logs?.write(
         'info',
-        diagnosticSource(active),
+        sessionProvider(active),
         'Outils du profil actualisés dans la session',
         {
           interactionId: scope.interactionId,
@@ -1228,7 +1252,7 @@ export class LiveTransport implements SessionTransport {
       }
     }
     if (object(event).type === 'voice.provider_warning') {
-      this.logs?.write('warn', diagnosticSource(active), event.type, {
+      this.logs?.write('warn', sessionProvider(active), event.type, {
         interactionId: active.scope.interactionId,
         code: object(object(event).error).code,
       });
@@ -1252,8 +1276,7 @@ export class LiveTransport implements SessionTransport {
     }
     if (event.type === 'session.input_transcript.delta') active.heardUserTranscript = true;
     if (event.type === 'session.started' && !active.closing) {
-      if (object(event.session).model === 'localive' && this.provider() === 'openai')
-        active.localive = true;
+      this.detectLocalive(active, event.session);
       this.syncTranscription(active);
       active.remoteStarted = true;
       if (active.mediaConnected) this.markStarted(active);
@@ -1276,7 +1299,7 @@ export class LiveTransport implements SessionTransport {
       const error = object(object(event).error);
       this.logs?.write(
         event.type === 'error' ? 'error' : 'info',
-        diagnosticSource(active),
+        sessionProvider(active),
         event.type,
         {
           interactionId: active.scope.interactionId,
@@ -1788,12 +1811,12 @@ export class LiveTransport implements SessionTransport {
           }
         }
       }
-      if (accepted && name === 'ui__show_luna_card' && !active.localive) {
+      if (accepted && name === 'ui__show_luna_card' && usesDelegation(sessionProvider(active))) {
         this.append(active, 'card-displayed', cardDisplayRule);
         // La délégation livre déjà son résumé à Live ; une commentary le ferait parler deux fois.
       }
       if (duplicate)
-        this.logs?.write('info', diagnosticSource(active), 'Carte Luna en double écartée', {
+        this.logs?.write('info', sessionProvider(active), 'Carte Luna en double écartée', {
           interactionId: active.scope.interactionId,
         });
       this.sendItem(
@@ -1819,7 +1842,7 @@ export class LiveTransport implements SessionTransport {
           this.collectWebCitations(active, delegationId || delegation, item);
       this.logs?.write(
         event.type === 'response.completed' ? 'info' : 'warn',
-        diagnosticSource(active),
+        sessionProvider(active),
         String(event.type),
         {
           interactionId: active.scope.interactionId,
@@ -1858,11 +1881,10 @@ export class LiveTransport implements SessionTransport {
     if (!active || active.toolsProfileId !== profileId || active.closing || active.finalized)
       return;
     const config = this.configuration(profileId, !!active.satelliteId);
-    if (config.delegation?.type === 'responses')
-      this.deliver(active, {
-        type: 'session.update',
-        session: { delegation: config.delegation },
-      });
+    const session = config.delegation
+      ? { delegation: config.delegation }
+      : { instructions: config.instructions, tools: config.tools };
+    this.deliver(active, { type: 'session.update', session });
   }
   private agentAudience(profileId: string) {
     const state = this.controller.snapshot().state;
@@ -2095,7 +2117,8 @@ export class LiveTransport implements SessionTransport {
             },
           );
           if (shown) {
-            if (!active.localive) this.append(active, 'card-displayed', cardDisplayRule);
+            if (usesDelegation(sessionProvider(active)))
+              this.append(active, 'card-displayed', cardDisplayRule);
             const displayed = this.controller.displayedCards()[0];
             if (displayed) {
               const tokens = cardTokens(invoked.outcome.card);
@@ -2113,7 +2136,7 @@ export class LiveTransport implements SessionTransport {
         }
       }
     } catch (error) {
-      this.logs?.write('warn', diagnosticSource(active), 'Outil de module interrompu', {
+      this.logs?.write('warn', sessionProvider(active), 'Outil de module interrompu', {
         interactionId: active.scope.interactionId,
         tool: name,
         error,
@@ -2208,7 +2231,7 @@ export class LiveTransport implements SessionTransport {
           })
         : toolFailure('Action inconnue.');
     } catch (error) {
-      this.logs?.write('warn', diagnosticSource(active), 'Action HTTP interrompue', {
+      this.logs?.write('warn', sessionProvider(active), 'Action HTTP interrompue', {
         interactionId: active.scope.interactionId,
         error,
       });
@@ -2274,7 +2297,7 @@ export class LiveTransport implements SessionTransport {
       if (outcome.card && !active.satelliteId && !active.closing && !active.finalized)
         if (
           this.controller.showCard(active.scope, callId, outcome.card, this.now() + 60_000) &&
-          !active.localive
+          usesDelegation(sessionProvider(active))
         )
           this.append(active, 'card-displayed', cardDisplayRule);
     } catch (error) {
@@ -2306,7 +2329,7 @@ export class LiveTransport implements SessionTransport {
         args,
       );
     } catch (error) {
-      this.logs?.write('warn', diagnosticSource(active), 'Vision locale interrompue', {
+      this.logs?.write('warn', sessionProvider(active), 'Vision locale interrompue', {
         interactionId: active.scope.interactionId,
         error,
       });

@@ -307,6 +307,17 @@ function Conversation({
               Annuler
             </Button>
           )}
+          {!pending && (active === 'mistral' || active === 'xai') && (
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Un seul modèle gère la conversation et les outils.{' '}
+              <a
+                className="font-medium text-foreground underline underline-offset-4"
+                href="#personality"
+              >
+                Personnaliser la consigne de Cornelius
+              </a>
+            </p>
+          )}
           {active === 'compatible' && !pending && view.kind === 'localive' && (
             <WaitForReplyField enabled={state.waitForReply === true} run={run} />
           )}

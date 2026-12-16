@@ -57,7 +57,7 @@ import type { ToolResult } from '../shared/addons';
 import type { MailRecipient, MailSettings, MailView } from '../shared/mail';
 import type { AlarmRequest, AlarmSettings, AlarmsView } from '../shared/alarms';
 import type { MemoryView, MemoryEdit } from '../shared/memory';
-import type { ConversationGuidance, PersonalityView } from '../shared/personality';
+import type { HouseholdGuidance, PersonalityView } from '../shared/personality';
 import type { PendingSatelliteView, SatelliteView } from '../shared/satellites';
 import type { ScreensaverImage, ScreensaverSettings, ScreensaverView } from '../shared/screensaver';
 import type { CoreUpdateView, ModuleStoreView } from '../shared/module-store';
@@ -271,11 +271,7 @@ export const api = {
         body: JSON.stringify({ context }),
       },
     ),
-  savePersonality: (
-    profileId: string | null,
-    instructions: string,
-    guidance?: ConversationGuidance,
-  ) =>
+  savePersonality: (profileId: string | null, instructions: string, guidance?: HouseholdGuidance) =>
     request<PersonalityView>(
       '/api/admin/personality/' + encodeURIComponent(profileId ?? 'household'),
       {

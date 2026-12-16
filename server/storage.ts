@@ -5,7 +5,7 @@ import {
   type LocaliveSettings,
 } from '../shared/localive.js';
 import { voiceUsageMigration } from './voice-usage.js';
-import type { ConversationGuidance } from '../shared/personality.js';
+import type { HouseholdGuidance } from '../shared/personality.js';
 import { satelliteGesturesMigration } from './satellite-gestures.js';
 import { googlePhotosMigration } from './google-photos.js';
 import { customProviderMigration } from './custom-provider.js';
@@ -623,6 +623,16 @@ ${googlePhotosMigration}`,
     conversation TEXT NOT NULL,
     actions TEXT NOT NULL
   ) STRICT;`,
+  // Avant cette version, les deux textes personnalisés s'appliquaient aussi aux
+  // modèles directs. Les reprendre une seule fois, sans figer les anciens défauts.
+  `CREATE TABLE IF NOT EXISTS household_direct_guidance (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    direct TEXT NOT NULL
+  ) STRICT;
+  INSERT OR IGNORE INTO household_direct_guidance (id, direct)
+    SELECT id, CASE WHEN conversation = actions THEN conversation
+      ELSE trim(conversation || char(10) || actions, char(10)) END
+    FROM household_guidance WHERE conversation <> '' OR actions <> '';`,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */
@@ -683,7 +693,11 @@ export class PersonalityRepository {
     const guidance = this.db
       .prepare('SELECT conversation, actions FROM household_guidance WHERE id = 1')
       .get();
+    const direct = this.db
+      .prepare('SELECT direct FROM household_direct_guidance WHERE id = 1')
+      .get();
     return {
+      ...(direct && { directGuidance: String(direct.direct) }),
       ...(guidance && {
         guidance: {
           conversation: String(guidance.conversation),
@@ -710,11 +724,19 @@ export class PersonalityRepository {
         : '',
     };
   }
-  setHousehold(instructions: string, guidance: ConversationGuidance): void {
+  setHousehold(instructions: string, guidance: HouseholdGuidance): void {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       this.set(null, instructions);
-      if (guidance.conversation || guidance.actions) {
+      if ('direct' in guidance) {
+        if (guidance.direct) {
+          this.db
+            .prepare('INSERT OR REPLACE INTO household_direct_guidance (id, direct) VALUES (1, ?)')
+            .run(guidance.direct);
+        } else {
+          this.db.exec('DELETE FROM household_direct_guidance WHERE id = 1');
+        }
+      } else if (guidance.conversation || guidance.actions) {
         this.db
           .prepare(
             'INSERT OR REPLACE INTO household_guidance (id, conversation, actions) VALUES (1, ?, ?)',

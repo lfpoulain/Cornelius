@@ -153,7 +153,9 @@ export function DelegationSettings({
           href="#personality"
           className="inline-flex text-sm font-medium underline underline-offset-4"
         >
-          Personnaliser les consignes de Cornelius
+          {kind === 'localive'
+            ? 'Personnaliser la consigne de Cornelius'
+            : 'Personnaliser les consignes de Cornelius'}
         </a>
         {kind === 'compatible' && (
           <Field

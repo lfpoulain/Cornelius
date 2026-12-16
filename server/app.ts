@@ -4,7 +4,7 @@ import {
   createCompatibleMemoryExtractor,
   withMemoryFallback,
 } from './custom-provider.js';
-import { voiceProviderKey, voiceProviderName } from '../shared/voice-provider.js';
+import { usesDelegation, voiceProviderKey, voiceProviderName } from '../shared/voice-provider.js';
 import { VoiceSelection } from './voice/selection.js';
 import { registerVoiceAdmin } from './voice/admin.js';
 import { createMistralMemoryExtractor } from './voice/memory-extractor.js';
@@ -120,11 +120,15 @@ import {
 } from '../shared/types.js';
 
 import {
+  DEFAULT_DIRECT_GUIDANCE,
   DEFAULT_GUIDANCE,
+  DIRECT_GUIDANCE_MAX_LENGTH,
   GUIDANCE_MAX_LENGTH,
   PERSONALITY_MAX_LENGTH,
   PERSONAL_CONTEXT_MAX_LENGTH,
   type ConversationGuidance,
+  type HouseholdGuidance,
+  type PersonalityView,
 } from '../shared/personality.js';
 import { liveConfiguration } from './live/configuration.js';
 import { Announcer } from './announce.js';
@@ -566,6 +570,9 @@ export async function createApp(
           : undefined,
       // Après redémarrage, la session peut aussi identifier Localive avant le prochain /models.
       isLocalive: () => usesCompatibleServer() && voice.models.current.localive,
+      onLocaliveDetected: () => {
+        if (usesCompatibleServer()) voice.models.markLocalive();
+      },
     },
     now,
   );
@@ -1876,20 +1883,30 @@ export async function createApp(
     );
   });
 
-  const personalitySchema = compile<{ instructions: string; guidance?: ConversationGuidance }>({
+  const personalitySchema = compile<{ instructions: string; guidance?: HouseholdGuidance }>({
     type: 'object',
     additionalProperties: false,
     required: ['instructions'],
     properties: {
       instructions: { type: 'string', maxLength: PERSONALITY_MAX_LENGTH },
       guidance: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['conversation', 'actions'],
-        properties: {
-          conversation: { type: 'string', maxLength: GUIDANCE_MAX_LENGTH },
-          actions: { type: 'string', maxLength: GUIDANCE_MAX_LENGTH },
-        },
+        oneOf: [
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['direct'],
+            properties: { direct: { type: 'string', maxLength: DIRECT_GUIDANCE_MAX_LENGTH } },
+          },
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['conversation', 'actions'],
+            properties: {
+              conversation: { type: 'string', maxLength: GUIDANCE_MAX_LENGTH },
+              actions: { type: 'string', maxLength: GUIDANCE_MAX_LENGTH },
+            },
+          },
+        ],
       },
     },
   });
@@ -1899,12 +1916,13 @@ export async function createApp(
     required: ['context'],
     properties: { context: { type: 'string', maxLength: PERSONAL_CONTEXT_MAX_LENGTH } },
   });
-  const personalityView = (profileId: string | null) => {
+  const promptProvider = () => (live.usesLocalive() ? ('localive' as const) : voice.provider);
+  const personalityView = (profileId: string | null): PersonalityView => {
     const preferences = personality.get(profileId);
     const tools = live.sessionTools(profileId);
     const delegationMode = controller.snapshot().state.delegationMode;
     const features = {
-      localive: live.usesLocalive(),
+      provider: promptProvider(),
       webSearch: controller.isWebSearchEnabled(),
       voice: controller.getSpeechVoice(),
       delegationModel: delegationModel(),
@@ -1912,34 +1930,31 @@ export async function createApp(
     };
     const base = liveConfiguration(tools, undefined, delegationMode, features);
     const effective = liveConfiguration(tools, preferences, delegationMode, features);
+    const preview = (title: string, config: typeof effective) =>
+      config.delegation?.type === 'responses'
+        ? [
+            { title: title + ' : conversation', content: config.instructions ?? '' },
+            {
+              title: title + ' : recherches et actions',
+              content: config.delegation.responses.instructions ?? '',
+            },
+          ]
+        : [{ title: title + ' : conversation et outils', content: config.instructions ?? '' }];
     return {
       profileId,
-      ...preferences,
-      localive: features.localive,
-      guidance: {
-        conversation: preferences.guidance?.conversation || DEFAULT_GUIDANCE.conversation,
-        actions: preferences.guidance?.actions || DEFAULT_GUIDANCE.actions,
-      },
+      household: preferences.household,
+      personal: preferences.personal,
+      personalContext: preferences.personalContext,
+      provider: features.provider,
+      guidance: usesDelegation(features.provider)
+        ? {
+            conversation: preferences.guidance?.conversation || DEFAULT_GUIDANCE.conversation,
+            actions: preferences.guidance?.actions || DEFAULT_GUIDANCE.actions,
+          }
+        : { direct: preferences.directGuidance || DEFAULT_DIRECT_GUIDANCE },
       prompts: [
-        { title: 'Sans vos préférences : conversation', content: base.instructions ?? '' },
-        {
-          title: 'Sans vos préférences : recherches et actions',
-          content:
-            base.delegation?.type === 'responses'
-              ? (base.delegation.responses.instructions ?? '')
-              : '',
-        },
-        {
-          title: 'Avec vos préférences enregistrées : conversation',
-          content: effective.instructions ?? '',
-        },
-        {
-          title: 'Avec vos préférences enregistrées : recherches et actions',
-          content:
-            effective.delegation?.type === 'responses'
-              ? (effective.delegation.responses.instructions ?? '')
-              : '',
-        },
+        ...preview('Sans vos préférences', base),
+        ...preview('Avec vos préférences enregistrées', effective),
       ],
     };
   };
@@ -1967,7 +1982,19 @@ export async function createApp(
       const instructions = request.body.instructions.trim();
       const previous = personality.get(id);
       const submitted = request.body.guidance;
-      if (submitted) {
+      if (submitted && 'direct' in submitted === usesDelegation(promptProvider()))
+        return reply.code(409).send({
+          error:
+            'Le mode de conversation a changé. Rechargez la page pour modifier les consignes du modèle actif.',
+        });
+      if (submitted && 'direct' in submitted) {
+        const value = submitted.direct.trim();
+        const direct = value === DEFAULT_DIRECT_GUIDANCE ? '' : value;
+        if (instructions !== previous.household || direct !== (previous.directGuidance ?? '')) {
+          personality.setHousehold(instructions, { direct });
+          controller.personalityChanged(null);
+        }
+      } else if (submitted) {
         const override = (key: keyof ConversationGuidance) => {
           const value = submitted[key].trim();
           return value === DEFAULT_GUIDANCE[key] ? '' : value;

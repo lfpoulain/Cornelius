@@ -464,9 +464,45 @@ test('Localive est reconnu à sa liste de modèles, jusqu’au changement d’ad
   });
   assert.equal(models.json().kind, 'localive');
   assert.deepEqual(models.json().models, ['gpt-live-1', 'lmstudio']);
+  const url = '/api/admin/personality/household';
+  const read = async () => (await f.app.inject({ url, headers: f.headers })).json();
+  const save = (guidance: unknown) =>
+    f.app.inject({
+      method: 'PUT',
+      url,
+      headers: f.headers,
+      payload: { instructions: '', guidance },
+    });
+  const direct = await read();
+  assert.equal(direct.provider, 'localive');
+  assert.deepEqual(Object.keys(direct.guidance), ['direct']);
+  assert.equal(direct.prompts.length, 2);
+  assert.doesNotMatch(JSON.stringify(direct), /Tu aides Cornelius|Delegation policy/);
+  const dual = { conversation: 'Parle au présent.', actions: 'Va à l’essentiel.' };
+  assert.equal((await save(dual)).statusCode, 409);
+  assert.equal((await save({ direct: 'x'.repeat(2402) })).statusCode, 400);
+  assert.equal((await save({ direct: 'Test', ...dual })).statusCode, 400);
+  const saved = await save({ direct: 'Priorité aux départs.' });
+  assert.equal(saved.statusCode, 200);
+  assert.match(saved.json().prompts[1].content, /Priorité aux départs/);
+  assert.doesNotMatch(saved.json().prompts[0].content, /Priorité aux départs/);
   const moved = await patch('http://192.168.1.60:8787/v1');
   assert.equal(moved.json().kind, 'compatible');
   assert.deepEqual(moved.json().models, []);
+  const delegated = await read();
+  assert.equal(delegated.prompts.length, 4);
+  assert.doesNotMatch(JSON.stringify(delegated), /Priorité aux départs/);
+  assert.equal((await save({ direct: 'Modification périmée' })).statusCode, 409);
+  assert.equal((await save(dual)).statusCode, 200);
+  await patch(`http://127.0.0.1:${port}/v1`);
+  await f.app.inject({
+    method: 'POST',
+    url: '/api/admin/live-endpoint/models',
+    headers: f.headers,
+    payload: {},
+  });
+  assert.deepEqual((await read()).guidance, { direct: 'Priorité aux départs.' });
+  assert.deepEqual((await save({ direct: '' })).json().guidance, direct.guidance);
 });
 
 test('le modèle imposé ne part qu’à un serveur Live personnalisé', async (t) => {

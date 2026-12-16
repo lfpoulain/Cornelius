@@ -905,9 +905,10 @@ test('mail__send reçoit l’image affichée et la personne qui parle ; le promp
 test('date__difference rend le nombre exact de jours à Localive sans module horloge', async (t) => {
   const f = fixture(t, { integrations: { isLocalive: () => true } });
   await f.ready();
-  const delegation = (f.configs[0]!.delegation as MediaSessionConfig.Responses).responses;
-  assert.match(String(delegation.instructions), /date__difference/u);
-  const tool = delegation.tools?.find((item) => 'name' in item && item.name === 'date__difference');
+  const direct = f.configs[0]! as ReturnType<typeof liveConfiguration>;
+  assert.equal(direct.delegation, undefined);
+  assert.match(String(direct.instructions), /date__difference/u);
+  const tool = direct.tools?.find((item) => 'name' in item && item.name === 'date__difference');
   assert.ok(tool?.type === 'function' && tool.strict);
   const valid = compile(tool.parameters!);
   const args = { from: '2009-06-25', to: '2026-12-16' };
@@ -1564,7 +1565,16 @@ test('un refus Localive indique le serveur et son jeton sans incriminer OpenAI',
 });
 
 test('un serveur compatible reconnu comme Localive est identifié dans le journal de la session', async (t) => {
-  const f = fixture(t);
+  let detected = false;
+  const f = fixture(t, {
+    integrations: {
+      isLocalive: () => detected,
+      onLocaliveDetected: () => {
+        detected = true;
+      },
+    },
+  });
+  assert.equal(f.live.usesLocalive(), false);
   await f.ready();
   f.emit({ type: 'session.started', session: { id: 'local', model: 'localive' } });
   f.emit({
@@ -1576,6 +1586,19 @@ test('un serveur compatible reconnu comme Localive est identifié dans le journa
   for (const event of ['session.started', 'response.completed'])
     assert.equal(entries.find((entry) => entry.event === event)?.source, 'localive');
   assert.equal(f.live.provider(), 'openai');
+  assert.equal(f.live.usesLocalive(), true);
+  const update = f.sent.find(
+    (event) => event.type === 'session.update' && 'instructions' in event.session,
+  );
+  if (update?.type !== 'session.update') return assert.fail('mise à jour directe absente');
+  assert.ok('instructions' in update.session && typeof update.session.instructions === 'string');
+  assert.match(update.session.instructions, /date__difference/);
+  assert.doesNotMatch(update.session.instructions, /Delegation policy|délègue/);
+  assert.deepEqual(update.session.delegation, {
+    type: 'responses',
+    responses: { instructions: '' },
+  });
+  assert.ok('tools' in update.session);
 });
 
 test('les compteurs audio suivent les tours et coupures confirmés par Localive', async (t) => {
@@ -2156,6 +2179,14 @@ for (const provider of ['mistral', 'xai'] as const) {
     await setImmediate();
     assert.equal(toolsChanged, 1);
     assert.match(instructions.at(-1)!, /repère confidentiel/u);
+    for (const prompt of instructions) {
+      assert.doesNotMatch(
+        prompt,
+        /Delegation policy|Tu aides Cornelius|délégation OpenAI|speak_summary/,
+      );
+      assert.equal(prompt.split('Tu es Cornelius').length, 2);
+      assert.match(prompt, /date__difference/);
+    }
     emit({ type: 'tool_call', id: 'test', name: 'ui__show_luna_card', arguments: '{}' });
     const entries = f.logs.snapshot().entries;
     assert.equal(entries.find((entry) => entry.event === 'response.completed')?.source, provider);
@@ -2270,6 +2301,7 @@ test('la session reçoit le foyer puis les préférences personnelles à la reco
   f.live.identify(f.scope);
   const instructions = f.sent.filter((event) => event.type === 'session.instructions.append');
   assert.equal(instructions.filter((event) => event.content.includes('Vouvoie-moi')).length, 1);
+  assert.doesNotMatch(JSON.stringify(instructions), /Humour léger/);
   const update = f.sent.find((event) => event.type === 'session.update');
   assert.ok(update);
   assert.match(JSON.stringify(update), /Vouvoie-moi/);

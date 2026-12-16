@@ -22,6 +22,8 @@ Cornelius demande à Localive de transcrire les demandes dès que la mémoire du
 
 Realtime1 répond directement à la voix. Parakeet travaille en parallèle. Si la personne n’est plus identifiée seule devant le miroir, Cornelius suspend la transcription. Une transcription indisponible ou encore en cours à la fermeture peut manquer à la mémoire. Le fournisseur d’extraction choisi ci-dessous reste responsable de la sélection des souvenirs.
 
+Le **diagnostic complet** peut aussi demander la transcription pendant un test, même si la mémoire est désactivée. Il ne donne aucun droit supplémentaire pour créer des souvenirs. Quand le diagnostic se termine, la transcription continue uniquement si la mémoire l’autorise.
+
 ## Comment les souvenirs sont choisis
 
 Pendant la conversation, le texte de ce que dit la personne reste en mémoire vive sur l’ordinateur. Il n’est jamais écrit sur le disque.

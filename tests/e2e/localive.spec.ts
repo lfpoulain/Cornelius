@@ -89,6 +89,30 @@ test('Localive se choisit directement, sans clé, avec ses voix et sans remplace
     await expect(page.getByRole('button', { name: 'Utiliser OpenAI' })).toBeDisabled();
     await page.getByRole('button', { name: 'Annuler', exact: true }).click();
     await expect(provider).toBeChecked();
+    await page.getByRole('link', { name: 'Personnaliser la consigne de Cornelius' }).click();
+    const panel = page.getByRole('heading', { name: 'Ce que Cornelius reçoit' });
+    await panel.click();
+    const direct = page.getByLabel('Consigne unique', { exact: true });
+    const initial = await direct.inputValue();
+    await expect(page.getByLabel('Consigne de conversation', { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel('Consigne de recherche et d’action')).toHaveCount(0);
+    const preview = page.locator('details.admin-prompt');
+    await expect(preview).toHaveCount(1);
+    await expect(preview).not.toContainText('Delegation policy');
+    const save = page.getByRole('button', { name: 'Enregistrer', exact: true });
+    await direct.fill('Donne un seul exemple.');
+    await save.click();
+    await expect(preview).toContainText('Donne un seul exemple.');
+    await page.reload();
+    await panel.click();
+    await expect(direct).toHaveValue('Donne un seul exemple.');
+    await page.getByRole('button', { name: 'Rétablir la consigne unique' }).click();
+    await save.click();
+    await expect(preview).not.toContainText('Donne un seul exemple.');
+    await expect(direct).toHaveValue(initial);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
   } finally {
     server.closeAllConnections();
     server.close();

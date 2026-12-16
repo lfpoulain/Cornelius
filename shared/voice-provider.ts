@@ -18,6 +18,9 @@ export const voiceProviderRequiresKey = (provider: VoiceProvider) => provider !=
 export const usesLiveProtocol = (provider: VoiceProvider) =>
   provider === 'openai' || provider === 'localive';
 
+/** Localive parle aussi le protocole Live, mais son modèle appelle lui-même les outils. */
+export const usesDelegation = (provider: VoiceProvider) => provider === 'openai';
+
 export function isVoiceProvider(value: unknown): value is VoiceProvider {
   return VOICE_PROVIDERS.some((provider) => provider === value);
 }

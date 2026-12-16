@@ -8,7 +8,7 @@ Dans l’administration, ouvrez **Personnaliser Cornelius**. Depuis **Membres du
 
 En haut de la rubrique, la liste **Personnaliser pour** choisit ce que vous réglez :
 
-- **Tout le foyer** pour le style commun et les consignes de conversation et d’action.
+- **Tout le foyer** pour le style commun et les consignes du modèle de conversation.
 - le prénom d’une personne : ses préférences et ses repères.
 
 Changer de personne affiche ses réglages, sans rien modifier. Tant que des modifications ne sont pas enregistrées, la liste est verrouillée : enregistrez ou annulez d’abord.
@@ -67,14 +67,16 @@ Si une conversation est en cours avec la personne concernée (ou avec n’import
 
 Pour régler uniquement le ton ou la longueur des réponses, utilisez le style du foyer ou celui d’une personne. Pour modifier le comportement général, choisissez **Tout le foyer** puis dépliez **Ce que Cornelius reçoit**.
 
-- **Consigne de conversation** guide la compréhension des demandes et la réponse orale. Vous pouvez demander à Cornelius de poser une question courte quand deux sujets sont possibles.
-- **Consigne de recherche et d’action** précise comment présenter un résultat. Vous pouvez lui demander de commencer par l’horaire du prochain départ et de détailler les suivants sur demande.
+Cornelius adapte automatiquement les champs au fournisseur actif.
 
-Chaque champ accepte 1 200 caractères. **Rétablir par défaut** ou vider un champ puis **Enregistrer** permet de suivre à nouveau les consignes fournies par Cornelius avec les prochaines mises à jour. Le style et les repères personnels restent en place. **Annuler** abandonne les changements en attente.
+- Avec **Localive, Grok ou Mistral**, la **Consigne unique** guide la conversation, le choix des outils et la présentation des résultats. Les trois fournisseurs partagent ce réglage. Vous pouvez écrire « Pour les transports, donne d’abord le prochain départ. Détaille les suivants seulement si je le demande. »
+- Avec **GPT-Live** et les serveurs Live à délégation, la **Consigne de conversation** guide la voix. La **Consigne de recherche et d’action** guide le second modèle, qui consulte les outils et renvoie le résultat à la voix.
 
-**Textes envoyés par le miroir** montre la version enregistrée avec les outils disponibles pour la sélection. Les règles techniques, les autorisations et les confirmations restent gérées par Cornelius. En conversation, la reconnaissance d’une personne et les informations reçues des outils peuvent faire évoluer ce contexte.
+Les deux modes gardent leurs propres textes. Lors de la mise à jour, Cornelius reprend vos anciennes consignes personnalisées dans le champ unique, dans l’ordre conversation puis actions. Si vous aviez écrit des instructions pour deux modèles, relisez ce champ pour retirer les éventuels doublons.
 
-Avec [Localive](fournisseur-vocal.md#utiliser-localive), un seul modèle reçoit les deux parties et les préférences du profil. Localive y ajoute ses règles et le contexte du moment. Le modèle choisi dans Localive assure aussi les recherches et les actions. Avec GPT-Live, le modèle vocal peut déléguer ces tâches à un second modèle.
+**Rétablir par défaut** ou vider un champ puis **Enregistrer** réactive le texte fourni par Cornelius et ses futures mises à jour. Le style, les repères personnels et les consignes de l’autre mode restent en place. **Annuler** abandonne les changements en attente.
+
+L’aperçu montre ce que le miroir envoie pour le profil sélectionné, avec les consignes enregistrées et les outils autorisés. Cornelius garde le contrôle des autorisations et confirmations. [Localive](fournisseur-vocal.md#utiliser-localive) ajoute ses règles et le contexte du moment. La reconnaissance d’une personne et les résultats des outils peuvent ensuite modifier le contexte.
 
 Les fichiers qui construisent ces textes sont décrits dans [Les prompts](../developpement/prompts.md).
 

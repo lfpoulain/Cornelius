@@ -2,13 +2,16 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BookOpen, ChevronDown, CircleDot, Lock, Plus, ScanFace } from 'lucide-react';
 import type { Profile } from '../../../shared/types';
 import {
+  DEFAULT_DIRECT_GUIDANCE,
   DEFAULT_GUIDANCE,
+  DIRECT_GUIDANCE_MAX_LENGTH,
   GUIDANCE_MAX_LENGTH,
-  type ConversationGuidance,
+  type HouseholdGuidance,
   PERSONALITY_MAX_LENGTH,
   PERSONAL_CONTEXT_MAX_LENGTH,
   type PersonalityView,
 } from '../../../shared/personality';
+import { voiceProviderLabel } from '../../../shared/voice-provider';
 import { api } from '../../api';
 import type { RunAction } from './types';
 import { useAdminResource } from './useAdminResource';
@@ -201,7 +204,10 @@ function PersonalityForm({
   const contextDirty = personal && context !== saved.personalContext;
   const changedPrompts = personal
     ? 0
-    : guidanceFields.filter(({ key }) => guidance[key] !== saved.guidance[key]).length;
+    : guidanceFields(saved.guidance).filter(
+        ({ key, value }) =>
+          value !== guidanceFields(guidance).find((field) => field.key === key)?.value,
+      ).length;
   const dirty = styleDirty || contextDirty || changedPrompts > 0;
   // La barre d’enregistrement garde la sortie de rubrique ; le choix de la personne se verrouille.
   useEffect(() => {
@@ -523,7 +529,7 @@ function Counter({ length, max, hint }: { length: number; max: number; hint: str
   );
 }
 
-const guidanceFields = [
+const delegatedFields = [
   {
     key: 'conversation',
     label: 'Consigne de conversation',
@@ -536,6 +542,26 @@ const guidanceFields = [
   },
 ] as const;
 
+function guidanceFields(guidance: HouseholdGuidance) {
+  if ('direct' in guidance)
+    return [
+      {
+        key: 'direct' as const,
+        label: 'Consigne unique',
+        description: 'Comment répondre, utiliser les outils et présenter leurs résultats.',
+        value: guidance.direct,
+        initial: DEFAULT_DIRECT_GUIDANCE,
+        max: DIRECT_GUIDANCE_MAX_LENGTH,
+      },
+    ];
+  return delegatedFields.map((field) => ({
+    ...field,
+    value: guidance[field.key],
+    initial: DEFAULT_GUIDANCE[field.key],
+    max: GUIDANCE_MAX_LENGTH,
+  }));
+}
+
 function PromptPreview({
   saved,
   guidance,
@@ -544,12 +570,13 @@ function PromptPreview({
   dirty,
 }: {
   saved: PersonalityView;
-  guidance: ConversationGuidance;
-  onChange: (value: ConversationGuidance) => void;
+  guidance: HouseholdGuidance;
+  onChange: (value: HouseholdGuidance) => void;
   saving: boolean;
   dirty: boolean;
 }) {
   const { prompts } = saved;
+  const direct = 'direct' in guidance;
   const household = saved.profileId === null;
   const withPreferences = prompts
     .filter((prompt) => prompt.title.startsWith('Avec vos préférences'))
@@ -573,7 +600,9 @@ function PromptPreview({
       title="Ce que Cornelius reçoit"
       description={
         household
-          ? 'Modifier les consignes de conversation et d’action ou lire les textes envoyés.'
+          ? direct
+            ? 'Modifier la consigne unique ou lire le texte envoyé.'
+            : 'Modifier les consignes de conversation et d’action ou lire les textes envoyés.'
           : 'Lire les consignes enregistrées pour cette personne.'
       }
       icon={BookOpen}
@@ -581,18 +610,22 @@ function PromptPreview({
     >
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          {saved.localive
-            ? 'Localive réunit les deux textes pour un seul modèle, qui comprend la voix et choisit les outils. Il ajoute ses propres règles, la date et le contexte de la conversation.'
-            : 'Le premier texte guide la réponse orale. Le second décrit les recherches et les actions. Selon le fournisseur, un même modèle peut traiter les deux.'}
+          {direct
+            ? voiceProviderLabel(saved.provider) +
+              ' utilise un seul modèle pour la conversation et les outils.' +
+              (saved.provider === 'localive'
+                ? ' Localive ajoute ses règles et le contexte du moment.'
+                : '')
+            : 'Le modèle vocal dialogue avec vous. Un second modèle reçoit les recherches et les actions qui lui sont confiées.'}
         </p>
         {household ? (
           <>
             <p className="text-sm text-muted-foreground">
-              Ces textes communs sont envoyés au fournisseur vocal. Gardez les informations privées
-              et les clés hors de ces champs. Les autorisations et confirmations restent gérées par
-              Cornelius.
+              Les réglages des deux modes sont conservés séparément. Évitez les clés et les
+              informations privées dans les consignes. Cornelius garde le contrôle des
+              autorisations.
             </p>
-            {guidanceFields.map(({ key, label, description }) => {
+            {guidanceFields(guidance).map(({ key, label, description, value, initial, max }) => {
               const id = 'guidance-' + key;
               const update = (value: string) => onChange({ ...guidance, [key]: value });
               return (
@@ -607,20 +640,20 @@ function PromptPreview({
                         size="sm"
                         variant="ghost"
                         aria-label={'Rétablir la ' + label.toLowerCase()}
-                        disabled={saving || guidance[key] === DEFAULT_GUIDANCE[key]}
-                        onClick={() => update(DEFAULT_GUIDANCE[key])}
+                        disabled={saving || value === initial}
+                        onClick={() => update(initial)}
                       >
                         Rétablir par défaut
                       </Button>
                     }
                     footer={
                       <Counter
-                        length={guidance[key].length}
-                        max={GUIDANCE_MAX_LENGTH}
+                        length={value.length}
+                        max={max}
                         hint={
-                          !guidance[key].trim()
+                          !value.trim()
                             ? 'Le texte par défaut sera rétabli à l’enregistrement.'
-                            : guidance[key] === DEFAULT_GUIDANCE[key]
+                            : value === initial
                               ? 'Texte par défaut'
                               : 'Texte personnalisé'
                         }
@@ -631,8 +664,8 @@ function PromptPreview({
                       id={id}
                       disabled={saving}
                       rows={4}
-                      maxLength={GUIDANCE_MAX_LENGTH}
-                      value={guidance[key]}
+                      maxLength={max}
+                      value={value}
                       onChange={(event) => update(event.target.value)}
                     />
                   </TextBlock>
@@ -646,7 +679,9 @@ function PromptPreview({
           </p>
         )}
         <div className="space-y-3 border-t pt-4">
-          <h4 className="text-sm font-medium">Textes envoyés par le miroir</h4>
+          <h4 className="text-sm font-medium">
+            {direct ? 'Texte envoyé par le miroir' : 'Textes envoyés par le miroir'}
+          </h4>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {dirty
               ? 'Cet aperçu utilise encore la version enregistrée.'

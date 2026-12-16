@@ -7,6 +7,7 @@ import type { MemoryChange, MemoryTurn } from '../shared/memory.js';
 import type { ConnectClientEvent, ConnectServerEvent } from 'openai/resources/live/sideband';
 import { openDatabase, ProfileRepository, SessionPreferences } from '../server/storage.js';
 import { MemoryRepository } from '../server/memory-store.js';
+import { DiagnosticLog } from '../server/logs.js';
 import {
   PersonalMemory,
   type MemoryExtractor,
@@ -386,6 +387,7 @@ async function liveFixture(
     anonymous?: boolean;
     connectingMs?: number;
     localive?: boolean;
+    debug?: boolean;
     disabled?: boolean;
   } = {},
 ) {
@@ -409,8 +411,13 @@ async function liveFixture(
       return { send: (e) => sent.push(e), dispose() {} };
     },
   };
-  const live = new LiveTransport(gateway, () => preferences.getOpenAIBlocked(), undefined, {
+  const logs = options.debug ? new DiagnosticLog() : undefined;
+  const live = new LiveTransport(gateway, () => preferences.getOpenAIBlocked(), logs, {
     isLocalive: () => options.localive === true,
+  });
+  logs?.debug.start(() => live.stopDebug());
+  t.after(() => {
+    logs?.debug.stop();
   });
   const controller = new SessionController(profiles, live, () => now, preferences);
   live.attach(controller);
@@ -491,7 +498,10 @@ async function liveFixture(
     scope,
     sent,
     extracted,
-    initial: initial as { localive?: { transcription?: boolean } },
+    logs,
+    initial: initial as ReturnType<typeof liveConfiguration> & {
+      localive?: { transcription?: boolean; metrics?: boolean };
+    },
     observe,
     advance,
     input,
@@ -502,6 +512,8 @@ async function liveFixture(
 test('Localive reçoit la politique du profil et suit la présence sans renvoyer les mêmes droits', async (t) => {
   const f = await liveFixture(t, { localive: true });
   assert.equal(f.initial.localive?.transcription, true);
+  assert.equal(f.initial.delegation, undefined);
+  assert.ok(f.initial.tools?.some((tool) => 'name' in tool && tool.name === 'memory__recall'));
   f.advance(100);
   f.advance(100, [f.alice.id, null]);
   f.advance(100, [f.alice.id, null]);
@@ -527,6 +539,21 @@ test('Localive reçoit la politique du profil et suit la présence sans renvoyer
   assert.equal(other.initial.localive, undefined);
   other.advance(100, [null]);
   assert.ok(!other.sent.some((e) => e.type === 'session.update' && 'localive' in e.session));
+});
+
+test('Parakeet reste actif pour la mémoire à la fin du diagnostic, puis se suspend à deux', async (t) => {
+  const f = await liveFixture(t, { localive: true, debug: true });
+  assert.deepEqual(f.initial.localive, { metrics: true, transcription: true });
+  f.logs!.debug.stop();
+  assert.deepEqual(f.sent.at(-1), {
+    type: 'session.update',
+    session: { localive: { metrics: false, transcription: true } },
+  });
+  f.advance(100, [f.alice.id, null]);
+  assert.deepEqual(f.sent.at(-1), {
+    type: 'session.update',
+    session: { localive: { transcription: false } },
+  });
 });
 
 test('Localive détecté à la connexion, la transcription tardive ne pilote pas la conversation', async (t) => {

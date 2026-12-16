@@ -325,7 +325,7 @@ function LocaliveFields({
             className="font-medium text-foreground underline underline-offset-4"
             href="#personality"
           >
-            Personnaliser les consignes de Cornelius
+            Personnaliser la consigne de Cornelius
           </a>
         </p>
       )}

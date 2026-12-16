@@ -83,9 +83,12 @@ test('adapter reuses local tool dispatch, returns RPC results and confirms conte
     },
   });
   const live = gateway.connect!(
-    liveConfiguration([
-      { name: 'home__read', description: 'Read', parameters: { type: 'object' } },
-    ]),
+    liveConfiguration(
+      [{ name: 'home__read', description: 'Read', parameters: { type: 'object' } }],
+      undefined,
+      undefined,
+      { provider: 'mistral' },
+    ),
     {
       open() {},
       event: (event) => events.push(event),
@@ -149,7 +152,11 @@ test('audio sent between "connected" and the returned connection is kept, in ord
       } as VoiceConnection;
     },
   });
-  live = gateway.connect!(liveConfiguration(), { open() {}, event() {}, failure() {} });
+  live = gateway.connect!(liveConfiguration([], undefined, undefined, { provider: 'mistral' }), {
+    open() {},
+    event() {},
+    failure() {},
+  });
   await tick();
   live.sendAudio(frames[2]!);
   assert.deepEqual(received, frames);
@@ -164,7 +171,10 @@ test('late creation is closed when the local session has already ended', async (
         resolve = done;
       }),
   });
-  const live = gateway.connect!(liveConfiguration(), { open() {}, event() {}, failure() {} });
+  const live = gateway.connect!(
+    liveConfiguration([], undefined, undefined, { provider: 'mistral' }),
+    { open() {}, event() {}, failure() {} },
+  );
   live.dispose();
   resolve({
     audio() {},
@@ -271,13 +281,16 @@ test('a rejected optional session update does not close the active voice connect
       };
     },
   });
-  const live = gateway.connect!(liveConfiguration(), {
-    open() {},
-    event() {},
-    failure() {
-      failures++;
+  const live = gateway.connect!(
+    liveConfiguration([], undefined, undefined, { provider: 'mistral' }),
+    {
+      open() {},
+      event() {},
+      failure() {
+        failures++;
+      },
     },
-  });
+  );
   await tick();
   emit({ type: 'connected', id: 'active' });
   live.send({
@@ -302,7 +315,10 @@ test('context and provider safeguards survive profile updates while append histo
       },
     }),
   });
-  const live = gateway.connect!(liveConfiguration(), { open() {}, event() {}, failure() {} });
+  const live = gateway.connect!(
+    liveConfiguration([], undefined, undefined, { provider: 'mistral' }),
+    { open() {}, event() {}, failure() {} },
+  );
   live.send({
     type: 'session.thinking.append',
     content: 'CAMERA_CONTEXT',
@@ -311,12 +327,16 @@ test('context and provider safeguards survive profile updates while append histo
   });
   live.send({
     type: 'session.update',
-    session: { delegation: { responses: { instructions: 'PROFILE_CONTEXT', tools: [] } } },
+    session: {
+      instructions: 'PROFILE_CONTEXT',
+      tools: [],
+      delegation: { responses: { instructions: 'IGNORED_SECOND_PROMPT' } },
+    },
   } as never);
   await tick();
   assert.match(updates[1]!.config.instructions, /CAMERA_CONTEXT/);
   assert.match(updates[1]!.config.instructions, /PROFILE_CONTEXT/);
-  assert.match(updates[1]!.config.instructions, /Les outils sont appelés directement par toi/);
+  assert.equal(updates[1]!.config.instructions, 'PROFILE_CONTEXT\nCAMERA_CONTEXT');
   assert.equal(updates[0]!.toolsChanged, false);
   assert.equal(updates[1]!.toolsChanged, true);
   live.send({
