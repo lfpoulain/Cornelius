@@ -185,6 +185,8 @@ export function registerAddons(
     profiles: ProfileRepository;
     logs: DiagnosticLog;
     secrets?: SecretStore;
+    moduleInstalled?(id: string): boolean;
+    canConfigureSecret?(id: string, name: string, env: string): boolean;
     /** Dossiers de addons/ refusés au chargement, avec la raison détaillée. */
     rejectedAddons?: { name: string; reason: string }[];
     onChanged?(): void;
@@ -225,6 +227,8 @@ export function registerAddons(
     existingInstanceId: string | null,
   ): string | null {
     const addon = runtime.get(addonId);
+    if (incoming && services.moduleInstalled?.(addonId) === false)
+      return 'Ce module a été désinstallé. Redémarrez Cornelius.';
     const perSource = (addon?.secrets ?? []).filter((secret) => secret.perSource);
     const byName = new Map(perSource.map((secret) => [secret.name, secret]));
     if (incoming) {
@@ -309,7 +313,21 @@ export function registerAddons(
   }
 
   app.get('/api/admin/addons', admin, async () => ({
-    definitions: runtime.definitions(),
+    definitions: runtime
+      .definitions()
+      .filter(({ id }) => services.moduleInstalled?.(id) !== false)
+      .map((definition) => ({
+        ...definition,
+        secrets: definition.secrets
+          .filter(
+            ({ name, env }) => services.canConfigureSecret?.(definition.id, name, env) !== false,
+          )
+          .map((secret) => ({
+            ...secret,
+            source: services.secrets?.source(secret.env) ?? null,
+            hint: services.secrets?.hint(secret.env) ?? null,
+          })),
+      })),
     instances: instances.listInstances().map(instanceView),
     rejected: services.rejectedAddons ?? [],
   }));

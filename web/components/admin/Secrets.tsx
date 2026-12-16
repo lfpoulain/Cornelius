@@ -1,15 +1,12 @@
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
-import { ExternalLink, KeyRound, Plus } from 'lucide-react';
+import { ExternalLink, KeyRound } from 'lucide-react';
 import type { SecretView } from '../../../shared/types';
 import { secretValueError } from '../../../shared/secrets';
 import { api } from '../../api';
-import { addonIcon } from './addon-icons';
 import type { RunAction } from './types';
 import { ConfirmAction, ResourceState } from './shared';
 import { useAdminResource } from './useAdminResource';
 import { useUnsavedChanges } from './unsaved';
-import { NativeSelect, NativeSelectOption } from '../ui/native-select';
-import { Label } from '../ui/label';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -65,7 +62,7 @@ export function SecretField({
     const ok = await run(
       `Enregistrement de « ${secret.label} » terminé.`,
       async () => {
-        const result = await api.saveSecret(secret.env, value);
+        const result = await api.saveSecret(secret.env, value, secret.boundUrl);
         onChanged(result.secrets);
       },
       { key: `secret-save-${secret.env}` },
@@ -105,7 +102,7 @@ export function SecretField({
           onConfirm={() => {
             setConfirming(false);
             void run(`Effacé : ${secret.label}.`, async () => {
-              const result = await api.deleteSecret(secret.env);
+              const result = await api.deleteSecret(secret.env, secret.boundUrl);
               onChanged(result.secrets);
             });
           }}
@@ -180,174 +177,111 @@ export function SecretField({
   );
 }
 
-function SecretCard({
-  secret,
-  run,
-  onChanged,
-  onDraftChange,
-  onCancel,
-}: {
-  secret: SecretView;
-  run: RunAction;
-  onChanged: (secrets: SecretView[]) => void;
-  onDraftChange?: (dirty: boolean) => void;
-  onCancel?: () => void;
-}) {
-  const Icon = secret.group === 'modules' ? addonIcon(secret.icon) : KeyRound;
-  return (
-    <article className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3">
-      <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
-        <span
-          className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
-          aria-hidden="true"
-        >
-          <Icon className="size-4" />
-        </span>
-        <div className="min-w-0 break-words">
-          <h3 className="text-sm font-semibold">{secret.label}</h3>
-          {!secret.label.includes(secret.usedBy) && (
-            <p className="mt-0.5 text-xs text-muted-foreground">{secret.usedBy}</p>
-          )}
-          {!secret.configured && secret.note && (
-            <p className="mt-1 text-xs text-muted-foreground">{secret.note}</p>
-          )}
-        </div>
-      </div>
-      <SecretField
-        key={String(secret.configured)}
-        secret={secret}
-        run={run}
-        onChanged={onChanged}
-        onDraftChange={onDraftChange}
-        onCancel={onCancel}
-      />
-    </article>
-  );
-}
-
-/** Une seule nouvelle clé à la fois. Les clés existantes restent gérables, même pour
- * un service désactivé ou lorsqu’elles viennent du fichier .env. */
-function SecretList({
-  secrets,
-  run,
-  onChanged,
-}: {
-  secrets: SecretView[];
-  run: RunAction;
-  onChanged: (secrets: SecretView[]) => void;
-}) {
-  // Les raccourcis des modules ne ciblent que des services connus, jamais une valeur.
-  const [choice, setChoice] = useState<string | null>(() => {
-    const target =
-      location.hash === '#access/annonces'
-        ? 'CORNELIUS_TRIGGER_TOKEN'
-        : location.hash === '#access/openai'
-          ? 'OPENAI_API_KEY'
-          : null;
-    return secrets.some((item) => item.env === target && !item.configured) ? target : null;
-  });
-  const [dirty, setDirty] = useState(false);
-  const configured = secrets.filter((item) => item.configured);
-  const available = secrets
-    .filter((item) => !item.configured)
-    .sort((a, b) => a.label.localeCompare(b.label, 'fr'));
-  const selected = available.find((item) => item.env === choice);
-
-  function closePicker() {
-    setChoice(null);
-    setDirty(false);
-  }
-
-  return (
-    <div className="space-y-4">
-      {configured.length > 0 ? (
-        <div className="divide-y border-y">
-          {configured.map((secret) => (
-            <SecretCard key={secret.env} secret={secret} run={run} onChanged={onChanged} />
-          ))}
-        </div>
-      ) : (
-        choice === null && (
-          <p className="text-sm text-muted-foreground">
-            Aucune clé enregistrée. Ajoutez uniquement celle du service que vous utilisez.
-          </p>
-        )
-      )}
-      {choice !== null && (
-        <div className="rounded-xl border bg-muted/20 p-4">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-0 flex-1 basis-60 space-y-2">
-              <Label htmlFor="secret-service">Service à configurer</Label>
-              <NativeSelect
-                id="secret-service"
-                wrapperClassName="w-full"
-                value={choice}
-                disabled={dirty}
-                onChange={(event) => setChoice(event.target.value)}
-              >
-                <NativeSelectOption value="">Choisir un service…</NativeSelectOption>
-                {available.map((item) => (
-                  <NativeSelectOption key={item.env} value={item.env}>
-                    {item.env === 'XAI_API_KEY' ? 'Clé xAI (Grok Voice)' : item.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-            {!selected && (
-              <Button variant="ghost" onClick={closePicker}>
-                Annuler
-              </Button>
-            )}
-          </div>
-          {selected && (
-            <SecretCard
-              key={selected.env}
-              secret={selected}
-              run={run}
-              onDraftChange={setDirty}
-              onCancel={closePicker}
-              onChanged={(next) => {
-                onChanged(next);
-                closePicker();
-              }}
-            />
-          )}
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        {choice === null && available.length > 0 && (
-          <Button variant="outline" onClick={() => setChoice('')}>
-            <Plus />
-            Ajouter une clé
-          </Button>
-        )}
-        <a className="text-sm text-primary underline underline-offset-4" href="#assistant">
-          Choisir la voix et le fournisseur mémoire
-        </a>
-      </div>
-    </div>
-  );
-}
-
-/** Clés des fournisseurs IA et jetons des modules, saisis sans toucher au fichier .env. */
-export function Secrets({ run }: { run: RunAction }) {
-  const load = useCallback(() => api.secrets().then((result) => result.secrets), []);
+/** L’API ne renvoie que l’origine et le suffixe des clés. Les modules intégrés qui
+ * partagent un service demandent le champ de ce seul service, au point d’utilisation. */
+function useServiceKeys() {
+  const load = useCallback(() => api.secrets().then(({ secrets }) => secrets), []);
   const resource = useAdminResource(load);
   const [updated, setUpdated] = useState<SecretView[] | null>(null);
-  const shown = { ...resource, data: updated ?? resource.data };
+  return { resource: { ...resource, data: updated ?? resource.data }, setUpdated };
+}
+
+export function ServiceKey({
+  env,
+  run,
+  onConfigured,
+}: {
+  env: 'CORNELIUS_TRIGGER_TOKEN' | 'OPENAI_API_KEY';
+  run: RunAction;
+  onConfigured?: (configured: boolean) => void;
+}) {
+  const { resource, setUpdated } = useServiceKeys();
+  return (
+    <ResourceState resource={resource} loadingLabel="Lecture de l’accès…">
+      {(secrets) => {
+        const secret = secrets.find((item) => item.env === env);
+        return secret ? (
+          <SecretField
+            key={env + String(secret.configured)}
+            secret={secret}
+            run={run}
+            onChanged={(next) => {
+              setUpdated(next);
+              onConfigured?.(!!next.find((item) => item.env === env)?.configured);
+            }}
+          />
+        ) : (
+          <p role="status">Accès indisponible.</p>
+        );
+      }}
+    </ResourceState>
+  );
+}
+
+export function Secrets({ run }: { run: RunAction }) {
+  const { resource, setUpdated } = useServiceKeys();
+  // Compatibilité avec les anciens liens directs, sans proposer le catalogue des clés.
+  const [target, setTarget] = useState(() =>
+    location.hash === '#access/annonces'
+      ? 'CORNELIUS_TRIGGER_TOKEN'
+      : location.hash === '#access/openai'
+        ? 'OPENAI_API_KEY'
+        : '',
+  );
   return (
     <Card id="secrets">
       <CardHeader>
         <CardTitle>Clés et jetons</CardTitle>
         <CardDescription>
-          Les changements s’appliquent sans redémarrage. Seuls les quatre derniers caractères
-          peuvent être affichés.
+          Ajoutez une clé en choisissant votre fournisseur de conversation ou de mémoire. Les jetons
+          des modules se gèrent directement dans le module installé.
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <ResourceState resource={shown} loadingLabel="Lecture des clés…">
-          {(secrets) => <SecretList secrets={secrets} run={run} onChanged={setUpdated} />}
+      <CardContent className="space-y-4">
+        <ResourceState resource={resource} loadingLabel="Lecture des clés…">
+          {(secrets) => {
+            const visible = secrets.filter(
+              (item) => item.env === target || (item.group === 'providers' && item.configured),
+            );
+            return visible.length > 0 ? (
+              <div className="divide-y border-y">
+                {visible.map((secret) => (
+                  <article
+                    key={secret.env}
+                    className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
+                      <KeyRound className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                      <div className="min-w-0 break-words">
+                        <h3 className="text-sm font-semibold">{secret.label}</h3>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{secret.usedBy}</p>
+                      </div>
+                    </div>
+                    <SecretField
+                      key={String(secret.configured) + (secret.boundUrl ?? '')}
+                      secret={secret}
+                      run={run}
+                      onChanged={setUpdated}
+                      onCancel={
+                        secret.env === target && !secret.configured
+                          ? () => setTarget('')
+                          : undefined
+                      }
+                    />
+                  </article>
+                ))}
+              </div>
+            ) : null;
+          }}
         </ResourceState>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild variant="outline">
+            <a href="#assistant">Modèle de conversation</a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href="#modules">Accès des modules</a>
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

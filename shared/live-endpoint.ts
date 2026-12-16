@@ -1,6 +1,8 @@
 /** API Live d’OpenAI, remplacée par un serveur compatible choisi dans l’administration ou .env. */
 export const DEFAULT_LIVE_BASE_URL = 'https://api.openai.com/v1';
 export const OPENAI_LIVE_MODEL = 'gpt-live-1.1';
+/** Clé réservée au serveur de conversation personnalisé, distincte de celle de la mémoire. */
+export const LIVE_SERVER_KEY = 'CORNELIUS_LIVE_API_KEY';
 
 /** Les serveurs compatibles gardent leur propre contrat de modèles. */
 export function isOfficialLiveEndpoint(baseUrl: string): boolean {
@@ -30,6 +32,10 @@ export interface LiveEndpointView {
   /** Modèles lus sur le serveur avec « Charger la liste » ; vide tant qu’ils ne l’ont pas été. */
   models: string[];
   kind: LiveServerKind;
+  /** Dernière adresse personnelle, y compris si OpenAI a été réactivé depuis. */
+  customBaseUrl?: string;
+  /** Une ancienne installation réutilise encore sa clé d’origine à cette seule adresse. */
+  legacyKey?: boolean;
 }
 
 /** Modèles de conversation (gpt-live-1…) : ils ne servent pas à la délégation. */

@@ -10,7 +10,7 @@ import type {
   VisionMode,
   VisionModel,
 } from '../shared/types.js';
-import { VISION_DEVICES, VISION_MODELS, VISION_MODES } from '../shared/types.js';
+import { VISION_DEVICES, VISION_MODEL, VISION_MODES } from '../shared/types.js';
 import { compile } from '../shared/validation.js';
 import type { SessionController } from './controller.js';
 import type { LiveTransport } from './live/transport.js';
@@ -128,15 +128,14 @@ export function registerHardware(
     type: 'object',
     additionalProperties: false,
     required: ['model'],
-    properties: { model: { enum: [...VISION_MODELS] } },
+    properties: { model: { const: VISION_MODEL } },
   });
   app.patch('/api/admin/vision/model', { preHandler: requireAdmin }, async (req, reply) => {
     if (!visionModelSettings(req.body))
       return reply.code(400).send({ error: 'Modèle de vision inconnu.' });
     try {
       services.vision.assertAvailable();
-      services.downloads.ensure(req.body.model, services.vision.snapshot().device);
-      services.vision.setModel(req.body.model);
+      services.downloads.ensure();
       return { ok: true };
     } catch (error) {
       return reply.code(400).send({ error: (error as Error).message });
@@ -154,8 +153,9 @@ export function registerHardware(
       return reply.code(400).send({ error: 'Périphérique de vision inconnu.' });
     try {
       services.vision.assertAvailable();
-      services.downloads.ensure(services.vision.snapshot().modelId, req.body.device);
+      services.downloads.setDevice(req.body.device);
       services.vision.setDevice(req.body.device);
+      perception.syncCamera();
       return { ok: true };
     } catch (error) {
       return reply.code(400).send({ error: (error as Error).message });
@@ -359,7 +359,14 @@ export function registerHardware(
           return reply.code(403).send({ error: 'Perception non autorisée.' });
       },
     },
-    (socket) => perception.connect(socket),
+    (socket, req) => {
+      // Le calcul automatique doit être connu avant la décision d’allumer la caméra.
+      const variant = req.headers['x-cornelius-vision-auto'];
+      services.downloads.setAutomaticDevice(
+        variant === 'cpu' || variant === 'gpu' ? variant : 'auto',
+      );
+      perception.connect(socket);
+    },
   );
   app.get<{
     Querystring: { interactionId?: string; profileEpoch?: string; contextVersion?: string };

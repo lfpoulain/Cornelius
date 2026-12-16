@@ -271,12 +271,44 @@ body {
   /* La tuile sert de repère de largeur à son contenu (unités cqi). */
   container-type: inline-size;
 }
-/* Une tuile qui porte des lignes de texte (titres, messages) prend plus de largeur. */
-.ambient-module[data-wide] {
-  flex-basis: calc(380 * var(--ambient-scale));
+/* Une largeur commune par rangée, y compris pour les listes d’actualité.
+   L’heure du relevé est alignée au pied de la rangée. */
+.mirror-permanent {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, calc(260 * var(--ambient-scale)));
+  align-items: stretch;
+  column-gap: calc(1.4 * var(--mirror-gap));
+}
+.mirror-permanent:has([data-wide]) {
+  grid-auto-columns: minmax(0, calc(340 * var(--ambient-scale)));
+}
+.mirror-permanent .ambient-module {
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 2px solid #a6c4b529;
+  padding-inline-start: calc(12 * var(--ambient-scale));
+}
+.mirror-permanent .ambient-time {
+  margin-top: auto;
+  padding-top: calc(8 * var(--ambient-scale));
+}
+.mirror-page .mirror-permanent .ambient-heading {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.mirror-permanent .ambient-items > div {
+  gap: calc(8 * var(--ambient-scale));
+}
+.mirror-permanent[data-room='full'] .ambient-subtitle,
+.mirror-permanent[data-room='full'] .ambient-items > [data-row='text'] dd {
+  -webkit-line-clamp: 4;
 }
 /* Trois informations au plus en paysage : pas de défilement interne sur un miroir. */
-.ambient-module:nth-child(n + 4) {
+.mirror-ambient .ambient-module:nth-child(n + 4) {
   display: none;
 }
 .mirror-page .ambient-heading {
@@ -305,7 +337,7 @@ body {
  */
 .mirror-page .ambient-value[style*='--value-chars'] {
   font-size: clamp(
-    calc(20 * var(--ambient-scale)),
+    calc(16 * var(--ambient-scale)),
     calc(100cqi / (var(--value-chars) * 0.58)),
     var(--value-max, calc(34 * var(--ambient-scale)))
   );
@@ -509,7 +541,13 @@ body {
 .mirror-presence {
   display: flex;
   flex-wrap: wrap;
+  max-width: 100%;
   gap: calc(8 * var(--mirror-scale));
+}
+.mirror-status :is(.mirror-person, .mirror-activity) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 /* Encart discret, au format des personnes : une image se crée, ce n’est pas une réponse. */
 .mirror-activity {
@@ -883,6 +921,7 @@ body {
   text-wrap: balance;
 }
 .card-body {
+  container-type: inline-size;
   min-height: 0;
   overflow: hidden;
 }
@@ -997,7 +1036,10 @@ body {
 .mirror-page .display-card-secondary .card-description {
   -webkit-line-clamp: 2;
 }
-.display-card-secondary .card-items {
+.display-card-secondary .card-body:has(.card-value) .card-items {
+  display: none;
+}
+.display-card-secondary .card-items > div:nth-child(n + 2) {
   display: none;
 }
 
@@ -1039,19 +1081,18 @@ body {
 
 /* Grand écran paysage : une quatrième information permanente trouve sa place. */
 @media (orientation: landscape) and (min-width: 1700px) {
-  .ambient-module:nth-child(4) {
-    display: block;
+  .mirror-ambient .ambient-module:nth-child(4) {
+    display: flex;
+    flex-direction: column;
   }
 }
 
 /* Paysage peu haut (téléphone couché) : informations réduites à leur valeur. */
 @media (orientation: landscape) and (max-height: 560px) {
-  .ambient-module:nth-child(n + 3) {
+  .mirror-ambient .ambient-module:nth-child(n + 3) {
     display: none;
   }
-  .mirror-page .ambient-subtitle,
-  .ambient-items > div:nth-child(n + 2),
-  .ambient-time {
+  .mirror-player .ambient-subtitle {
     display: none;
   }
   .mirror-page .ambient-value {
@@ -1074,7 +1115,7 @@ body {
     font-size: calc(28 * var(--mirror-scale));
   }
   .mirror-page .card-subtitle {
-    -webkit-line-clamp: 1;
+    -webkit-line-clamp: 2;
     font-size: var(--mirror-text);
   }
   .mirror-page .card-description {
@@ -1085,7 +1126,6 @@ body {
   .mirror-page .card-subtitle + .card-description {
     display: none;
   }
-  .card-items,
   .display-card-secondary .card-kicker,
   .mirror-page .display-card-secondary .card-subtitle,
   .mirror-page .display-card-secondary .card-description,
@@ -1131,9 +1171,13 @@ body {
     flex: 0 0 auto;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--mirror-gap) calc(1.5 * var(--mirror-gap));
+    grid-auto-flow: row;
+    gap: var(--mirror-gap);
   }
-  .ambient-module:nth-child(n + 3) {
+  .mirror-permanent:has(.ambient-module:only-child) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mirror-ambient .ambient-module:nth-child(n + 3) {
     display: none;
   }
   .mirror-stack {
@@ -1165,9 +1209,6 @@ body {
   }
   .display-card {
     animation-name: glass-float-compact;
-  }
-  .card-items {
-    display: none;
   }
   .mirror-page .card-description {
     -webkit-line-clamp: 3;
@@ -1204,8 +1245,9 @@ body {
 
 /* Portrait haut (écran vertical, tablette) : deux rangées d’informations permanentes. */
 @media (orientation: portrait) and (min-height: 1000px) {
-  .ambient-module:nth-child(-n + 4) {
-    display: block;
+  .mirror-ambient .ambient-module:nth-child(-n + 4) {
+    display: flex;
+    flex-direction: column;
   }
   .mirror-page:has(.mirror-ambient, .mirror-card-rail) {
     --orb-size: calc(var(--orb-user-scale, 1) * clamp(200px, 52vmin, 1600px));
@@ -1241,7 +1283,6 @@ body {
     font-size: calc(30 * var(--mirror-scale));
   }
   .mirror-page .card-subtitle {
-    -webkit-line-clamp: 1;
     margin-top: calc(4 * var(--mirror-scale));
   }
   .mirror-page .card-description {
@@ -1258,6 +1299,35 @@ body {
   /* Une action attendue (activer la voix) passe avant les cartes complémentaires. */
   .mirror-stack:has(.mirror-hint) .mirror-card-rail-secondary {
     display: none;
+  }
+}
+
+/* Réserver une colonne de part et d’autre de l’invite pour les pastilles de présence. */
+@media (orientation: landscape) and (max-width: 760px) {
+  .mirror-footer:has(.mirror-status, .mirror-hint) {
+    grid-template-columns: minmax(0, 1fr) 40% minmax(0, 1fr);
+  }
+  .mirror-footer > .mirror-hint {
+    max-width: 100%;
+  }
+}
+
+/* Téléphone compact : garder la place pour la réponse et le bouton d’activation. */
+@media (max-height: 660px) {
+  .mirror-page {
+    --mirror-gap: 10px;
+    --mirror-edge: 12px;
+  }
+  .mirror-card-rail {
+    gap: 8px;
+  }
+  .mirror-stack,
+  .mirror-footer,
+  .mirror-hint {
+    gap: 6px;
+  }
+  .mirror-page:has(.mirror-ambient, .mirror-card-rail) {
+    --orb-size: calc(var(--orb-user-scale, 1) * clamp(150px, 45vmin, 240px));
   }
 }
 
@@ -1408,6 +1478,81 @@ body {
   }
 }
 
+/* Le contenu se replie par éléments entiers en fonction de la hauteur mesurée,
+   en portrait comme en paysage. Le statut d’un relevé périmé reste visible. */
+.mirror-page [data-omit] {
+  display: none !important;
+}
+.mirror-permanent[data-room='none'],
+.mirror-permanent:is([data-room='short'], [data-room='compact'], [data-room='minimal'])
+  .ambient-time,
+.mirror-permanent:is([data-room='short'], [data-room='compact'], [data-room='minimal'])
+  .ambient-items
+  > div:nth-child(n + 3),
+.mirror-permanent:is([data-room='compact'], [data-room='minimal'])
+  :is(.ambient-subtitle, .ambient-items > div:nth-child(n + 2)),
+.mirror-permanent[data-room='minimal'] .ambient-module:nth-child(n + 3) {
+  display: none;
+}
+.mirror-permanent:is([data-room='compact'], [data-room='minimal']) .ambient-value {
+  --value-max: calc(26 * var(--ambient-scale));
+}
+.mirror-page .card-body .card-value {
+  font-size: clamp(
+    var(--mirror-text-lead),
+    calc(100cqi / (max(1, var(--value-chars)) * 0.6)),
+    var(--card-value-max, calc(36 * var(--mirror-scale)))
+  );
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.mirror-page .display-card-secondary .card-value {
+  --card-value-max: calc(26 * var(--mirror-scale));
+}
+.mirror-page .card-body .card-value[data-size='long'] {
+  --card-value-max: calc(20 * var(--mirror-scale));
+  line-height: 1.3;
+}
+.mirror-page .display-card[data-dense] {
+  --card-padding: calc(12 * var(--mirror-scale)) calc(16 * var(--mirror-scale));
+  --card-value-max: calc(25 * var(--mirror-scale));
+  border-radius: calc(20 * var(--mirror-scale));
+}
+.display-card[data-dense] .card-heading::after {
+  display: none;
+}
+.display-card[data-dense] .card-kicker {
+  margin-bottom: 4px;
+}
+.display-card[data-dense]
+  :is(.card-source, .card-items, .card-value, .card-subtitle, .card-description) {
+  margin-top: 5px;
+}
+.display-card[data-dense] .card-items > div {
+  padding-block: 4px;
+}
+.display-card[data-dense] :is(h2, .card-description) {
+  -webkit-line-clamp: 2;
+}
+.display-card[data-dense] .card-source > span:first-child {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+.mirror-page .display-card[data-summary] {
+  --card-padding: calc(7 * var(--mirror-scale)) calc(12 * var(--mirror-scale));
+  border-radius: calc(16 * var(--mirror-scale));
+}
+.mirror-page
+  .display-card[data-summary]
+  :is(h2, .card-value, .card-description, .card-subtitle, dt, dd) {
+  -webkit-line-clamp: 1;
+  font-size: var(--mirror-text);
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

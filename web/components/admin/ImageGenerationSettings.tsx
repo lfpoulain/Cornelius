@@ -23,6 +23,7 @@ import {
   type OpenAIImageModel,
   type OpenAIImageQuality,
 } from '../../../shared/types';
+import { ServiceKey } from './Secrets';
 import { api } from '../../api';
 import { cn } from '@/lib/utils';
 import { Badge } from '../ui/badge';
@@ -228,15 +229,7 @@ function OpenAISteps({
         ) : unavailable ? (
           <p className="flex items-start gap-2 text-sm">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-300" aria-hidden="true" />
-            <span>
-              {unavailable}{' '}
-              <a
-                className="font-medium text-primary underline underline-offset-4"
-                href="#access/openai"
-              >
-                Vérifier la clé OpenAI dans Clés et accès
-              </a>
-            </span>
+            <span>{unavailable}</span>
           </p>
         ) : (
           <p className="flex items-center gap-2 text-sm">
@@ -244,6 +237,7 @@ function OpenAISteps({
             La clé OpenAI de Cornelius sert aussi aux images.
           </p>
         )}
+        {!blocked && <ServiceKey env="OPENAI_API_KEY" run={run} />}
         <p className="text-xs text-muted-foreground">
           OpenAI peut demander de vérifier votre organisation (platform.openai.com, rubrique
           Organization) avant d’autoriser ses modèles d’image.

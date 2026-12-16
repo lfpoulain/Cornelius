@@ -19,7 +19,7 @@ const download = (state: ModelDownload['state'], extra: Partial<ModelDownload> =
   ...extra,
 });
 
-test('vision : choisir ne télécharge rien, installer se confirme, progresse, échoue lisiblement puis s’active', async ({
+test('vision : un modèle unique, installation confirmée, reprise et activation', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -29,28 +29,20 @@ test('vision : choisir ne télécharge rien, installer se confirme, progresse, �
     modelId: VisionModel;
     device: VisionDevice;
     mode: VisionMode;
-    downloads: Partial<Record<VisionModel, ModelDownload>>;
+    downloads: Record<VisionModel, ModelDownload>;
   } = {
-    modelId: '450m',
+    modelId: '2b',
     device: 'auto',
     mode: 'scene',
-    // Les trois modèles sont fixés, quoi que contienne ce poste : un modèle déjà installé dans
-    // models/ ne doit pas changer le parcours.
-    downloads: {
-      '450m': download('missing'),
-      '1.6b': download('missing'),
-      '3b': download('present', { variant: 'gpu' }),
-    },
+    downloads: { '2b': download('missing') },
   };
   let socket: WebSocketRoute | undefined;
   let last: { status: DevicesStatus } | null = null;
   const patch = (status: DevicesStatus) => {
     const vision = status.perception.vision;
     Object.assign(vision, { modelId: fake.modelId, device: fake.device, mode: fake.mode });
-    vision.downloads = { ...vision.downloads!, ...fake.downloads } as Record<
-      VisionModel,
-      ModelDownload
-    >;
+    vision.downloads = fake.downloads;
+    vision.enabled = fake.mode !== 'off' && fake.downloads['2b'].state === 'ready';
   };
   const publish = () => {
     if (!last) return;
@@ -88,6 +80,7 @@ test('vision : choisir ne télécharge rien, installer se confirme, progresse, �
     const { device } = route.request().postDataJSON() as { device: VisionDevice };
     devices.push(device);
     fake.device = device;
+    if (device === 'cpu') fake.downloads['2b'] = download('missing');
     await route.fulfill({ json: { ok: true } });
     publish();
   });
@@ -103,37 +96,34 @@ test('vision : choisir ne télécharge rien, installer se confirme, progresse, �
   await page.getByRole('button', { name: 'Modules', exact: true }).click();
   const module = page.locator('#module-vision');
   await module.locator(':scope > summary').click();
-  await expect(module.locator(':scope > summary')).toContainText('Modèle léger');
+  await expect(module.locator(':scope > summary')).toContainText('Décrire la scène');
   await expect(module.locator(':scope > summary')).toContainText('À installer');
-  // Le nom des modèles reste secondaire ; le reste du vocabulaire technique est replié.
+  // Les détails techniques restent repliés.
   await expect(module.locator(':scope > summary')).not.toContainText('LFM');
   await expect(
     module.getByText(/Luna|GPT-Live|ONNX|VRAM|worker|perception/i).filter({ visible: true }),
   ).toHaveCount(0);
-  // Sans modèle installé, l’étape explique le prérequis et masque l’activation.
   const when = module.getByLabel('Quand regarder');
-  await expect(
-    module.getByText('Disponible une fois le modèle installé, à l’étape 2.'),
-  ).toBeVisible();
   await expect(when).toBeHidden();
-
-  await expect(module.getByRole('radio', { name: 'Léger', exact: true })).toBeChecked();
-  await module.getByRole('radio', { name: 'Équilibré', exact: true }).check();
+  await expect(module.getByRole('radio')).toHaveCount(0);
+  const install = module.getByRole('button', { name: 'Installer la vision…', exact: true });
+  const confirm = module.getByRole('group', { name: 'Installer la vision sur cet ordinateur ?' });
+  await install.click();
+  await expect(confirm).toContainText('LFM3-VL-2B');
+  await expect(confirm).toContainText('1,7 Go à 3,9 Go');
+  await confirm.getByRole('button', { name: 'Annuler' }).click();
+  await expect(confirm).toBeHidden();
   expect(models).toEqual([]);
-  await module.getByRole('button', { name: 'Installer « Équilibré »…', exact: true }).click();
-  const confirm = module.getByRole('group', { name: 'Installer « Équilibré » sur ce PC ?' });
-  await expect(confirm).toContainText('Environ 3,5 Go à télécharger');
-  expect(models).toEqual([]);
+  await install.click();
   await confirm.getByRole('button', { name: 'Installer', exact: true }).click();
-  await expect.poll(() => models).toEqual(['1.6b']);
-  const progress = module.getByRole('progressbar', {
-    name: 'Installation de « Équilibré » en cours…',
-  });
+  await expect.poll(() => models).toEqual(['2b']);
+  const progress = module.getByRole('progressbar', { name: 'Installation de la vision en cours…' });
   await expect(progress).toHaveAttribute('aria-valuenow', '75');
   await expect(module.getByText('Fichier 3 sur 9', { exact: true })).toBeVisible();
-  await expect(module.getByRole('radio', { name: 'Précis', exact: true })).toBeDisabled();
+  await module.getByText('Détails techniques', { exact: true }).click();
+  await expect(module.getByLabel('Calcul')).toBeDisabled();
 
-  fake.downloads['1.6b'] = download('failed', {
+  fake.downloads['2b'] = download('failed', {
     completed: 2,
     error: 'urllib.error.URLError: <urlopen error [Errno -3] Temporary failure in name resolution>',
   });
@@ -144,26 +134,23 @@ test('vision : choisir ne télécharge rien, installer se confirme, progresse, �
   await failure.getByRole('button', { name: 'Voir les détails', exact: true }).click();
   await expect(failure.getByText(/Temporary failure/)).toBeVisible();
   await failure.getByRole('button', { name: 'Réessayer', exact: true }).click();
-  await expect.poll(() => models).toEqual(['1.6b', '1.6b']);
-  fake.downloads['1.6b'] = download('ready', { completed: 9, variant: 'gpu' });
+  await expect.poll(() => models).toEqual(['2b', '2b']);
+  fake.downloads['2b'] = download('ready', { completed: 9, variant: 'gpu' });
   publish();
-  await expect(module.getByText('« Équilibré » est installé sur ce PC.')).toBeVisible();
+  await expect(module.getByText('GPU fp16', { exact: true })).toBeVisible();
   await expect(when.locator('option[value="scene"]')).toBeEnabled();
   await when.selectOption('tool');
   await expect.poll(() => modes).toEqual(['tool']);
 
-  // Un modèle déjà présent s’utilise sans nouvelle installation à confirmer.
-  await module.getByRole('radio', { name: 'Précis', exact: true }).check();
-  await module.getByRole('button', { name: 'Utiliser ce modèle', exact: true }).click();
-  await expect.poll(() => models).toEqual(['1.6b', '1.6b', '3b']);
-  fake.downloads['3b'] = download('ready', { completed: 9, variant: 'gpu' });
-  publish();
-  await expect(module.getByText('« Précis » est installé sur ce PC.')).toBeVisible();
-
-  // Le calcul reste dans les détails techniques.
-  await module.getByText('Détails techniques', { exact: true }).click();
+  // Le calcul est indépendant d’une installation, même quand les poids manquent.
   await module.getByLabel('Calcul').selectOption('cpu');
   await expect.poll(() => devices).toEqual(['cpu']);
+  await expect(install).toBeVisible();
+  await expect(when).toBeHidden();
+  await install.click();
+  await expect(confirm).toContainText('1,7 Go');
+  await expect(confirm).not.toContainText('3,9 Go');
+  expect(models).toEqual(['2b', '2b']);
   await page.screenshot({ path: `${screenshots}/vision-desktop.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(

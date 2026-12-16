@@ -25,6 +25,7 @@ export interface AppConfig {
    * défaut : un serveur compatible (réseau local) peut remplacer OpenAI pour la conversation.
    */
   liveBaseUrl?: string;
+  liveServerKey?: string;
   loginRateLimit?: number;
   meteoConceptToken?: string;
   primApiKey?: string;
@@ -150,6 +151,7 @@ export function loadConfig(): AppConfig & { port: number } {
     imageGenerationToken: process.env.CORNELIUS_IMAGE_GENERATION_TOKEN || undefined,
     triggerToken: process.env.CORNELIUS_TRIGGER_TOKEN?.trim() || undefined,
     liveBaseUrl: liveBaseUrl(process.env.CORNELIUS_LIVE_BASE_URL),
+    liveServerKey: process.env.CORNELIUS_LIVE_API_KEY?.trim() || undefined,
     meteoConceptToken: process.env.CORNELIUS_METEO_CONCEPT_TOKEN || undefined,
     primApiKey: process.env.CORNELIUS_PRIM_API_KEY || undefined,
     modulesDir: externalAddonsRoot(),

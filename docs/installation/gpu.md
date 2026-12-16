@@ -4,7 +4,7 @@ Cornelius fonctionne sans carte graphique. Deux fonctions facultatives en profit
 
 ## Ce qui profite d’un GPU
 
-- **La vision locale** (modèle LFM2.5-VL, calculé par ONNX Runtime) : Cornelius décrit plus vite ce qu’il voit, et les versions 1,6B et 3B deviennent utilisables.
+- **La vision locale** utilise LFM3-VL-2B avec ONNX Runtime. Une carte graphique compatible peut accélérer la description de la scène.
 - **La génération d’images** (calculée par PyTorch) : sans GPU, une image prend beaucoup de temps, surtout avec les gros modèles.
 
 Le processeur assure la détection et la reconnaissance des visages, la détection de la parole et le mot d’appel. La [conversation](../fonctionnalites/fournisseur-vocal.md) et l’[extraction des souvenirs](../fonctionnalites/memoire.md) utilisent les services choisis séparément dans l’administration.
@@ -19,7 +19,7 @@ Le processeur assure la détection et la reconnaissance des visages, la détecti
 | Radeon ou Ryzen AI, Windows | DirectML (`onnxruntime-directml`) | Composants ROCm SDK 7.2.1 d’AMD, puis PyTorch 2.9.1 ROCm (Python 3.12, pilote AMD Software: Adrenalin Edition 26.2.2 ou plus récent) |
 | GPU Intel, Windows | DirectML (`onnxruntime-directml`) | Processeur |
 | Ryzen AI, Debian ou Arch | Processeur | Processeur conseillé (`CORNELIUS_IMAGE_BACKEND=cpu`) : AMD ne documente ROCm pour les Ryzen AI que sur Ubuntu 24.04 |
-| Processeur seul | Processeur, graphes q4 | PyTorch pour processeur, lent pour les gros modèles |
+| Processeur seul | Processeur, encodeur q8 et décodeur q4 | PyTorch pour processeur, lent pour les gros modèles |
 
 Le NPU des processeurs Ryzen AI n’est pas utilisé par Cornelius.
 
@@ -34,7 +34,7 @@ L’option `--gpu` de `scripts/install-linux.sh` choisit le moteur ONNX Runtime 
 - `amd` : `onnxruntime-migraphx` publié par AMD pour ROCm 7.2.1. ROCm doit être installé avant (dossier `/opt/rocm`). Réservé aux Radeon dédiées : sur un Ryzen AI, gardez `--gpu cpu` ;
 - `cpu` : le moteur pour processeur seul.
 
-Le script télécharge ensuite la version de la vision adaptée au moteur trouvé : graphes fp16 pour un GPU, q4 pour le processeur. Pour changer de moteur plus tard, relancez-le avec la nouvelle option, par exemple :
+Le script télécharge ensuite la version de LFM3-VL-2B adaptée au moteur trouvé (fp16 pour un GPU, q8 et q4 pour le processeur). Pour passer ensuite au moteur NVIDIA avec systemd, relancez-le ainsi.
 
 ```sh
 scripts/install-linux.sh --gpu nvidia --systemd
@@ -68,21 +68,11 @@ Pour revenir au processeur, installez `onnxruntime==1.30.0` à la place. Redéma
 
 ### Régler et vérifier
 
-Dans l’administration, **Modules → Vision → Détails techniques → Calcul** propose trois choix :
-
-- « Automatique, carte graphique si disponible » (par défaut) ;
-- « Carte graphique (graphes fp16) » : le chargement échoue clairement si aucun moteur GPU n’est disponible ;
-- « Processeur (graphes q4) ».
+Dans **Modules → Vision → Détails techniques → Calcul**, laissez **Automatique** pour privilégier la carte graphique si elle est disponible. **Carte graphique** impose le moteur GPU. **Processeur** force le calcul sur le processeur. Si les fichiers de la version choisie manquent, cliquez sur **Installer la vision…** puis confirmez.
 
 Ce choix l’emporte sur la variable `CORNELIUS_VISION_DEVICE`, qui ne donne que la valeur de départ. Le moteur réellement utilisé s’affiche dans **État du système → Description de la scène**, par exemple « GPU CUDA », « GPU DirectML » ou « CPU ». Pour imposer un moteur ou choisir une carte parmi plusieurs, utilisez `CORNELIUS_VISION_PROVIDER` et `CORNELIUS_VISION_DEVICE_ID` (voir [Configuration](../reference/configuration.md)).
 
-Mémoire estimée par l’administration pour chaque version :
-
-| Version | Processeur (q4) | Carte graphique (fp16) |
-|---|---|---|
-| 450M, « Léger » | environ 1 Go | environ 1,5 Go |
-| 1,6B, « Équilibré » | environ 2,5 Go | environ 4 Go |
-| 3B, « Précis » | environ 4 Go | environ 7 Go |
+Prévoyez environ 1,7 Go sur le disque pour les fichiers du processeur ou 3,9 Go pour ceux de la carte graphique. La mémoire nécessaire pendant l’analyse dépend aussi de l’image et du moteur de calcul.
 
 ## Génération d’images
 
@@ -159,16 +149,15 @@ Ensuite :
 
 La Radeon 890M n’a pas de mémoire propre : elle partage les 32 Go avec le système, le navigateur, le serveur et la vision. Repères :
 
-- **Vision** : la version 450M sur le processeur. La 1,6B est possible mais plus lente ; la 3B est déconseillée.
+- Pour la **vision** sous Linux, choisissez **Processeur** et vérifiez le temps d’analyse dans **État du système → Description de la scène**.
 - **Images** : SDXL Turbo (environ 7 Go) ou SANA-Sprint 0.6B (environ 9 Go). FLUX.2 Klein 4B (environ 13 Go) peut tenir grâce au stockage FP8. Z-Image Turbo (environ 20 Go) est déconseillé.
 - **Sous Linux**, la carte peut emprunter de la mémoire au système, en plus de la réserve fixée dans le BIOS (« UMA Frame Buffer Size »). ROCm peut pourtant ne compter que cette réserve : si le générateur choisit le déchargement vers le processeur alors que la mémoire suffit, indiquez le budget dans `.env`, par exemple `CORNELIUS_IMAGE_VRAM_GB=14`, ou imposez tout en mémoire graphique avec `CORNELIUS_IMAGE_CPU_OFFLOAD=0`. Si le stockage FP8 échoue avec ROCm, ajoutez `CORNELIUS_IMAGE_FP8=0`.
 - **Sous Windows**, la réserve de la carte se règle dans AMD Software: Adrenalin Edition (« Variable Graphics Memory », jusqu’à 75 % de la mémoire). Avec 32 Go, une réserve de 16 Go laisse 16 Go au système et suffit pour SDXL Turbo, SANA-Sprint et FLUX.2 Klein en FP8.
 
 ## Conseils
 
-- Commencez sans GPU : la vision 450M sur le processeur suffit pour décrire une scène.
-- Quand Cornelius regarde à la demande, il attend la description 10 secondes au plus. Les versions 1,6B et 3B peuvent dépasser ce délai sur le processeur : choisissez-les seulement avec un GPU.
-- Si la vision et les images partagent la même carte, gardez la vision en 450M ou sur le processeur, et activez **Charger le modèle dès le démarrage** dans **Modules → Génération d’image** : la première image ne paie plus le chargement, mais la mémoire reste occupée en permanence.
+- Quand Cornelius regarde à la demande, il attend la description 10 secondes au plus. Si les réponses expirent souvent avec le processeur, essayez la carte graphique.
+- Si la vision et les images partagent la même carte et manquent de mémoire, essayez la vision sur le processeur ou désactivez **Charger le modèle dès le démarrage** dans **Modules → Génération d’image**.
 - La compatibilité ne dit rien de la vitesse. Mesurez sur votre machine : `npm run mesures` donne la durée médiane des analyses de la vision, et **État du système → Génération d’image** la dernière génération. Sur AMD, vérifiez aussi la mémoire réellement disponible pour la carte.
 
 ## Voir aussi

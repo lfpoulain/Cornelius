@@ -479,9 +479,12 @@ export class ModuleStore {
     return null;
   }
 
-  /** Installé depuis un dépôt ? Pour proposer « Désinstaller » à côté du module. */
-  isManaged(moduleId: string): boolean {
-    return this.state.installed.some((install) => install.id === moduleId);
+  /** Une réinstallation du même nom depuis un autre dépôt ne réactive pas l'ancien module. */
+  isLoadedInstall(moduleId: string): boolean {
+    const repository = this.bootRepositories.get(moduleId);
+    return this.state.installed.some(
+      (install) => install.id === moduleId && install.repository === repository,
+    );
   }
 
   view(): ModuleStoreView {

@@ -1,12 +1,15 @@
 # Le fournisseur vocal
 
-Pour une première conversation, choisissez un seul service dans **Voix et modèles → Voix de Cornelius**. La détection du [mot d’appel](mot-d-appel.md) fonctionne sur l’ordinateur du miroir. Elle ne demande ni service vocal supplémentaire ni empreinte.
+Pour une première conversation, ouvrez **Modèle de conversation → Voix de Cornelius**. Un seul service suffit. La détection du [mot d’appel](mot-d-appel.md) fonctionne sur l’ordinateur du miroir. Elle ne demande ni service vocal supplémentaire ni empreinte.
 
 ## Choisir le fournisseur
 
-1. Terminez la conversation en cours. Dans **Fournisseur de la conversation**, choisissez le service à utiliser.
-2. Avec **Localive**, suivez [les étapes ci-dessous](#utiliser-localive). Pour les autres services, si la clé manque, saisissez-la dans la même carte et cliquez sur **Enregistrer**. Une clé enregistrée reste disponible même si vous annulez le changement de fournisseur. Pour la remplacer ou l’effacer, ouvrez **Clés et accès → Clés et jetons**.
-3. En cas de changement, cliquez sur **Utiliser** suivi du nom du service. Le choix précédent reste actif jusqu’à cette validation. Sélectionnez ensuite la voix si le service le permet.
+1. Terminez la conversation en cours. Choisissez **Distant** pour un service tiers ou **Local / personnalisé** pour votre serveur.
+2. Dans **Fournisseur de la conversation**, choisissez le service à utiliser. Cornelius affiche uniquement les accès de ce service.
+3. Pour un service distant, saisissez sa clé et cliquez sur **Enregistrer**. En cas de changement, validez avec **Utiliser** suivi du nom du service. Pour votre serveur, suivez les étapes [Localive](#utiliser-localive) ou [Serveur compatible Live](#si-vous-hébergez-un-serveur).
+4. Sélectionnez la voix si le service le permet. La carte permet aussi de remplacer ou d’effacer une clé. Les clés des services déjà configurés restent accessibles dans **Clés et accès → Clés et jetons**.
+
+Le choix précédent reste actif jusqu’à la validation. Une clé déjà enregistrée reste disponible même si vous annulez le changement de fournisseur.
 
 | Service | Clé à renseigner | Voix |
 | --- | --- | --- |
@@ -14,6 +17,7 @@ Pour une première conversation, choisissez un seul service dans **Voix et modè
 | Mistral · Voxtral 3 | Clé Mistral avec accès à Voice Agents | Marie |
 | xAI · Grok Voice | Clé xAI | Au choix dans **Voix de Grok** |
 | Localive | Jeton Localive si le serveur le demande | Les deux voix choisies sur votre serveur |
+| Serveur compatible Live | Clé dédiée au serveur | Voix demandée au serveur, selon son catalogue |
 
 Les choix s’appliquent à la prochaine conversation. Cornelius ne change jamais de fournisseur vocal tout seul. **Bloquer les services IA** suspend la conversation, les annonces vocales, la détection des modèles de ces services et les extractions de souvenirs, y compris vers un serveur personnalisé.
 
@@ -21,31 +25,37 @@ Chez OpenAI, Cornelius demande désormais `gpt-live-1.1`. Vous gardez votre clé
 
 ## Utiliser Localive
 
-1. Dans **Fournisseur de la conversation**, choisissez directement **Localive**. L’adresse proposée est `http://127.0.0.1:8787/v1`. Si Localive se trouve sur un autre ordinateur, utilisez son adresse réseau, accessible depuis Cornelius et le navigateur du miroir. Le suffixe `/v1` est facultatif.
-2. Si le serveur exige une authentification, ouvrez **Jeton Localive** et enregistrez son jeton dédié. Sinon, laissez ce volet fermé. Cornelius utilise uniquement `LOCALIVE_API_KEY` pour ce choix. Vérifiez l’adresse avant de tester ou d’enregistrer, car ces deux opérations lui envoient le jeton configuré. En HTTP il circule en clair.
+1. Dans **Local / personnalisé**, choisissez **Localive**. L’adresse proposée est `http://127.0.0.1:8787/v1`. Si Localive se trouve sur un autre ordinateur, utilisez son adresse réseau, accessible depuis Cornelius et le navigateur du miroir. Le suffixe `/v1` est facultatif.
+2. Si le serveur exige une authentification, ouvrez **Jeton Localive** et saisissez son jeton dédié. Sinon, laissez ce volet fermé. Vérifiez l’adresse avant de tester ou d’enregistrer, car ces deux opérations lui envoient le jeton saisi. En HTTP il circule en clair.
 3. **Vérifier la connexion** lit les informations du serveur sans ouvrir de conversation. Choisissez une voix par son nom, par exemple Ninon ou Lucien. Si le serveur ne publie pas les noms, choisissez la voix féminine ou masculine. Les deux voix se règlent dans Localive.
-4. Cliquez sur **Utiliser Localive**. Si le serveur refuse l’accès ou annonce que son moteur démarre, le fournisseur précédent reste actif. Vous pourrez ensuite modifier l’adresse ou la voix avec **Enregistrer**.
+4. Cliquez sur **Utiliser Localive**. Si le serveur refuse l’accès ou annonce que son moteur démarre, le fournisseur précédent garde son adresse et son jeton. Vous pourrez ensuite modifier l’adresse, la voix ou le jeton avec **Enregistrer**.
+
+**Changer de serveur.** Saisissez d’abord la nouvelle adresse puis son jeton si nécessaire. Modifier l’adresse efface la saisie du jeton. Le nouveau serveur ne reçoit jamais celui du précédent. Vous pouvez vérifier la connexion puis annuler sans modifier la configuration enregistrée. Après validation, la nouvelle adresse et son accès remplacent les précédents. Si vous avez défini `LOCALIVE_API_KEY` dans le fichier `.env`, ce jeton reste réservé à l’adresse de Localive enregistrée à sa première lecture.
 
 **Attendre la réponse avant de réécouter** évite qu’une conversation voisine remplace votre question pendant la recherche. Dès que la réponse commence, vous pouvez l’interrompre. Cette option ne filtre pas les personnes par leur voix.
 
 Les [annonces de Home Assistant](home-assistant.md) sont indisponibles avec ce choix. La version vérifiée de Localive fournit la conversation Live sans route de synthèse de texte seul. Cornelius ne transfère pas ces annonces à un autre service.
 
-**Vous utilisiez déjà Localive via OpenAI → Serveur Live ?** L’ancienne adresse et sa clé restent en place. Pour séparer les accès, choisissez **Localive** et renseignez son adresse et son jeton si nécessaire. Avant de revenir à OpenAI, contrôlez **Serveur Live** et la destination de sa clé. Les réglages de mémoire et d’images sont indépendants.
+**Vous utilisiez déjà Localive via OpenAI → Serveur Live ?** L’ancienne adresse apparaît dans **Serveur compatible Live**. Pour récupérer les noms des voix et séparer les accès, choisissez **Localive** et renseignez son adresse et son jeton si nécessaire. Vérifiez la clé OpenAI avant de revenir au service distant.
 
 ## Si vous hébergez un serveur
 
-- **Pour parler**, ouvrez le choix Live puis **Serveur Live**. Ce réglage avancé concerne les autres serveurs compatibles avec le protocole Live. Il s’applique aussi à la délégation et à la synthèse des annonces avec ce fournisseur. **Réglages avancés** permet de choisir comment déléguer les recherches et les actions. Les anciennes connexions Localive conservent le choix par genre.
-- **Pour extraire des souvenirs**, ouvrez **Extraction des souvenirs** et choisissez le serveur personnalisé. Il utilise sa propre adresse, son modèle et la clé `CUSTOM_OPENAI_API_KEY`. Un serveur de texte compatible OpenAI ne suffit pas pour la voix. Voir [La mémoire](memoire.md#qui-lit-la-conversation).
+1. Dans **Local / personnalisé**, choisissez **Serveur compatible Live**. Le serveur doit comprendre le protocole vocal GPT Live. Une API de texte seule ne suffit pas.
+2. Dans **Serveur Live**, indiquez son adresse complète avec `/v1`. Vérifiez l’adresse, car ce serveur reçoit le son, les demandes et la clé de conversation. En HTTP, la clé circule en clair.
+3. Saisissez une **Clé du serveur Live** dédiée à cette adresse. Si le serveur accepte les connexions sans authentification, saisissez une valeur fictive d’au moins huit caractères. Cliquez sur **Utiliser ce serveur**, ou sur **Enregistrer** pour modifier un serveur actif. Changer d’adresse demande une nouvelle clé.
+4. Vérifiez la voix. **Réglages avancés** permet de choisir le modèle chargé des recherches et des actions. Le serveur reçoit aussi les demandes de synthèse des annonces.
 
-**Vérifiez l’adresse avant d’enregistrer.** Dans le réglage **Serveur Live** d’OpenAI, l’adresse choisie reçoit le son et la valeur de `OPENAI_API_KEY`. Utilisez une clé destinée à ce serveur ou une valeur factice d’au moins huit caractères s’il n’en exige aucune. Les fonctions mémoire et images réglées sur OpenAI continuent de contacter OpenAI avec cette même clé. Pour une installation locale, vérifiez ces choix séparément.
+Pour revenir au service officiel, choisissez **Distant → OpenAI · GPT Live** et vérifiez sa clé avant de cliquer sur **Utiliser OpenAI**. Cette sélection prime sur l’adresse du fichier `.env`. Cornelius garde l’adresse du serveur personnel pour un retour ultérieur.
 
-L’adresse enregistrée dans l’administration passe avant `CORNELIUS_LIVE_BASE_URL` du fichier `.env`. Vider le champ rétablit celle du fichier ou, à défaut, OpenAI. Pour utiliser OpenAI malgré une adresse dans le fichier, enregistrez `https://api.openai.com/v1`. Voir [Configuration](../reference/configuration.md).
+**Installations existantes.** Si vous aviez enregistré à la fois l’adresse du serveur et la clé OpenAI dans l’administration, un avertissement signale l’accès partagé conservé après la mise à jour. Enregistrez une clé dédiée dans **Clé du serveur Live** avant de modifier la clé OpenAI. Une nouvelle clé OpenAI ne sera jamais transmise automatiquement à l’ancienne adresse. Si vous utilisez `.env`, renseignez `CORNELIUS_LIVE_BASE_URL` et `CORNELIUS_LIVE_API_KEY` ensemble. La clé `OPENAI_API_KEY` du fichier reste réservée à OpenAI. Voir [Configuration](../reference/configuration.md).
+
+**Pour extraire des souvenirs**, ouvrez **Extraction des souvenirs** et choisissez le serveur personnalisé. Il utilise sa propre adresse, son modèle et la clé `CUSTOM_OPENAI_API_KEY`. Vérifiez aussi les réglages des images si vous souhaitez tout traiter en local. Voir [La mémoire](memoire.md#qui-lit-la-conversation).
 
 ## Ce que change Mistral
 
 - **Voix et écoute.** Voxtral transcrit et parle en français, avec la voix Marie. Le choix de la voix GPT-Live ne s’applique pas.
 - **Réponses et outils.** Mistral Small répond et appelle les mêmes outils que GPT-Live : modules, commandes, Home Assistant, agents Hermes, cartes, mémoire, e-mail. Ces outils restent exécutés par Cornelius, avec les mêmes autorisations et confirmations.
-- **Mémoire.** Changer de voix laisse intact le choix dans **Voix et modèles → Extraction des souvenirs**. Une installation mise à jour peut avoir conservé Mistral. Voir [La mémoire](memoire.md).
+- **Mémoire.** Changer de voix laisse intact le choix dans **Modèle de conversation → Extraction des souvenirs**. Une installation mise à jour peut avoir conservé Mistral. Voir [La mémoire](memoire.md).
 - **Images.** La génération d’images « Avec OpenAI » garde la clé OpenAI.
 - **Recherche web.** Elle est faite par Mistral. Les sources s’affichent sur la carte quand Mistral les renvoie ; aucun lien n’est déduit du texte de sa réponse.
 - **Délégation.** La délégation des recherches et actions, dans **Réglages avancés**, ne concerne que le choix Live.
@@ -60,7 +70,7 @@ Vérifiez la [tarification de votre compte Mistral](https://docs.mistral.ai/infe
 - si une trame audio se perd, la conversation continue. Après trois échecs d’envoi consécutifs, Cornelius ferme la session. Vérifiez la connexion avant de recommencer.
 - à la fermeture, Cornelius demande la suppression de la session chez Mistral, y compris pour une ouverture interrompue.
 
-La carte **Voix et modèles → Temps de conversation** compte les minutes passées avec Mistral et, si vous saisissez son prix par minute, en estime le coût. Les estimations excluent les outils, les recherches et les services OpenAI. Fixez vos limites sur le compte du fournisseur.
+La carte **Modèle de conversation → Temps de conversation** compte les minutes passées avec Mistral et, si vous saisissez son prix par minute, en estime le coût. Les estimations excluent les outils, les recherches et les services OpenAI. Fixez vos limites sur le compte du fournisseur.
 
 ## Limites de Mistral
 

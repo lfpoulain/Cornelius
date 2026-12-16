@@ -9,12 +9,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "perception"))
-from download_models import resolve_model_selector, resolve_variant, fetch, verify_file, verify_license
+from download_models import resolve_variant, fetch, verify_file, verify_license
 
 
 class ModelSelectorTests(unittest.TestCase):
-    ids = {"450m", "1.6b", "3b"}
-
     def test_cli_help_starts_without_loading_or_downloading_models(self):
         result = subprocess.run(
             [sys.executable, str(Path(__file__).resolve().parents[2] / "perception" / "download_models.py"), "--help"],
@@ -23,16 +21,14 @@ class ModelSelectorTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--model", result.stdout)
 
-    def test_known_selector_is_returned(self):
-        self.assertEqual(resolve_model_selector("1.6b", self.ids), "1.6b")
-
-    def test_unknown_selector_falls_back_to_none(self):
-        self.assertIsNone(resolve_model_selector("1.66b", self.ids))
-        self.assertIsNone(resolve_model_selector("", self.ids))
-
-    def test_non_string_unknown_is_rejected(self):
-        self.assertIsNone(resolve_model_selector(None, self.ids))
-        self.assertIsNone(resolve_model_selector({}, self.ids))
+    def test_unknown_selector_fails_before_download(self):
+        import download_models
+        with patch("sys.argv", ["download_models.py", "--model", "unknown"]), \
+                patch("download_models.fetch") as download, patch("sys.stderr", io.StringIO()):
+            with self.assertRaises(SystemExit) as failure:
+                download_models.main()
+            self.assertEqual(failure.exception.code, 2)
+            download.assert_not_called()
 
     def test_auto_prefers_a_supported_gpu_and_falls_back_to_cpu(self):
         self.assertEqual(resolve_variant("auto", ["CUDAExecutionProvider"]), "gpu")
@@ -40,16 +36,18 @@ class ModelSelectorTests(unittest.TestCase):
         self.assertEqual(resolve_variant("cpu", ["CUDAExecutionProvider"]), "cpu")
         self.assertEqual(resolve_variant("gpu", ["CPUExecutionProvider"]), "gpu")
 
-    def test_3b_gpu_manifest_contains_every_vision_encoder_sidecar(self):
+    def test_gpu_manifest_contains_every_decoder_sidecar(self):
         manifest = json.loads(
             (Path(__file__).resolve().parents[2] / "perception" / "models.json").read_text(
                 encoding="utf-8"
             )
         )
-        model = next(entry for entry in manifest if entry.get("id") == "3b")
-        names = {entry["name"] for entry in model["gpuFiles"]}
+        models = [entry for entry in manifest if "id" in entry]
+        self.assertEqual([model["id"] for model in models], ["2b"])
+        names = {entry["name"] for entry in models[0]["gpuFiles"]}
+        self.assertIn("decoder_fp16.onnx_data", names)
+        self.assertIn("decoder_fp16.onnx_data_1", names)
         self.assertIn("vision_encoder_fp16.onnx_data", names)
-        self.assertIn("vision_encoder_fp16.onnx_data_1", names)
 
 
 class DownloadIntegrityTests(unittest.TestCase):
@@ -89,9 +87,9 @@ class DownloadIntegrityTests(unittest.TestCase):
 
 class LicenseTests(unittest.TestCase):
     def test_missing_license_names_the_model_and_its_page_without_failing(self):
-        url = "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/abc/LICENSE"
+        url = "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/abc/LICENSE"
         with tempfile.TemporaryDirectory() as root:
-            directory = Path(root) / "lfm2.5-vl-450m"
+            directory = Path(root) / "lfm3-vl-2b"
             directory.mkdir()
             stderr = io.StringIO()
             with patch("download_models.urlopen", side_effect=OSError("HTTP Error 404: Not Found")), \
@@ -99,9 +97,9 @@ class LicenseTests(unittest.TestCase):
                 verify_license(directory, url)
             self.assertFalse((directory / "LICENSE").exists())
         message = stderr.getvalue()
-        self.assertIn("lfm2.5-vl-450m", message)
+        self.assertIn("lfm3-vl-2b", message)
         self.assertIn("bien installé", message)
-        self.assertIn("https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX ", message)
+        self.assertIn("https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX ", message)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,9 @@
 """Download pinned, checksummed upstream models and their licenses.
 
-The LFM vision models ship two graph sets: q4 for the CPU and fp16 for a GPU.
+LFM3-VL-2B ships two graph sets: q8/q4 for the CPU and fp16 for a GPU.
 The default --device auto selects fp16 when ONNX Runtime exposes a supported
 GPU provider, otherwise q4. --device cpu|gpu forces either variant.
---model picks which LFM variant to fetch (450m, 1.6b, 3b), defaulting to 450m; the
-face/VAD models are downloaded unless --vision-only is used.
+The face/VAD models are downloaded unless --vision-only is used.
 """
 import argparse
 import hashlib
@@ -95,21 +94,6 @@ def verify_license(directory, url):
     save_license(directory / "LICENSE", directory.name, url)
 
 
-def resolve_model_selector(requested, known_ids):
-    """Valide le sélecteur LFM : retourne l'id à télécharger, ou None si inconnu
-    (les modèles de base restent téléchargés dans tous les cas)."""
-    if not isinstance(requested, str) or requested not in known_ids:
-        print(
-            "Modèle de vision inconnu : '"
-            + str(requested)
-            + "'. Choisissez parmi "
-            + ", ".join(sorted(str(id) for id in known_ids))
-            + ". Les modèles de base restent téléchargés."
-        )
-        return None
-    return requested
-
-
 def resolve_variant(device, available=None):
     """Return the graph variant for a persisted device preference."""
     if device == "cpu":
@@ -145,11 +129,12 @@ def main():
     )
     parser.add_argument(
         "--model",
-        default=os.getenv("CORNELIUS_VISION_MODEL", "450m"),
-        help="Variante LFM à télécharger : 450m (défaut), 1.6b ou 3b.",
+        default="2b",
+        choices=["2b"],
+        help="Modèle de vision LFM3-VL-2B.",
     )
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--vision-only", action="store_true", help="Installe uniquement le modèle LFM sélectionné.")
+    selection.add_argument("--vision-only", action="store_true", help="Installe uniquement LFM3-VL-2B.")
     selection.add_argument("--no-vision", action="store_true",
                            help="Installe les seuls modèles de base, sans vision (Raspberry Pi).")
     parser.add_argument("--voice", action="store_true",
@@ -165,11 +150,8 @@ def main():
     target = ROOT / "models"
     target.mkdir(exist_ok=True)
     manifest = json.loads((ROOT / "perception" / "models.json").read_text())
-    directory_models = [model for model in manifest if "files" in model or "gpuFiles" in model]
-    known_ids = {model.get("id") for model in directory_models}
-    if args.vision_only and args.model not in known_ids:
-        parser.error("Modèle de vision inconnu.")
-    args.model = None if args.no_vision else resolve_model_selector(args.model, known_ids)
+    if args.vision_only and not any(m.get("id") == args.model for m in manifest):
+        parser.error("Modèle de vision absent du manifeste.")
     for model in manifest:
         # Le modèle de la voix ne vient qu'avec --voice (installé avec requirements-voice.txt) :
         # il ne se télécharge pas avec les modèles de base. Et --voice ne prend que lui.
@@ -186,8 +168,7 @@ def main():
         if args.voice:
             continue
         if "files" in model or "gpuFiles" in model:
-            # Seul le modèle LFM sélectionné ; visages/VAD gérés plus bas.
-            if args.model is None or model.get("id") != args.model:
+            if args.no_vision or model.get("id") != args.model:
                 continue
             directory = target / model["name"]
             directory.mkdir(exist_ok=True)

@@ -54,7 +54,7 @@ import { SessionController } from './controller.js';
 import { DEFAULT_ADMIN_PASSWORD, type AppConfig } from './config.js';
 import { LiveTransport } from './live/transport.js';
 import { ModelDiscoveryCancelled } from './provider-models.js';
-import { liveBaseUrlError } from '../shared/live-endpoint.js';
+import { LIVE_SERVER_KEY, liveBaseUrlError } from '../shared/live-endpoint.js';
 import { PerceptionBridge } from './perception.js';
 import { ModelDownloads, type ModelLauncher } from './model-downloads.js';
 import { VisionBridge } from './vision.js';
@@ -219,6 +219,7 @@ export async function createApp(
     secrets: [
       config.openaiKey ?? '',
       config.localiveKey ?? '',
+      config.liveServerKey ?? '',
       process.env.MISTRAL_API_KEY ?? '',
       process.env.XAI_API_KEY ?? '',
       process.env.CUSTOM_OPENAI_API_KEY ?? '',
@@ -264,9 +265,23 @@ export async function createApp(
       conseil: 'Le changer dans l’administration, Clés et accès.',
     });
   // Clés des fournisseurs et jetons des modules : administration prioritaire sur .env.
+  const preferences = new SessionPreferences(db);
+  const localiveEnvUrl = config.localiveKey ? preferences.bindLocaliveEnv() : undefined;
+  const localiveEnvKey = (url: string) => (url === localiveEnvUrl ? config.localiveKey : undefined);
   const envSecrets: Record<string, string | undefined> = {
     OPENAI_API_KEY: config.openaiKey,
-    LOCALIVE_API_KEY: config.localiveKey,
+    get LOCALIVE_API_KEY() {
+      return localiveEnvKey(preferences.getLocalive().baseUrl);
+    },
+    // Une clé définie dans le fichier .env ne quitte jamais le serveur de ce même fichier.
+    get [LIVE_SERVER_KEY]() {
+      const account = preferences.getLiveAccount();
+      return config.liveBaseUrl &&
+        (account?.url ?? (preferences.getLiveBaseUrl() || config.liveBaseUrl)) ===
+          config.liveBaseUrl
+        ? config.liveServerKey
+        : undefined;
+    },
     CUSTOM_OPENAI_API_KEY: process.env.CUSTOM_OPENAI_API_KEY,
     CORNELIUS_METEO_CONCEPT_TOKEN: config.meteoConceptToken,
     CORNELIUS_PRIM_API_KEY: config.primApiKey,
@@ -281,7 +296,6 @@ export async function createApp(
   const openaiKey = () => secretStore.get('OPENAI_API_KEY');
   const customKey = () => secretStore.get('CUSTOM_OPENAI_API_KEY');
   const eraser = new PersonalDataEraser(db, config.databasePath, logs);
-  const preferences = new SessionPreferences(db);
   normalizeOpening(preferences);
   const personality = new PersonalityRepository(db);
   const addonInstances = new AddonRepository(db);
@@ -344,6 +358,7 @@ export async function createApp(
   // Jetons déclarés par les modules : nom lu par le module, variable de .env, module.
   // Les secrets du cœur ne sont jamais prêtés à un module.
   const reservedSecrets = new Set([
+    LIVE_SERVER_KEY,
     'OPENAI_API_KEY',
     'MISTRAL_API_KEY',
     'XAI_API_KEY',
@@ -362,6 +377,10 @@ export async function createApp(
         .map((secret) => [secret.name, { ...secret, addon }] as const),
     ),
   );
+  // Un module désinstallé reste en mémoire jusqu’au redémarrage. Retirer ses champs
+  // et refuser immédiatement toute nouvelle saisie, même depuis une page déjà ouverte.
+  const moduleInstalled = (id: string) =>
+    addonOrigins.get(id) !== 'repository' || !!moduleStore?.isLoadedInstall(id);
   const addonSecret = (name: string, instanceId?: string) => {
     const secret = addonSecrets.get(name);
     if (!secret) return undefined;
@@ -557,7 +576,7 @@ export async function createApp(
       ? 'Connexions IA bloquées par l’administration'
       : voiceAvailable
         ? 'Fournisseur vocal configuré pour la prochaine conversation'
-        : `Clé ${voiceProviderName(initialProvider)} absente`,
+        : `Clé ${usesCompatibleServer() ? 'du serveur Live' : voiceProviderName(initialProvider)} absente`,
   );
   const voiceUsage = new VoiceUsage(
     db,
@@ -582,6 +601,7 @@ export async function createApp(
     openaiKey: !!initialKey,
     mistralKey: !!secretStore.get('MISTRAL_API_KEY'),
     voiceKey: voice.available(),
+    compatibleLive: usesCompatibleServer() || undefined,
   });
   const screensaver = new ScreensaverLibrary(
     db,
@@ -617,9 +637,9 @@ export async function createApp(
     const unsupported =
       id === 'localive'
         ? LOCALIVE_ANNOUNCE_UNAVAILABLE
-        : secretStore.get(voiceProviderKey(id))
+        : voice.key(id)
           ? null
-          : `Clé ${voiceProviderName(id)} absente : le fournisseur vocal choisi ne peut pas lire l’annonce.`;
+          : `Clé ${usesCompatibleServer() ? 'du serveur Live' : voiceProviderName(id)} absente : le fournisseur vocal choisi ne peut pas lire l’annonce.`;
     return { id, unsupported };
   };
   const announcer = new Announcer({
@@ -633,7 +653,7 @@ export async function createApp(
       const id = preferences.getVoiceProvider();
       return synthesizeAnnouncement(text, {
         provider: id,
-        key: secretStore.get(voiceProviderKey(id)),
+        key: voice.key(id),
         liveBaseUrl: voice.endpoint().effectiveBaseUrl,
         liveVoice: controller.getSpeechVoice(),
         xaiVoice: preferences.getXaiVoice(),
@@ -678,8 +698,11 @@ export async function createApp(
     logs.addSecret(value);
     if (['OPENAI_API_KEY', 'CUSTOM_OPENAI_API_KEY', 'MISTRAL_API_KEY'].includes(name))
       homeSelector.cancel();
-    if (name === 'OPENAI_API_KEY') {
+    if (name === 'OPENAI_API_KEY' || name === LIVE_SERVER_KEY) {
+      voice.retireLegacyKey();
       voice.models.clear();
+    }
+    if (name === 'OPENAI_API_KEY') {
       openaiImageCreator = value ? makeImageCreator(value) : null;
       controller.setSetup({ openaiKey: !!value });
     }
@@ -688,7 +711,13 @@ export async function createApp(
       if (!options.memoryExtractor) memory.setExtractor(configuredMemoryExtractor());
     }
     if (name === 'LOCALIVE_API_KEY') voice.cancelLocalive();
-    if (name === voiceProviderKey(voice.provider)) live.setGateway(voice.gateway());
+    if (
+      name === voiceProviderKey(voice.provider) ||
+      (voice.provider === 'openai' && name === LIVE_SERVER_KEY)
+    ) {
+      live.setGateway(voice.gateway());
+      controller.setSetup({ voiceKey: voice.available() });
+    }
     if (name === 'OPENAI_API_KEY' || name === 'MISTRAL_API_KEY' || name === 'XAI_API_KEY') {
       if (!options.memoryExtractor) memory.setExtractor(configuredMemoryExtractor());
       controller.setSetup({
@@ -805,6 +834,15 @@ export async function createApp(
       },
     };
   };
+  const downloads: ModelDownloads = new ModelDownloads(
+    () => broadcastDevices(),
+    () => {
+      vision.modelInstalled();
+      perception.syncCamera();
+    },
+    undefined,
+    options.modelLauncher,
+  );
   const vision = new VisionBridge(
     db,
     controller,
@@ -815,15 +853,11 @@ export async function createApp(
     undefined,
     (name, details) =>
       logs.write(name === 'vision_echec' ? 'warn' : 'info', 'mesure', name, details),
+    () => downloads.isInstalled(),
   );
+  downloads.setDevice(vision.snapshot().device);
   // Raspberry Pi : la description de la scène est trop lourde, seule la reconnaissance reste.
   if (config.machine?.small) vision.restrict(smallMachineReason(config.machine));
-  const downloads = new ModelDownloads(
-    () => broadcastDevices(),
-    (model) => vision.modelInstalled(model),
-    undefined,
-    options.modelLauncher,
-  );
   imageGenerationRuntime = new ImageGenerationRuntime(
     imageGeneration,
     () => broadcastDevices(),
@@ -1221,6 +1255,7 @@ export async function createApp(
     core: coreUpdater,
     coreVersion,
     instances: addonInstances,
+    secrets: secretStore,
     requireAdmin,
   });
   registerAddons(app, {
@@ -1232,6 +1267,11 @@ export async function createApp(
     logs,
     secrets: secretStore,
     rejectedAddons: rejected,
+    moduleInstalled,
+    canConfigureSecret: (id, name, env) => {
+      const declared = addonSecrets.get(name);
+      return declared?.addon.id === id && declared.env === env && moduleInstalled(id);
+    },
     requireAdmin,
     onChanged: () => {
       ambient.tick();
@@ -1468,6 +1508,8 @@ export async function createApp(
   });
   /** Clés connues des fournisseurs, puis jetons des modules. Jamais leur valeur. */
   function secretViews() {
+    const boundUrl = preferences.getLiveAccount()?.url;
+    const localiveUrl = preferences.getLocalive().baseUrl;
     const describe = (env: string) => ({
       env,
       configured: !!secretStore.get(env),
@@ -1501,11 +1543,22 @@ export async function createApp(
       },
       {
         ...describe('LOCALIVE_API_KEY'),
+        boundUrl: localiveUrl,
+        envUrl: localiveEnvUrl,
         group: 'providers' as const,
         label: 'Jeton Localive',
-        usedBy: 'Serveur Localive',
+        usedBy: localiveUrl,
         url: null,
         note: 'Facultatif. Uniquement si votre serveur Localive demande un jeton.',
+      },
+      {
+        ...describe(LIVE_SERVER_KEY),
+        boundUrl,
+        group: 'providers' as const,
+        label: 'Clé du serveur Live',
+        usedBy: boundUrl || 'Serveur de conversation compatible',
+        url: null,
+        note: 'Réservée au serveur de conversation personnalisé.',
       },
       {
         ...describe('CUSTOM_OPENAI_API_KEY'),
@@ -1517,7 +1570,7 @@ export async function createApp(
       },
       {
         ...describe(MAIL_PASSWORD_SECRET),
-        group: 'providers' as const,
+        group: 'modules' as const,
         label: 'Mot de passe SMTP',
         usedBy: 'Envoi par e-mail',
         url: null,
@@ -1525,14 +1578,18 @@ export async function createApp(
       },
       {
         ...describe(TRIGGER_TOKEN_SECRET),
-        group: 'providers' as const,
+        group: 'modules' as const,
         label: 'Jeton de déclenchement',
         usedBy: 'Home Assistant : POST /api/trigger/start et /api/announce',
         url: null,
         note: 'Obligatoire pour les annonces. Facultatif pour démarrer une conversation depuis le réseau local. Si un jeton est configuré, Home Assistant doit l’envoyer dans l’en-tête Authorization: Bearer pour les deux appels.',
       },
       ...[
-        ...new Map([...addonSecrets.values()].map((secret) => [secret.env, secret])).values(),
+        ...new Map(
+          [...addonSecrets.values()]
+            .filter(({ addon }) => moduleInstalled(addon.id))
+            .map((secret) => [secret.env, secret]),
+        ).values(),
       ].map((secret) => ({
         ...describe(secret.env),
         group: 'modules' as const,
@@ -1593,22 +1650,32 @@ export async function createApp(
   app.get('/api/admin/secrets', { preHandler: requireAdmin }, async () => ({
     secrets: secretViews(),
   }));
-  app.put<{ Params: { env: string }; Body: { value?: unknown } }>(
+  const wrongServer = (name: string, url: unknown) =>
+    (name === LIVE_SERVER_KEY && (!url || url !== preferences.getLiveAccount()?.url)) ||
+    (name === 'LOCALIVE_API_KEY' && url !== preferences.getLocalive().baseUrl);
+  const changedServer = {
+    error: 'Le serveur a changé. Rechargez la page avant de modifier son accès.',
+  };
+  app.put<{ Params: { env: string }; Body: { value?: unknown; boundUrl?: unknown } }>(
     '/api/admin/secrets/:env',
     { preHandler: requireAdmin },
     async (request, reply) => {
       if (!knownSecret(request.params.env)) return reply.code(404).send({ error: 'Clé inconnue.' });
+      if (wrongServer(request.params.env, request.body?.boundUrl))
+        return reply.code(409).send(changedServer);
       const error = secretValueError(request.body?.value);
       if (error) return reply.code(400).send({ error });
       secretStore.set(request.params.env, String(request.body!.value));
       return { secrets: secretViews() };
     },
   );
-  app.delete<{ Params: { env: string } }>(
+  app.delete<{ Params: { env: string }; Body: { boundUrl?: unknown } }>(
     '/api/admin/secrets/:env',
     { preHandler: requireAdmin },
     async (request, reply) => {
       if (!knownSecret(request.params.env)) return reply.code(404).send({ error: 'Clé inconnue.' });
+      if (wrongServer(request.params.env, request.body?.boundUrl))
+        return reply.code(409).send(changedServer);
       secretStore.delete(request.params.env);
       return { secrets: secretViews() };
     },
@@ -2157,13 +2224,18 @@ export async function createApp(
   });
   registerVoiceAdmin(app, {
     controller,
+    secrets: secretStore,
+    localiveEnvKey,
     preferences,
     logs,
     selection: voice,
     requireAdmin,
     refresh() {
       live.setGateway(voice.gateway());
-      controller.setSetup({ voiceKey: voice.available() });
+      controller.setSetup({
+        voiceKey: voice.available(),
+        compatibleLive: usesCompatibleServer() || undefined,
+      });
       broadcastDevices();
     },
   });

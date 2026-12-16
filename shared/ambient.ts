@@ -1,4 +1,20 @@
 import type { MirrorState } from './types.js';
+import type { AddonDisplay } from './addons.js';
+
+// L’ordre des tuiles est celui de « Sur le miroir », indépendamment des favoris
+// du navigateur ou de l’ordre dans lequel le serveur a chargé les modules.
+const dailyOrder = ['clock', 'weather', 'transit', 'ragator'];
+type Module = { id: string; sourceLabel: string; display?: AddonDisplay | null };
+
+export function compareModules(a: Module, b: Module): number {
+  const rank = ({ id }: Module) => dailyOrder.indexOf(id) + 1 || dailyOrder.length + 1;
+  return (
+    Number(a.display?.group === 'home') - Number(b.display?.group === 'home') ||
+    rank(a) - rank(b) ||
+    (a.display?.name ?? a.sourceLabel).localeCompare(b.display?.name ?? b.sourceLabel, 'fr') ||
+    a.id.localeCompare(b.id)
+  );
+}
 
 /**
  * undefined : ne rien afficher ; null : sources du foyer uniquement.

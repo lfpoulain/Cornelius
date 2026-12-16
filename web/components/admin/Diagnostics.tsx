@@ -2,6 +2,7 @@ import { useCallback, type ReactNode } from 'react';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 
 import type { ReadinessItem } from '../../../shared/readiness';
+import { VISION_MODEL } from '../../../shared/types';
 import type { MirrorConnection } from '../../useMirror';
 import { phaseLabels } from '../phase-labels';
 import { api } from '../../api';
@@ -352,13 +353,7 @@ export function Diagnostics({
         <Card className="shadow-none">
           <LiveHeader
             title="Description de la scène"
-            description={
-              'Analyse d’image faite sur cet ordinateur (modèle LFM2.5-VL' +
-              (connection.devices?.perception.vision
-                ? ' ' + connection.devices.perception.vision.modelId.toUpperCase()
-                : '') +
-              ') : mode, état, durée et dernières analyses.'
-            }
+            description="Analyse locale avec LFM3-VL-2B. Retrouvez le mode, la durée et les dernières descriptions."
             staleSince={staleSince}
           />
           <CardContent className={stale ? 'space-y-4 opacity-70' : 'space-y-4'}>
@@ -372,9 +367,17 @@ export function Diagnostics({
                 );
               if (vision.unavailable)
                 return <p className="text-sm text-muted-foreground">{vision.unavailable}</p>;
+              const installation = vision.downloads?.[VISION_MODEL]?.state;
+              if (installation && installation !== 'ready' && installation !== 'present') {
+                return (
+                  <p className="text-sm text-muted-foreground">
+                    {installationLabels[installation]} · Voir Modules → Vision
+                  </p>
+                );
+              }
               const modeLabels: Record<string, string> = {
                 off: 'Désactivée',
-                scene: 'À l’ouverture, puis sur demande',
+                scene: 'Au début et sur demande',
                 tool: 'Uniquement sur demande',
               };
               const triggerLabels: Record<string, string> = {
@@ -397,8 +400,8 @@ export function Diagnostics({
                         : vision.model === 'loading'
                           ? 'Chargement…'
                           : vision.model === 'unavailable'
-                            ? 'Modèle absent'
-                            : 'Modèle inconnu'}
+                            ? 'Modèle indisponible'
+                            : 'Modèle non chargé'}
                     </Badge>
                     <Badge variant="outline">
                       {connection.devices?.perception.connected

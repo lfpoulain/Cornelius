@@ -60,7 +60,7 @@ scripts/install-linux.sh --system-deps --wake --systemd
 
 Choisissez le mot de passe quand le script le propose. Ouvrez ensuite l’adresse de l’administration affichée dans le terminal et suivez le [premier démarrage](premier-demarrage.md). Dans **Quand il écoute → Ouverture de la conversation**, choisissez **« Cornelius »** puis **Tout le monde** pour un premier essai. Vérifiez que le mot est indiqué comme prêt. Sur une installation neuve, **Le regard** reste sélectionné jusqu’à ce changement.
 
-Avec `--voice`, ouvrez ensuite le miroir et [mémorisez une voix](../fonctionnalites/reconnaissance-de-la-voix.md#mémoriser-une-voix). Pour choisir la voix de **réponse**, ouvrez **Voix et modèles**.
+Avec `--voice`, ouvrez ensuite le miroir et [mémorisez une voix](../fonctionnalites/reconnaissance-de-la-voix.md#mémoriser-une-voix). Pour choisir la voix de **réponse**, ouvrez **Modèle de conversation**.
 
 <details>
 <summary>Étapes de l’installateur et autres options</summary>

@@ -34,7 +34,7 @@ SDXL Turbo et FLUX.2 Klein calculent directement en 512 × 512. SANA-Sprint et Z
 
 Choisissez **Avec OpenAI** en haut de la carte. Les étapes deviennent :
 
-1. **Clé OpenAI** : la clé de Cornelius (lien « Vérifier la clé OpenAI dans Clés et accès » dans le module ou `OPENAI_API_KEY` dans `.env`) sert aussi aux images. Si elle manque, ou si les connexions OpenAI sont bloquées, l’étape le dit. OpenAI peut demander de vérifier votre organisation (platform.openai.com, rubrique Organization) avant d’autoriser ses modèles d’image : sans cela, Cornelius répond que le modèle est refusé pour ce compte.
+1. **Clé OpenAI**. Saisissez la clé directement dans le module si elle manque. La même clé sert à tous les services OpenAI configurés dans Cornelius. Elle peut aussi venir de `OPENAI_API_KEY` dans `.env`. Si les services IA sont bloqués, l’étape le signale. OpenAI peut demander de vérifier votre organisation sur platform.openai.com, rubrique Organization, avant d’autoriser ses modèles d’image.
 2. **Choisir le modèle et la qualité** :
    - **Modèle OpenAI** : **GPT Image 2.5 Flare** (par défaut, le plus rapide, conseillé), **GPT Image 2.5 Sunburst** (plus précis sur les détails et le texte, plus lent) ou **GPT Image 1 mini** (le plus économique).
    - **Qualité** : **Rapide** (par défaut, conseillée pour le miroir), **Équilibrée** ou **Soignée**. Une qualité plus élevée ajoute des détails, mais l’image arrive plus tard et coûte plus cher.
@@ -105,7 +105,7 @@ Avec le module **E-mail**, « Envoie-moi cette image » ou « Envoie l’image d
 
 Au chargement, le générateur compare la taille du modèle à la mémoire graphique libre. Il garde tout sur la carte graphique s’il tient, sinon il compacte une partie du modèle, et en dernier recours il le déplace par morceaux vers la mémoire de l’ordinateur, ce qui est plus lent. Le placement retenu s’affiche dans **Modules → Génération d’image → Détails techniques**, avec la carte graphique utilisée et le modèle chargé.
 
-La vision locale utilise aussi la carte graphique. Pour aller au plus vite, gardez la vision en **Léger** ou sur le processeur, et activez **Charger le modèle dès le démarrage**. Le matériel conseillé, l’installation des pilotes et les variables `CORNELIUS_IMAGE_*` sont décrits dans [La carte graphique](../installation/gpu.md).
+La vision locale peut aussi utiliser la carte graphique. Si la mémoire graphique manque, choisissez **Modules → Vision → Détails techniques → Calcul → Processeur** et installez cette version si nécessaire. Le matériel conseillé, l’installation des pilotes et les variables `CORNELIUS_IMAGE_*` sont décrits dans [La carte graphique](../installation/gpu.md).
 
 ## Vérifier
 

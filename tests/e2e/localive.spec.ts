@@ -41,12 +41,14 @@ test('Localive se choisit directement, sans clé, avec ses voix et sans remplace
     await expect(provider).toHaveValue('openai');
     const before = await get('live-endpoint');
     const memory = await get('custom-provider');
-    await provider.selectOption('localive');
+    await page.getByRole('radio', { name: 'Local / personnalisé' }).check();
+    await expect(provider).toHaveValue('localive');
     await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeHidden();
     await expect(page.getByLabel('Jeton Localive', { exact: true })).toBeHidden();
     const url = page.getByLabel('Adresse de Localive');
     await url.fill(baseUrl);
     await expect(provider).toBeDisabled();
+    await expect(page.getByRole('radio', { name: 'Distant' })).toBeDisabled();
     expect(calls).toEqual([]);
     await use.click();
     await expect(page.getByText(/Accès refusé.*jeton Localive/).first()).toBeVisible();
@@ -82,7 +84,7 @@ test('Localive se choisit directement, sans clé, avec ses voix et sans remplace
         fullPage: true,
       });
     }
-    await provider.selectOption('openai');
+    await page.getByRole('radio', { name: 'Distant' }).check();
     await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Utiliser OpenAI' })).toBeDisabled();
     await page.getByRole('button', { name: 'Annuler', exact: true }).click();
@@ -102,40 +104,54 @@ test('Localive se choisit directement, sans clé, avec ses voix et sans remplace
   }
 });
 
-test('un jeton Localive peut être ajouté puis effacé en gardant la nouvelle adresse et sans la contacter', async ({
+test('le jeton Localive reste dans le brouillon et une nouvelle adresse efface sa saisie', async ({
   page,
 }) => {
-  let inspections = 0;
+  const inspections: object[] = [];
+  let secretWrites = 0;
   await page.route('**/api/admin/localive', (route) => {
     if (route.request().method() === 'GET') return route.continue();
-    inspections++;
+    inspections.push(route.request().postDataJSON());
+    if (route.request().method() === 'PUT')
+      return route.fulfill({ status: 502, json: { error: 'Serveur de test indisponible.' } });
     return route.fulfill({ json: { ready: true, voices: null, brain: null } });
+  });
+  await page.route('**/api/admin/secrets/LOCALIVE_API_KEY', (route) => {
+    secretWrites++;
+    return route.fulfill({ status: 400, json: { error: 'Écriture prématurée.' } });
   });
   await login(page, '/admin#assistant');
   const provider = page.getByLabel('Fournisseur de la conversation');
-  await provider.selectOption('localive');
+  await page.getByRole('radio', { name: 'Local / personnalisé' }).check();
+  await expect(provider).toHaveValue('localive');
   const url = page.getByLabel('Adresse de Localive');
+  const initialUrl = await url.inputValue();
   await url.fill('http://localive.example:8787');
   await page.getByRole('button', { name: 'Vérifier la connexion' }).click();
   await expect(page.getByText('Localive est prêt.')).toBeVisible();
   await page.locator('summary').filter({ hasText: 'Jeton Localive' }).click();
   const field = page.getByLabel('Jeton Localive', { exact: true });
-  try {
-    await field.fill('test-localive-admin-token');
-    await expect(page.getByRole('button', { name: 'Utiliser Localive' })).toBeDisabled();
-    await field
-      .locator('xpath=ancestor::form')
-      .getByRole('button', { name: 'Enregistrer' })
-      .click();
-    await expect(page.getByText('Localive est prêt.')).toHaveCount(0);
-    await expect(url).toHaveValue('http://localive.example:8787');
-    await page.getByRole('button', { name: 'Effacer', exact: true }).click();
-    await page.getByRole('button', { name: 'Effacer', exact: true }).click();
-    await expect(field).toBeVisible();
-    await expect(field).toHaveValue('');
-    await expect(url).toHaveValue('http://localive.example:8787');
-    expect(inspections).toBe(1);
-  } finally {
-    await page.request.delete('/api/admin/secrets/LOCALIVE_API_KEY', { headers: { origin } });
-  }
+  await field.fill('test-localive-admin-token');
+  await expect(page.getByText('Localive est prêt.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Utiliser Localive' }).click();
+  await expect(page.getByText('Serveur de test indisponible.')).toBeVisible();
+  await expect(field).toHaveValue('test-localive-admin-token');
+  await url.fill('http://autre.example:8787');
+  await expect(field).toHaveValue('');
+  await page.getByRole('button', { name: 'Vérifier la connexion' }).click();
+  await expect(page.getByText('Localive est prêt.')).toBeVisible();
+  await field.fill('autre-jeton-de-test');
+  await page.getByRole('button', { name: 'Annuler les modifications' }).click();
+  await expect(field).toHaveValue('');
+  await expect(url).toHaveValue(initialUrl);
+  expect(secretWrites).toBe(0);
+  expect(inspections).toEqual([
+    { baseUrl: 'http://localive.example:8787' },
+    {
+      baseUrl: 'http://localive.example:8787',
+      voice: expect.any(String),
+      token: 'test-localive-admin-token',
+    },
+    { baseUrl: 'http://autre.example:8787' },
+  ]);
 });

@@ -3,7 +3,7 @@
 # prépare la perception (.venv) et ses modèles, et crée .env s'il manque.
 #
 # Usage : powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 [options]
-#   -Vision            télécharge aussi le modèle de vision locale (450M), adapté au moteur ONNX
+#   -Vision            télécharge aussi LFM3-VL-2B pour la vision locale, adapté au moteur ONNX
 #   -Gpu auto|cpu|nvidia|directml
 #                      moteur ONNX de la vision locale (auto : garde le moteur déjà installé ;
 #                      avec -Vision, NVIDIA si présente, sinon processeur ; directml : AMD ou

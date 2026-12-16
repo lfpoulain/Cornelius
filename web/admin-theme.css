@@ -1252,26 +1252,34 @@
   --module-tone: #b6b7fb;
 }
 .admin-module-list {
-  border: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.admin-shell .admin-module-list [data-slot='card'].admin-module-card {
+  min-width: 0;
   border-radius: 16px;
-  overflow: clip;
-  background: var(--card);
-}
-.admin-module-list > :not([hidden]) ~ :not([hidden]) {
-  border-top: 1px solid var(--border);
-}
-.admin-shell .admin-module-list [data-slot='card'].admin-module-card,
-.admin-module-list .admin-module {
-  border-radius: 0;
 }
 .admin-module-list .admin-module {
-  border: 0;
+  overflow: visible;
+  border-radius: inherit;
 }
 .admin-module-list .admin-module > summary {
-  grid-template-columns: 34px minmax(0, 1fr) auto 16px;
-  gap: 0 12px;
-  min-height: 68px;
-  padding: 10px 56px 10px 16px;
+  grid-template-columns: 36px minmax(0, 1fr) minmax(0, auto) 16px;
+  grid-template-rows: auto auto;
+  gap: 0 14px;
+  min-height: 76px;
+  padding: 14px 60px 14px 16px;
+  border-radius: inherit;
+}
+.admin-module-list .admin-module[open] > summary {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.admin-module-list .admin-module > summary > [data-slot='badge'] {
+  max-width: 14rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .admin-module-list .admin-module > summary:focus-visible {
   outline-offset: -3px;
@@ -1301,38 +1309,48 @@
 .admin-shell .admin-module-list .admin-module-favorite {
   position: absolute;
   z-index: 1;
-  top: 14px;
+  top: 18px;
   right: 8px;
   width: 40px;
   height: 40px;
   padding: 8px;
   color: var(--muted-foreground);
 }
-@container modules (min-width: 740px) {
-  .admin-module-list .admin-module > summary {
-    grid-template-columns: 34px max(175px, 22%) minmax(0, 1fr) auto 16px;
-    grid-template-rows: auto;
-    min-height: 62px;
-    column-gap: 16px;
+/* L’état et les actions gardent leur place quelle que soit la longueur du libellé. */
+.admin-module-list .admin-module-content > *,
+.admin-module-list .admin-module-content [data-slot='card'],
+.admin-module-list .admin-module-content [data-slot='card-content'] {
+  min-width: 0;
+  max-width: 100%;
+}
+.admin-module-list .admin-module-content :is([data-slot='button'], [data-slot='badge']) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+.admin-module-list .admin-module-content [data-slot='button'] {
+  min-height: 36px;
+  padding-block: 7px;
+}
+.admin-module-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+.admin-module-source-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+@container modules (max-width: 640px) {
+  .admin-module-source {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .admin-module-list .admin-module > summary > * {
-    grid-row: 1;
-    align-self: center;
-  }
-  .admin-module-list .admin-module-subtitle {
-    grid-column: 3;
-    margin-top: 0;
-    font-size: 13px;
-  }
-  .admin-module-list .admin-module > summary > [data-slot='badge'] {
-    grid-column: 4;
-    grid-row: 1;
-  }
-  .admin-module-list .admin-module-chevron {
-    grid-column: 5;
-  }
-  .admin-shell .admin-module-list .admin-module-favorite {
-    top: 11px;
+  .admin-module-source-actions {
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
   }
 }
 @container modules (max-width: 520px) {
@@ -1357,6 +1375,8 @@
     position: absolute;
     clip-path: inset(50%);
   }
+}
+@container modules (max-width: 640px) {
   .admin-module-list .admin-module > summary {
     grid-template-columns: 30px minmax(0, 1fr) 16px;
     grid-template-rows: auto auto auto;
@@ -1367,7 +1387,7 @@
     grid-column: 2;
     grid-row: 3;
     justify-self: start;
-    white-space: normal;
+    max-width: 100%;
     margin-top: 6px;
   }
   .admin-module-list .admin-module > summary > .admin-module-icon {
@@ -1382,7 +1402,7 @@
     grid-row: 1;
   }
   .admin-shell .admin-module-list .admin-module-favorite {
-    top: 4px;
+    top: 5px;
     right: 4px;
   }
   .admin-module-list .admin-module-content {

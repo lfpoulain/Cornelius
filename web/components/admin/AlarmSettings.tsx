@@ -171,7 +171,9 @@ export function AlarmSettings({
     <Badge variant="outline">Désactivé</Badge>
   ) : active?.length ? (
     <Badge variant="secondary">{active.length} en cours</Badge>
-  ) : null;
+  ) : (
+    <Badge variant="secondary">Activé</Badge>
+  );
 
   const panel = (children: ReactNode) => (
     <ModulePanel

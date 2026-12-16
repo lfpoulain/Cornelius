@@ -58,7 +58,7 @@ export interface ReadinessDevices {
   perception: {
     connected: boolean;
     camera: Pick<CameraStatus, 'devices' | 'selectedId' | 'error'> & { suspended?: boolean };
-    vision?: { mode: VisionMode };
+    vision?: { mode: VisionMode; enabled?: boolean };
     voice?: { ready: boolean; voices: readonly { profileId: string }[]; cameraConfirms: boolean };
   };
 }
@@ -110,13 +110,16 @@ export function readinessChecklist(input: ReadinessInput): ReadinessItem[] {
   const voice = opening.trigger === 'voice' || state.wakeWord.enabled;
   const speaker = devices?.perception.voice;
   const voiceReady = !!speaker?.ready && speaker.voices.length > 0;
-  const camera = needsCamera(opening, devices?.perception.vision?.mode, voiceReady);
+  const vision = devices?.perception.vision;
+  const camera = needsCamera(opening, vision?.enabled === false ? 'off' : vision?.mode, voiceReady);
   return [
     voiceConfigured(state, devices)
       ? {
           id: 'openai-key',
           status: 'done',
-          title: (requiresKey ? 'Clé ' : 'Serveur ') + voiceProviderName(provider),
+          title: state.setup?.compatibleLive
+            ? 'Clé du serveur Live'
+            : (requiresKey ? 'Clé ' : 'Serveur ') + voiceProviderName(provider),
           detail: requiresKey
             ? 'Renseignée. La connexion sera vérifiée à la première conversation.'
             : 'La connexion sera vérifiée à la première conversation.',
@@ -126,8 +129,8 @@ export function readinessChecklist(input: ReadinessInput): ReadinessItem[] {
           status: 'todo',
           title: 'Fournisseur vocal',
           detail: requiresKey
-            ? 'Dans « Voix et modèles », choisissez votre service et saisissez sa clé si nécessaire. Une seule suffit pour parler à Cornelius.'
-            : 'Dans « Voix et modèles », vérifiez l’adresse de votre serveur Localive. Le jeton est facultatif.',
+            ? 'Dans « Modèle de conversation », choisissez votre service et saisissez sa clé si nécessaire. Une seule suffit pour parler à Cornelius.'
+            : 'Dans « Modèle de conversation », vérifiez l’adresse de votre serveur Localive. Le jeton est facultatif.',
           action: { kind: 'section', section: 'assistant' },
         },
     perceptionItem(perception, camera),
@@ -517,8 +520,8 @@ export function adminBlockers(
     add(
       'openai-key',
       voiceProviderRequiresKey(state.voiceProvider ?? 'openai')
-        ? 'Clé du fournisseur vocal absente. Voir « Voix et modèles ».'
-        : 'Vérifiez l’adresse du serveur Localive dans « Voix et modèles ».',
+        ? 'Clé du fournisseur vocal absente. Voir « Modèle de conversation ».'
+        : 'Vérifiez l’adresse du serveur Localive dans « Modèle de conversation ».',
     );
   if (state.openaiBlocked)
     add('openai-blocked', 'Autorisez les services IA pour permettre la conversation.');

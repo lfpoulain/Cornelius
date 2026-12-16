@@ -8,6 +8,7 @@ import { createApp } from '../server/app.js';
 import { validateAddonDefinition } from '../server/addons/registry.js';
 import type { AppConfig } from '../server/config.js';
 import { secretValueError, sourceSecretKey } from '../server/secrets.js';
+import { DEFAULT_LOCALIVE_BASE_URL } from '../shared/localive.js';
 
 const origin = 'http://localhost';
 const password = 'mot-de-passe-cles';
@@ -187,12 +188,17 @@ test('le jeton Localive est réservé à l’administration et reste isolé de l
   const replacement = 'jeton-localive-admin-5678';
   const { app, headers, controller, logs } = await fixture(t, { localiveKey });
   const url = '/api/admin/secrets/LOCALIVE_API_KEY';
-  const payload = { value: replacement };
+  const payload = { value: replacement, boundUrl: DEFAULT_LOCALIVE_BASE_URL };
   const unauthorized = await app.inject({ method: 'PUT', url, headers: { origin }, payload });
   assert.equal(unauthorized.statusCode, 401);
   const list = await app.inject({ url: '/api/admin/secrets', headers });
   const saved = await app.inject({ method: 'PUT', url, headers, payload });
-  const removed = await app.inject({ method: 'DELETE', url, headers });
+  const removed = await app.inject({
+    method: 'DELETE',
+    url,
+    headers,
+    payload: { boundUrl: DEFAULT_LOCALIVE_BASE_URL },
+  });
   for (const [response, source, hint] of [
     [list, 'env', '1234'],
     [saved, 'admin', '5678'],
@@ -254,7 +260,9 @@ test('jetons des modules : saisis dans l’administration, lus par le module', a
   const definitions = async () =>
     (await f.app.inject({ url: '/api/admin/addons', headers: f.headers })).json();
   const weatherSecret = (body: { definitions: unknown[] }) => {
-    const list = body.definitions as { secrets: { env: string; configured: boolean }[] }[];
+    const list = body.definitions as {
+      secrets: { env: string; configured: boolean; source: string | null; hint: string | null }[];
+    }[];
     return list
       .flatMap((definition) => definition.secrets)
       .find((secret) => secret.env === 'CORNELIUS_METEO_CONCEPT_TOKEN');
@@ -269,7 +277,28 @@ test('jetons des modules : saisis dans l’administration, lus par le module', a
     payload: { value: 'meteo-token-0123456789' },
   });
   assert.equal(saved.statusCode, 200, saved.body);
-  assert.equal(weatherSecret(await definitions())?.configured, true);
+  const updated = await definitions();
+  assert.equal(weatherSecret(updated)?.configured, true);
+  assert.equal(weatherSecret(updated)?.source, 'admin');
+  assert.equal(weatherSecret(updated)?.hint, '6789');
+  assert.equal(JSON.stringify(updated).includes('meteo-token-0123456789'), false);
+});
+
+test('aucune saisie de clé pour un module absent, même avec une ancienne adresse', async (t) => {
+  const { app, headers } = await fixture(t);
+  const env = 'CORNELIUS_PHOTO_DEMO_KEY';
+  const listing = await app.inject({ url: '/api/admin/secrets', headers });
+  assert.equal(
+    listing.json().secrets.some((item: { env: string }) => item.env === env),
+    false,
+  );
+  const attempt = await app.inject({
+    method: 'PUT',
+    url: '/api/admin/secrets/' + env,
+    headers,
+    payload: { value: 'test-only-module-key' },
+  });
+  assert.equal(attempt.statusCode, 404);
 });
 
 test('les groupes et icônes des jetons viennent des déclarations des modules', async (t) => {

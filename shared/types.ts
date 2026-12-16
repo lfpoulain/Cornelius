@@ -112,6 +112,8 @@ export interface MirrorSetup {
   openaiKey: boolean;
   mistralKey?: boolean;
   voiceKey?: boolean;
+  /** Le protocole Live dessert un serveur personnel, sans divulguer son adresse. */
+  compatibleLive?: boolean;
   /** Le service caméra (perception) est connecté au serveur. */
   perception: boolean;
 }
@@ -291,10 +293,9 @@ export interface EngagementSettings {
 export const VISION_MODES = ['off', 'scene', 'tool'] as const;
 export type VisionMode = (typeof VISION_MODES)[number];
 export type VisionTrigger = 'scene' | 'tool';
-/** Modèles de description locaux téléchargeables ; `scene_model` en base et `--model`. */
-export const VISION_MODELS = ['450m', '1.6b', '3b'] as const;
-export type VisionModel = (typeof VISION_MODELS)[number];
-export const VISION_MODEL_DEFAULT: VisionModel = '450m';
+/** Identifiant du modèle de description dans perception/models.json et le protocole caméra. */
+export const VISION_MODEL = '2b';
+export type VisionModel = typeof VISION_MODEL;
 export const VISION_DEVICES = ['auto', 'gpu', 'cpu'] as const;
 export type VisionDevice = (typeof VISION_DEVICES)[number];
 export const VISION_DEVICE_DEFAULT: VisionDevice = 'auto';
@@ -326,11 +327,13 @@ export interface ModelDownload {
 export interface VisionStatus {
   downloads?: Record<VisionModel, ModelDownload>;
   mode: VisionMode;
-  /** Modèle de description sélectionné (réglage admin persistant). */
+  /** Le réglage est conservé pendant l’installation, sans demander d’images. */
+  enabled: boolean;
+  /** Modèle de description local commun à tout le foyer. */
   modelId: VisionModel;
   /** Calcul demandé : sélection automatique, GPU imposé ou CPU imposé. */
   device: VisionDevice;
-  /** Modèle LFM effectivement chargé : 450m, 1.6b, 3b, ou absent. */
+  /** État du chargement de LFM3-VL-2B. */
   model: 'unknown' | 'loading' | 'ready' | 'unavailable';
   /** « GPU CUDA », « GPU DirectML », « CPU »… renseigné par le worker après chargement. */
   provider: string | null;
@@ -354,6 +357,10 @@ export interface SecretView {
   icon?: AddonIcon;
   /** Variable du fichier .env qui sert aussi de nom, par exemple OPENAI_API_KEY. */
   env: string;
+  /** Adresse liée à la clé du serveur vocal, vérifiée lors de son remplacement. */
+  boundUrl?: string;
+  /** Adresse d’origine du jeton Localive du fichier .env, si présent. */
+  envUrl?: string;
   label: string;
   /** Ce qui s’en sert : « Conversation et mémoire », ou le nom du module. */
   usedBy: string;

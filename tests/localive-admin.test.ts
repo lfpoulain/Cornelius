@@ -163,7 +163,11 @@ test('Le passage à Localive et le retour à OpenAI préservent la voix, le serv
   const f = await fixture(t, { localiveKey: 'jeton-localive' });
   const endpointUrl = '/api/admin/live-endpoint';
   const memoryUrl = '/api/admin/custom-provider';
-  const endpoint = await f.write('PATCH', { baseUrl: f.baseUrl + '/historique/v1' }, endpointUrl);
+  const endpoint = await f.write(
+    'PATCH',
+    { baseUrl: f.baseUrl + '/historique/v1', key: 'cle-serveur' },
+    endpointUrl,
+  );
   assert.equal(endpoint.statusCode, 200);
   const memory = await f.write(
     'PATCH',
@@ -187,7 +191,7 @@ test('Le passage à Localive et le retour à OpenAI préservent la voix, le serv
     'modele-historique',
   );
   assert.deepEqual(f.requests, []);
-  const save = await f.write('PUT', { baseUrl: f.baseUrl, voice: 'male' });
+  const save = await f.write('PUT', { baseUrl: f.baseUrl, voice: 'male', token: 'jeton-localive' });
   assert.equal(save.statusCode, 200, save.body);
   assert.deepEqual(f.requests, [
     ['/v1/models', 'Bearer jeton-localive'],
@@ -275,16 +279,66 @@ test('Changer le jeton Localive invalide la vérification précédente sans l’
   const { finish } = await pendingActivation(f);
   const saved = await f.write(
     'PUT',
-    { value: 'nouveau-jeton' },
+    { value: 'nouveau-jeton', boundUrl: DEFAULT_LOCALIVE_BASE_URL },
     '/api/admin/secrets/LOCALIVE_API_KEY',
   );
   assert.equal(saved.statusCode, 200, saved.body);
   assert.equal((await finish()).statusCode, 409);
   assert.deepEqual(await f.read(), initial);
-  assert.deepEqual(f.requests, [['/attente/v1/models', 'Bearer jeton-initial']]);
+  assert.deepEqual(f.requests, [['/attente/v1/models', undefined]]);
   assert.equal((await f.write('POST', { baseUrl: f.baseUrl })).statusCode, 200);
   assert.deepEqual(f.requests.slice(1), [
-    ['/v1/models', 'Bearer nouveau-jeton'],
+    ['/v1/models', undefined],
     ['/health', undefined],
   ]);
+});
+
+test('Localive ne mélange pas les jetons de deux adresses, y compris après un échec ou une annulation', async (t) => {
+  const f = await fixture(t, { localiveKey: 'jeton-env-local' });
+  const a = f.baseUrl + '/a';
+  const b = f.baseUrl + '/b';
+  const set = (baseUrl: string, token?: string | null) =>
+    f.write('PUT', { baseUrl, voice: 'female', token });
+  const check = (baseUrl: string, token?: string) => f.write('POST', { baseUrl, token });
+  const secret = '/api/admin/secrets/LOCALIVE_API_KEY';
+  assert.equal((await set(a, 'jeton-de-a')).statusCode, 200);
+  const before = await f.read();
+  assert.equal((await check(b)).statusCode, 200);
+  assert.equal((await check(b, 'jeton-de-b')).statusCode, 200);
+  assert.equal((await set(f.baseUrl + '/refus', 'jeton-de-b')).statusCode, 502);
+  assert.equal((await set(f.baseUrl + '/demarrage', 'jeton-de-b')).statusCode, 409);
+  assert.equal((await set(b, 'court')).statusCode, 400);
+  assert.deepEqual(await f.read(), before);
+  assert.equal((await check(a + '/v1/')).statusCode, 200);
+  assert.equal((await set(b, 'jeton-de-b')).statusCode, 200);
+  assert.equal(
+    (await f.write('PUT', { value: 'jeton-perime', boundUrl: a + '/v1' }, secret)).statusCode,
+    409,
+  );
+  assert.equal((await check(b)).statusCode, 200);
+  assert.equal((await check(a)).statusCode, 200);
+  assert.equal((await set(a)).statusCode, 200);
+  assert.equal((await check(a)).statusCode, 200);
+  assert.equal((await set(a, 'jeton-de-a')).statusCode, 200);
+  assert.equal((await set(a, null)).statusCode, 200);
+  assert.equal((await check(a)).statusCode, 200);
+  assert.deepEqual(
+    f.requests.filter(([url]) => url?.endsWith('/models')),
+    [
+      ['/a/v1/models', 'Bearer jeton-de-a'],
+      ['/b/v1/models', undefined],
+      ['/b/v1/models', 'Bearer jeton-de-b'],
+      ['/refus/v1/models', 'Bearer jeton-de-b'],
+      ['/demarrage/v1/models', 'Bearer jeton-de-b'],
+      ['/a/v1/models', 'Bearer jeton-de-a'],
+      ['/b/v1/models', 'Bearer jeton-de-b'],
+      ['/b/v1/models', 'Bearer jeton-de-b'],
+      ['/a/v1/models', undefined],
+      ['/a/v1/models', undefined],
+      ['/a/v1/models', undefined],
+      ['/a/v1/models', 'Bearer jeton-de-a'],
+      ['/a/v1/models', undefined],
+      ['/a/v1/models', undefined],
+    ],
+  );
 });

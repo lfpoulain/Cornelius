@@ -21,6 +21,7 @@ import {
   type ToolResult,
 } from '../../shared/addons.js';
 import { compile, validators } from '../../shared/validation.js';
+import { compareModules } from '../../shared/ambient.js';
 import type { HomeAssistant } from '../home-assistant.js';
 import type { DiagnosticLog } from '../logs.js';
 import type { AddonRepository } from '../storage.js';
@@ -566,6 +567,7 @@ export class AddonRuntime {
   ambientInstances(profileId: string | null): AddonInstance[] {
     return this.authorized(profileId)
       .filter(({ addon, instance }) => !!addon.ambient && instance.displayEnabled)
+      .sort((a, b) => compareModules(a.addon, b.addon))
       .map(({ instance }) => instance);
   }
 

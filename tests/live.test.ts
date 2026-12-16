@@ -1446,7 +1446,7 @@ test('unavailableReason distingue le blocage administrateur de la clé OpenAI ab
   const missing = new LiveTransport(null, () => false, logs);
   assert.equal(
     missing.unavailableReason(),
-    'Ajoutez la clé du fournisseur vocal choisi dans « Voix et modèles ».',
+    'Ajoutez la clé du fournisseur vocal choisi dans « Modèle de conversation ».',
   );
 });
 
@@ -1501,7 +1501,7 @@ test('une délégation refusée après ouverture ferme la session sans changer d
   await f.ready();
   f.emit({ type: 'error', error: { code: 'responses_validation_failed', message: 'invalid' } });
   assert.equal(f.controller.sessionState().phase, 'closing');
-  assert.match(f.controller.sessionState().reason ?? '', /Voix et modèles/u);
+  assert.match(f.controller.sessionState().reason ?? '', /Modèle de conversation/u);
   assert.equal(f.creates(), 1);
   assert.ok(!f.sent.some((item) => item.type === 'session.update'));
 });

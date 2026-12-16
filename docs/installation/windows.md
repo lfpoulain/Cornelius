@@ -37,7 +37,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1 -Wake
 
 Choisissez le mot de passe de l’administration quand le script le propose, puis [démarrez Cornelius](#démarrer). Dans **Quand il écoute → Ouverture de la conversation**, choisissez **« Cornelius »** puis **Tout le monde** pour un premier essai. Vérifiez que le mot est indiqué comme prêt. Sur une installation neuve, **Le regard** reste sélectionné jusqu’à ce changement.
 
-Avec `-Voice`, ouvrez ensuite le miroir et [mémorisez une voix](../fonctionnalites/reconnaissance-de-la-voix.md#mémoriser-une-voix). Pour choisir la voix de **réponse**, ouvrez **Voix et modèles**.
+Avec `-Voice`, ouvrez ensuite le miroir et [mémorisez une voix](../fonctionnalites/reconnaissance-de-la-voix.md#mémoriser-une-voix). Pour choisir la voix de **réponse**, ouvrez **Modèle de conversation**.
 
 <details>
 <summary>Étapes de l’installateur et autres options</summary>
@@ -52,7 +52,7 @@ Le script effectue les opérations suivantes.
 
 Options :
 
-- `-Vision` télécharge aussi le modèle de vision locale (version 450M). Sans elle, la vision s’installe ensuite depuis l’administration.
+- `-Vision` télécharge aussi [LFM3-VL-2B](../fonctionnalites/vision-locale.md) pour décrire la scène. Vous pouvez l’omettre et installer la vision plus tard dans **Modules → Vision**.
 - `-Gpu nvidia` ou `-Gpu directml` installe le moteur ONNX d’une carte NVIDIA, ou d’une carte AMD ou Intel (DirectML) ; `-Gpu cpu` revient au processeur. Par défaut (`auto`), le script garde le moteur déjà installé et, avec `-Vision`, choisit NVIDIA si une carte NVIDIA répond. Voir [GPU](gpu.md).
 - `-Wake` permet d’ouvrir une conversation en disant « Cornelius ».
 - `-Voice` ajoute la [reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md) pour identifier **qui** dit « Cornelius ». Elle comprend `-Wake`. La voix de réponse se choisit dans l’administration.
@@ -79,7 +79,7 @@ notepad .env
 
 - `npm ci` installe les dépendances exactes du projet.
 - `npm run setup` crée le fichier `.env` avec le port (`PORT=3000`), le chemin de la base de données, le mot de passe de départ (`cornelius`), un jeton privé pour la perception et une ligne `OPENAI_API_KEY=` vide. Sur un fichier existant, il conserve vos valeurs, complète le mot de passe et le jeton s’ils manquent et retire les anciens jetons d’administration et de kiosque.
-- Dans le Bloc-notes, choisissez un autre mot de passe dans `CORNELIUS_ADMIN_PASSWORD` (4 caractères au moins), puis enregistrez. La clé OpenAI peut se coller ici après `OPENAI_API_KEY=`, ou plus tard dans l’administration (**Voix et modèles** si vous choisissez OpenAI), sans redémarrage.
+- Dans le Bloc-notes, choisissez un autre mot de passe dans `CORNELIUS_ADMIN_PASSWORD` (4 caractères au moins), puis enregistrez. La clé OpenAI peut se coller ici après `OPENAI_API_KEY=`, ou plus tard dans l’administration (**Modèle de conversation** si vous choisissez OpenAI), sans redémarrage.
 
 Les autres réglages possibles de `.env` (jetons des modules, caméra, vision, images) sont décrits dans [Configuration](../reference/configuration.md) et commentés dans `.env.example`.
 
@@ -99,7 +99,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python perception\worker.py --check
 ```
 
-- `download_models.py` télécharge les modèles de visages, de détection de la voix et de vision (version 450M), chacun vérifié par son empreinte SHA-256, dans le dossier `models`. Les versions 1,6B et 3B de la vision s’installent ensuite depuis l’administration.
+- `download_models.py` télécharge les modèles de visages, de détection de la voix et de vision (LFM3-VL-2B) dans le dossier `models`. Chaque fichier est vérifié par son empreinte SHA-256. Ajoutez `--no-vision` pour reporter l’installation de la vision.
 - `worker.py --check` ouvre la caméra, vérifie les modèles et affiche un résumé. `"camera": true` signifie que la caméra répond. Sinon, vérifiez qu’aucune autre application ne l’utilise et que Windows autorise les applications de bureau à accéder à la caméra (Paramètres de Windows, rubrique Confidentialité, Caméra). Ajoutez `--with-vision` pour charger aussi le modèle de vision (plus lent).
 
 ### En option : la vision sur la carte graphique

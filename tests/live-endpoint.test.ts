@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import { createApp } from '../server/app.js';
 import type { AppConfig } from '../server/config.js';
 import { liveConfiguration } from '../server/live/configuration.js';
 import { DEFAULT_CUSTOM_PROVIDER } from '../shared/custom-provider.js';
-import { DEFAULT_LIVE_BASE_URL } from '../shared/live-endpoint.js';
+import { openDatabase, SessionPreferences } from '../server/storage.js';
+import { SecretStore } from '../server/secrets.js';
+import { DEFAULT_LIVE_BASE_URL, LIVE_SERVER_KEY } from '../shared/live-endpoint.js';
 import type { StateEvent } from '../shared/types.js';
 
 const origin = 'http://localhost';
@@ -50,6 +55,7 @@ test('le serveur Live se règle dans l’administration, avant .env et OpenAI', 
     baseUrl: '',
     envBaseUrl: 'http://10.0.0.5:9000/v1',
     effectiveBaseUrl: 'http://10.0.0.5:9000/v1',
+    customBaseUrl: 'http://10.0.0.5:9000/v1',
     source: 'env',
     models: [],
     kind: 'compatible',
@@ -184,7 +190,7 @@ test('le blocage IA empêche les deux détections, y compris vers la maison', as
   await once(server, 'listening');
   t.after(() => server.close());
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
-  const { app, headers } = await fixture(t, { liveBaseUrl: baseUrl });
+  const { app, headers } = await fixture(t, { liveBaseUrl: baseUrl, liveServerKey: 'cle-locale' });
   await app.inject({
     method: 'PUT',
     url: '/api/admin/secrets/CUSTOM_OPENAI_API_KEY',
@@ -208,7 +214,7 @@ test('une détection Live en retard ne remplace jamais les modèles du nouveau s
   await once(server, 'listening');
   t.after(() => server.close());
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
-  const { app, headers } = await fixture(t, { liveBaseUrl: baseUrl });
+  const { app, headers } = await fixture(t, { liveBaseUrl: baseUrl, liveServerKey: 'cle-locale' });
   const url = '/api/admin/live-endpoint';
   const receiving = once(server, 'request');
   const loading = Promise.resolve(
@@ -227,7 +233,7 @@ test('une détection Live en retard ne remplace jamais les modèles du nouveau s
   assert.deepEqual(current.models, []);
 });
 
-test('la liste des modèles est lue sur le serveur Live, avec la clé OpenAI', async (t) => {
+test('la liste des modèles utilise uniquement la clé propre à cette adresse', async (t) => {
   let authorization: string | undefined;
   const server = createServer((request, response) => {
     authorization = request.headers.authorization;
@@ -255,7 +261,7 @@ test('la liste des modèles est lue sur le serveur Live, avec la clé OpenAI', a
     method: 'PATCH',
     url: '/api/admin/live-endpoint',
     headers: f.headers,
-    payload: { baseUrl: `http://127.0.0.1:${port}/v1` },
+    payload: { baseUrl: `http://127.0.0.1:${port}/v1`, key: 'cle-serveur', activate: true },
   });
   const models = await f.app.inject({
     method: 'POST',
@@ -266,7 +272,8 @@ test('la liste des modèles est lue sur le serveur Live, avec la clé OpenAI', a
   assert.equal(models.statusCode, 200, models.body);
   assert.deepEqual(models.json().models, ['gpt-6-luna', 'qwen-live']);
   assert.equal(models.json().kind, 'compatible');
-  assert.equal(authorization, 'Bearer cle-test');
+  assert.equal(authorization, 'Bearer cle-serveur');
+  assert.equal(models.body.includes('cle-serveur'), false);
   assert.equal(models.body.includes('cle-test'), false);
 
   server.close();
@@ -278,6 +285,147 @@ test('la liste des modèles est lue sur le serveur Live, avec la clé OpenAI', a
     payload: {},
   });
   assert.equal(down.statusCode, 502);
+});
+
+test('une nouvelle installation ne transmet pas la clé OpenAI au serveur personnalisé', async (t) => {
+  const { app, headers } = await fixture(t, { liveBaseUrl: 'http://127.0.0.1:9888/v1' });
+  const url = '/api/admin/live-endpoint';
+  const before = (await app.inject({ url, headers })).json();
+  assert.equal(before.legacyKey, undefined);
+  assert.equal(
+    (await app.inject({ method: 'POST', url: url + '/models', headers, payload: {} })).statusCode,
+    400,
+  );
+  for (const payload of [
+    { baseUrl: 'http://127.0.0.1:9889/v1', activate: true },
+    { baseUrl: DEFAULT_LIVE_BASE_URL, key: 'cle-du-serveur', activate: true },
+    { baseUrl: 'http://127.0.0.1:9889/v1', key: 'petit', activate: true },
+  ]) {
+    assert.equal((await app.inject({ method: 'PATCH', url, headers, payload })).statusCode, 400);
+    assert.deepEqual((await app.inject({ url, headers })).json(), before);
+  }
+});
+
+test('la clé .env reste liée au serveur .env même après remplacement puis effacement', async (t) => {
+  const received: (string | undefined)[] = [];
+  const server = createServer((request, response) => {
+    received.push(request.headers.authorization);
+    response.writeHead(200, { 'content-type': 'application/json' }).end('{"data":[]}');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const first = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  const second = first + '/autre';
+  const { app, headers } = await fixture(t, { liveBaseUrl: first, liveServerKey: 'cle-fichier' });
+  const url = '/api/admin/live-endpoint';
+  const models = () => app.inject({ method: 'POST', url: url + '/models', headers, payload: {} });
+  const save = (baseUrl: string, key?: string) =>
+    app.inject({ method: 'PATCH', url, headers, payload: { baseUrl, key } });
+  const secret = '/api/admin/secrets/' + LIVE_SERVER_KEY;
+  assert.equal((await models()).statusCode, 200);
+  assert.equal((await save(second)).statusCode, 200);
+  assert.equal((await models()).statusCode, 400);
+  assert.equal((await save(second, 'nouvelle-cle')).statusCode, 200);
+  for (const method of ['PUT', 'DELETE'] as const) {
+    const stale = await app.inject({
+      method,
+      url: secret,
+      headers,
+      payload: { boundUrl: first, value: 'cle-perimee' },
+    });
+    assert.equal(stale.statusCode, 409);
+  }
+  assert.equal((await models()).statusCode, 200);
+  const remove = await app.inject({
+    method: 'DELETE',
+    url: secret,
+    headers,
+    payload: { boundUrl: second },
+  });
+  assert.equal(remove.statusCode, 200);
+  assert.equal((await models()).statusCode, 400);
+  assert.equal((await save('')).statusCode, 200);
+  assert.equal((await models()).statusCode, 200);
+  assert.deepEqual(received, ['Bearer cle-fichier', 'Bearer nouvelle-cle', 'Bearer cle-fichier']);
+});
+
+test('la migration ne complète jamais une ancienne configuration avec une adresse ou une clé OpenAI de .env', async (t) => {
+  const baseUrl = 'http://127.0.0.1:9888/v1';
+  for (const saved of ['address', 'key', 'neither']) {
+    const directory = mkdtempSync(join(tmpdir(), 'cornelius-live-'));
+    const databasePath = join(directory, 'cornelius.sqlite');
+    const old = openDatabase(databasePath);
+    if (saved === 'address') new SessionPreferences(old).setLiveBaseUrl(baseUrl);
+    if (saved === 'key') new SecretStore(old, () => undefined).set('OPENAI_API_KEY', 'cle-admin');
+    old.close();
+    const { app, headers } = await fixture(t, {
+      databasePath,
+      liveBaseUrl: saved === 'address' ? undefined : baseUrl,
+    });
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const url = '/api/admin/live-endpoint';
+    const view = (await app.inject({ url, headers })).json();
+    assert.equal(view.effectiveBaseUrl, baseUrl);
+    assert.equal(view.legacyKey, undefined, saved);
+    const result = await app.inject({ method: 'POST', url: url + '/models', headers, payload: {} });
+    assert.equal(result.statusCode, 400, saved);
+  }
+});
+
+test('une mise à jour conserve le couple adresse et clé historique sans transmettre la prochaine clé OpenAI', async (t) => {
+  const received: (string | undefined)[] = [];
+  const server = createServer((request, response) => {
+    received.push(request.headers.authorization);
+    response.writeHead(200, { 'content-type': 'application/json' }).end('{"data":[]}');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+  const directory = mkdtempSync(join(tmpdir(), 'cornelius-live-'));
+  const databasePath = join(directory, 'cornelius.sqlite');
+  const old = openDatabase(databasePath);
+  new SessionPreferences(old).setLiveBaseUrl(baseUrl);
+  new SecretStore(old, () => undefined).set('OPENAI_API_KEY', 'cle-test');
+  old.close();
+  const { app, headers } = await fixture(t, { databasePath });
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const url = '/api/admin/live-endpoint';
+  const models = () => app.inject({ method: 'POST', url: url + '/models', headers, payload: {} });
+  const save = (env: string, value: string) =>
+    app.inject({
+      method: 'PUT',
+      url: '/api/admin/secrets/' + env,
+      headers,
+      payload: { value, boundUrl: baseUrl },
+    });
+  assert.equal((await app.inject({ url, headers })).json().legacyKey, true);
+  assert.equal((await models()).statusCode, 200);
+  assert.deepEqual(received, ['Bearer cle-test']);
+  assert.equal((await save('OPENAI_API_KEY', 'nouvelle-cle-openai')).statusCode, 200);
+  assert.equal((await models()).statusCode, 400);
+  assert.equal((await save(LIVE_SERVER_KEY, 'cle-serveur')).statusCode, 200);
+  assert.equal((await models()).statusCode, 200);
+  assert.equal(
+    (await app.inject({ method: 'PATCH', url, headers, payload: { baseUrl: baseUrl + '/autre' } }))
+      .statusCode,
+    400,
+  );
+  assert.equal((await app.inject({ url, headers })).json().effectiveBaseUrl, baseUrl);
+  assert.equal(
+    (
+      await app.inject({
+        method: 'DELETE',
+        url: '/api/admin/secrets/' + LIVE_SERVER_KEY,
+        headers,
+        payload: { boundUrl: baseUrl },
+      })
+    ).statusCode,
+    200,
+  );
+  assert.equal((await models()).statusCode, 400);
+  assert.deepEqual(received, ['Bearer cle-test', 'Bearer cle-serveur']);
 });
 
 test('Localive est reconnu à sa liste de modèles, jusqu’au changement d’adresse', async (t) => {
@@ -305,7 +453,7 @@ test('Localive est reconnu à sa liste de modèles, jusqu’au changement d’ad
       method: 'PATCH',
       url: '/api/admin/live-endpoint',
       headers: f.headers,
-      payload: { baseUrl },
+      payload: { baseUrl, key: 'cle-serveur' },
     });
   await patch(`http://127.0.0.1:${port}/v1`);
   const models = await f.app.inject({

@@ -428,7 +428,7 @@ export class LiveTransport implements SessionTransport {
   unavailableReason() {
     if (this.isBlocked()) return 'Connexions IA bloquées dans l’administration.';
     if (!this.gateway)
-      return 'Ajoutez la clé du fournisseur vocal choisi dans « Voix et modèles ».';
+      return 'Ajoutez la clé du fournisseur vocal choisi dans « Modèle de conversation ».';
     return null;
   }
   /** Une nouvelle clé ou destination s’applique à la prochaine conversation. */
@@ -1354,7 +1354,7 @@ export class LiveTransport implements SessionTransport {
       // continuer avec des outils incertains après un changement de profil.
       this.controller.close(
         event.error.code === 'responses_validation_failed'
-          ? 'Délégation refusée. Vérifiez le modèle et les accès dans Voix et modèles.'
+          ? 'Délégation refusée. Vérifiez le modèle et les accès dans Modèle de conversation.'
           : 'Erreur Live. Vérifiez la configuration avant de réessayer.',
       );
       this.controller.publish();

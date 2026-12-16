@@ -590,6 +590,33 @@ ${googlePhotosMigration}`,
     satellite_id TEXT PRIMARY KEY REFERENCES satellites(id) ON DELETE CASCADE,
     low_resolution INTEGER NOT NULL DEFAULT 0 CHECK (low_resolution IN (0, 1))
   ) STRICT;`,
+  // La vision n’a plus de sélecteur de modèle. La copie explicite permet de rejouer
+  // la migration même si la colonne vision_model a déjà disparu.
+  `CREATE TABLE camera_preferences_lfm3 (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    device_id TEXT,
+    recognition_threshold REAL NOT NULL DEFAULT 0.42 CHECK (recognition_threshold BETWEEN 0.20 AND 0.65),
+    engagement_settings TEXT NOT NULL DEFAULT '{"poseTolerance":0.3,"minFaceRatio":0.14}',
+    vision_mode TEXT NOT NULL DEFAULT 'scene' CHECK (vision_mode IN ('off', 'scene', 'tool')),
+    vision_device TEXT NOT NULL DEFAULT 'auto' CHECK (vision_device IN ('auto', 'gpu', 'cpu'))
+  ) STRICT;
+  INSERT INTO camera_preferences_lfm3
+    SELECT id, device_id, recognition_threshold, engagement_settings, vision_mode, vision_device
+    FROM camera_preferences;
+  DROP TABLE camera_preferences;
+  ALTER TABLE camera_preferences_lfm3 RENAME TO camera_preferences;`,
+  // Une clé de serveur Live n'est valable que pour son adresse. L'empreinte permet de
+  // conserver l'accès historique sans copier la clé OpenAI ni lui transmettre ses remplaçantes.
+  `CREATE TABLE IF NOT EXISTS live_server_account (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    base_url TEXT NOT NULL,
+    legacy_key_hash TEXT NOT NULL
+  ) STRICT;`,
+  // Le jeton Localive de .env reste réservé au serveur associé lors de sa première lecture.
+  `CREATE TABLE IF NOT EXISTS localive_env_target (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    base_url TEXT NOT NULL
+  ) STRICT;`,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */
@@ -855,6 +882,17 @@ export class SessionPreferences {
       .prepare('UPDATE live_preferences SET base_url = ? WHERE id = 1')
       .run(normalizeLiveBaseUrl(baseUrl));
   }
+  getLiveAccount() {
+    const row = this.db.prepare('SELECT * FROM live_server_account WHERE id = 1').get();
+    return row && { url: String(row.base_url), legacyHash: String(row.legacy_key_hash) };
+  }
+  setLiveAccount(url: string, legacyHash = '') {
+    this.db
+      .prepare(
+        'INSERT OR REPLACE INTO live_server_account (id, base_url, legacy_key_hash) VALUES (1, ?, ?)',
+      )
+      .run(url, legacyHash);
+  }
   getDelegationModel(): string {
     const value = this.db
       .prepare('SELECT delegation_model FROM live_preferences WHERE id = 1')
@@ -879,6 +917,14 @@ export class SessionPreferences {
       baseUrl: row ? normalizeLocaliveBaseUrl(String(row.base_url)) : DEFAULT_LOCALIVE_BASE_URL,
       voice: isLocaliveVoice(row?.voice) ? row.voice : 'female',
     };
+  }
+  bindLocaliveEnv(): string {
+    this.db
+      .prepare('INSERT OR IGNORE INTO localive_env_target (id, base_url) VALUES (1, ?)')
+      .run(this.getLocalive().baseUrl);
+    return String(
+      this.db.prepare('SELECT base_url FROM localive_env_target WHERE id = 1').get()!.base_url,
+    );
   }
   setVoiceProvider(provider: VoiceProvider, settings?: LocaliveSettings): void {
     const save = this.db.prepare('UPDATE voice_provider_preferences SET provider = ? WHERE id = 1');

@@ -941,7 +941,7 @@ test('la génération d’image se configure par l’admin et son worker possèd
   assert.equal(devices.json().imageGeneration.connected, true);
 });
 
-test('le mode et le modèle de vision locale se règlent par l’admin et se publient', async (t) => {
+test('la vision locale ne propose que LFM3 et son installation est réservée à l’admin', async (t) => {
   const f = await fixture(t);
   const admin = await f.login();
   const kiosk = await f.kiosk();
@@ -950,14 +950,14 @@ test('le mode et le modèle de vision locale se règlent par l’admin et se pub
     (await f.app.inject({ url: '/api/admin/devices', headers })).json().perception.vision.mode,
     'scene',
   );
-  assert.equal(
-    (await f.app.inject({ url: '/api/admin/devices', headers })).json().perception.vision.modelId,
-    '450m',
-  );
+  const vision = (await f.app.inject({ url: '/api/admin/devices', headers })).json().perception
+    .vision;
+  assert.equal(vision.modelId, '2b');
+  assert.deepEqual(Object.keys(vision.downloads), ['2b']);
   for (const [method, url, payload] of [
     ['PATCH', '/api/admin/vision', { mode: 'tool' }],
     ['PATCH', '/api/admin/vision', { mode: 'arrival' }],
-    ['PATCH', '/api/admin/vision/model', { model: '3b' }],
+    ['PATCH', '/api/admin/vision/model', { model: '2b' }],
     ['PATCH', '/api/admin/vision/model', { model: 'parfois' }],
     ['PATCH', '/api/admin/vision/device', { device: 'gpu' }],
   ] as const) {
@@ -976,13 +976,15 @@ test('le mode et le modèle de vision locale se règlent par l’admin et se pub
     payload: { mode: 'parfois' },
   });
   assert.equal(invalid.statusCode, 400);
-  const invalidModel = await f.app.inject({
-    method: 'PATCH',
-    url: '/api/admin/vision/model',
-    headers,
-    payload: { model: 'parfois' },
-  });
-  assert.equal(invalidModel.statusCode, 400);
+  for (const model of ['450m', '1.6b', '3b', 'parfois']) {
+    const invalidModel = await f.app.inject({
+      method: 'PATCH',
+      url: '/api/admin/vision/model',
+      headers,
+      payload: { model },
+    });
+    assert.equal(invalidModel.statusCode, 400);
+  }
   const invalidDevice = await f.app.inject({
     method: 'PATCH',
     url: '/api/admin/vision/device',
@@ -997,16 +999,26 @@ test('le mode et le modèle de vision locale se règlent par l’admin et se pub
     payload: { mode: 'tool' },
   });
   assert.equal(accepted.statusCode, 200);
+  const worker = await f.app.injectWS('/perception', {
+    headers: {
+      host: 'localhost',
+      origin,
+      authorization: 'Bearer ' + 'p'.repeat(40),
+      'x-cornelius-vision-auto': 'cpu',
+    },
+  });
+  f.sockets.push(worker);
   const acceptedModel = await f.app.inject({
     method: 'PATCH',
     url: '/api/admin/vision/model',
     headers,
-    payload: { model: '1.6b' },
+    payload: { model: '2b' },
   });
   assert.equal(acceptedModel.statusCode, 200);
   for (let attempt = 0; attempt < 100; attempt++) {
     const download = (await f.app.inject({ url: '/api/admin/devices', headers })).json().perception
-      .vision.downloads['1.6b'];
+      .vision.downloads['2b'];
+    assert.equal(download.variant, 'cpu');
     if (!['checking', 'downloading'].includes(download.state)) break;
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
@@ -1020,8 +1032,9 @@ test('le mode et le modèle de vision locale se règlent par l’admin et se pub
   const status = (await f.app.inject({ url: '/api/admin/devices', headers })).json().perception
     .vision;
   assert.equal(status.mode, 'tool');
-  assert.equal(status.modelId, '1.6b');
+  assert.equal(status.modelId, '2b');
   assert.equal(status.device, 'cpu');
+  assert.ok(['present', 'missing'].includes(status.downloads['2b'].state));
 });
 
 test('le blocage OpenAI est réservé à l’administrateur et publié dans l’état', async (t) => {
@@ -1888,7 +1901,7 @@ test('sur Raspberry Pi, ni vision ni images locales, et les visages sont cherch�
   assert.match(devices.imageGeneration.localUnavailable, /Raspberry Pi/u);
   for (const [url, payload] of [
     ['/api/admin/vision', { mode: 'scene' }],
-    ['/api/admin/vision/model', { model: '1.6b' }],
+    ['/api/admin/vision/model', { model: '2b' }],
     ['/api/admin/vision/device', { device: 'cpu' }],
   ] as const) {
     const response = await f.app.inject({ method: 'PATCH', url, headers, payload });

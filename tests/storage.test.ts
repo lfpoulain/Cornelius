@@ -58,11 +58,9 @@ test('migration backs up an existing database consistently and does not back it 
       );
       assert.deepEqual(
         {
-          ...db
-            .prepare('SELECT vision_mode, vision_model, vision_device FROM camera_preferences')
-            .get(),
+          ...db.prepare('SELECT vision_mode, vision_device FROM camera_preferences').get(),
         },
-        { vision_mode: 'scene', vision_model: '450m', vision_device: 'auto' },
+        { vision_mode: 'scene', vision_device: 'auto' },
       );
     } finally {
       fresh.close();
@@ -86,6 +84,38 @@ test('migration backs up an existing database consistently and does not back it 
   } finally {
     if (db.isOpen) db.close();
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('passer à LFM3 ne change aucun réglage de caméra, de reconnaissance ou de vision', () => {
+  const index = before('CREATE TABLE camera_preferences_lfm3');
+  for (const [model, mode, device] of [
+    ['450m', 'scene', 'auto'],
+    ['1.6b', 'off', 'gpu'],
+    ['3b', 'tool', 'cpu'],
+  ] as const) {
+    const db = new DatabaseSync(':memory:');
+    try {
+      for (const sql of migrations.slice(0, index)) db.exec(sql);
+      const settings = { poseTolerance: 0.34, minFaceRatio: 0.17 };
+      db.prepare(
+        'UPDATE camera_preferences SET device_id = ?, recognition_threshold = ?, engagement_settings = ?, vision_model = ?, vision_mode = ?, vision_device = ?',
+      ).run('webcam', 0.51, JSON.stringify(settings), model, mode, device);
+      db.exec(migrations[index]!);
+      assert.deepEqual(
+        { ...db.prepare('SELECT * FROM camera_preferences').get() },
+        {
+          id: 1,
+          device_id: 'webcam',
+          recognition_threshold: 0.51,
+          engagement_settings: JSON.stringify(settings),
+          vision_mode: mode,
+          vision_device: device,
+        },
+      );
+    } finally {
+      db.close();
+    }
   }
 });
 

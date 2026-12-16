@@ -43,7 +43,7 @@ Ces modèles sont téléchargés par `perception/download_models.py` dans `model
 | YuNet (OpenCV Zoo) | détecter les visages | MIT |
 | SFace (OpenCV Zoo) | reconnaître les visages | Apache 2.0 |
 | Silero VAD | détecter la parole | MIT |
-| LFM2.5-VL 450M, 1.6B et 3B (Liquid AI) | vision locale | licence LFM propre à Liquid AI, avec des conditions pour l’usage commercial |
+| [LFM3-VL-2B](https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX) (Liquid AI) | vision locale | LFM Open License v1.0, avec des conditions pour l’usage commercial |
 
 ## Les modèles d’images
 

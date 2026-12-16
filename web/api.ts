@@ -13,7 +13,6 @@ import type {
   StateEvent,
   VisionDevice,
   VisionMode,
-  VisionModel,
   ImageGenerationModel,
   ImageGenerationProvider,
   OpenAIImageModel,
@@ -21,6 +20,7 @@ import type {
   ImageGenerationStatus,
   SecretView,
 } from '../shared/types';
+import { VISION_MODEL } from '../shared/types';
 import type { DelegationMode } from '../shared/delegation';
 import type { LiveEndpointView } from '../shared/live-endpoint';
 import type { PortableStatus } from '../shared/portable';
@@ -316,19 +316,19 @@ export const api = {
       body: JSON.stringify({ model }),
     }),
   localive: () => request<LocaliveSettingsView>('/api/admin/localive'),
-  inspectLocalive: (baseUrl: string) =>
-    post<LocaliveInfo>('/api/admin/localive', { baseUrl }, slow),
-  useLocalive: (baseUrl: string, voice: LocaliveVoice) =>
+  inspectLocalive: (baseUrl: string, token?: string | null) =>
+    post<LocaliveInfo>('/api/admin/localive', { baseUrl, token }, slow),
+  useLocalive: (baseUrl: string, voice: LocaliveVoice, token?: string | null) =>
     request<LocaliveSettingsView>('/api/admin/localive', {
       ...slow,
       method: 'PUT',
-      body: JSON.stringify({ baseUrl, voice }),
+      body: JSON.stringify({ baseUrl, voice, token }),
     }),
   liveEndpoint: () => request<LiveEndpointView>('/api/admin/live-endpoint'),
-  saveLiveEndpoint: (baseUrl: string) =>
+  saveLiveEndpoint: (baseUrl: string, key?: string) =>
     request<LiveEndpointView>('/api/admin/live-endpoint', {
       method: 'PATCH',
-      body: JSON.stringify({ baseUrl }),
+      body: JSON.stringify({ baseUrl, key, activate: true }),
     }),
   liveModels: () => post<LiveEndpointView>('/api/admin/live-endpoint/models', {}, slow),
   voiceProvider: (provider: string) =>
@@ -430,10 +430,10 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ mode }),
     }),
-  visionModel: (model: VisionModel) =>
+  installVision: () =>
     request<{ ok: boolean }>('/api/admin/vision/model', {
       method: 'PATCH',
-      body: JSON.stringify({ model }),
+      body: JSON.stringify({ model: VISION_MODEL }),
     }),
   visionDevice: (device: VisionDevice) =>
     request<{ ok: boolean }>('/api/admin/vision/device', {
@@ -479,14 +479,15 @@ export const api = {
   discoverCustomProviderModels: (baseUrl: string) =>
     post<CustomProviderView>('/api/admin/custom-provider/models', { baseUrl }, slow),
   secrets: () => request<{ secrets: SecretView[] }>('/api/admin/secrets'),
-  saveSecret: (env: string, value: string) =>
+  saveSecret: (env: string, value: string, boundUrl?: string) =>
     request<{ secrets: SecretView[] }>(`/api/admin/secrets/${encodeURIComponent(env)}`, {
       method: 'PUT',
-      body: JSON.stringify({ value }),
+      body: JSON.stringify({ value, boundUrl }),
     }),
-  deleteSecret: (env: string) =>
+  deleteSecret: (env: string, boundUrl?: string) =>
     request<{ secrets: SecretView[] }>(`/api/admin/secrets/${encodeURIComponent(env)}`, {
       method: 'DELETE',
+      ...(boundUrl && { body: JSON.stringify({ boundUrl }) }),
     }),
   alarms: () => request<AlarmsView>('/api/admin/alarms'),
   saveAlarmSettings: (settings: Partial<AlarmSettings>) =>

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pythonCommand } from './python.js';
 import {
-  VISION_MODELS,
+  VISION_MODEL,
   type ModelDownload,
   type VisionDevice,
   type VisionModel,
@@ -22,13 +22,15 @@ export type ModelLauncher = (model: VisionModel, device: VisionDevice) => ChildP
 /** One installer at a time. The Python CLI owns hashes, temporary files and pinned URLs. */
 export class ModelDownloads {
   private process: ChildProcess | null = null;
-  private active: { model: VisionModel; device: VisionDevice } | null = null;
+  private readonly model: ManifestModel;
   private stopped = false;
-  private states: Record<VisionModel, ModelDownload>;
+  private device: VisionDevice = 'auto';
+  private automaticDevice: VisionDevice = 'auto';
+  private state: ModelDownload;
   constructor(
     private readonly changed: () => void,
-    private readonly installed: (model: VisionModel) => void,
-    root = resolve('.'),
+    private readonly installed: () => void,
+    private readonly root = resolve('.'),
     private readonly launch: ModelLauncher = (model, device) => {
       return spawn(
         // Le téléchargeur interroge ONNX Runtime : l’environnement de la perception d’abord.
@@ -54,66 +56,89 @@ export class ModelDownloads {
     const manifest = JSON.parse(
       readFileSync(join(root, 'perception/models.json'), 'utf8'),
     ) as ManifestModel[];
-    this.states = Object.fromEntries(
-      VISION_MODELS.map((id) => {
-        const model = manifest.find((entry) => entry.id === id)!;
-        const variants = [
-          { variant: 'gpu' as const, files: [...(model.shared ?? []), ...(model.gpuFiles ?? [])] },
-          { variant: 'cpu' as const, files: [...(model.shared ?? []), ...(model.files ?? [])] },
-        ];
-        const installed = variants.find(
-          (candidate) =>
-            candidate.files.length > (model.shared?.length ?? 0) &&
-            candidate.files.every((file) => {
-              try {
-                return statSync(join(root, 'models', model.name, file.name)).size > 0;
-              } catch {
-                return false;
-              }
-            }),
-        );
-        const files = installed?.files ?? variants[1]!.files;
-        return [
-          id,
-          {
-            state: installed ? 'present' : 'missing',
-            file: null,
-            completed: 0,
-            files: files.length,
-            received: 0,
-            total: null,
-            error: null,
-            variant: installed?.variant ?? null,
-          },
-        ];
+    const model = manifest.find((entry) => entry.id === VISION_MODEL);
+    if (!model?.files?.length || !model.gpuFiles?.length)
+      throw new Error('Modèle de vision introuvable ou incomplet dans perception/models.json.');
+    this.model = model;
+    this.state = this.inspect();
+  }
+
+  private inspect(): ModelDownload {
+    const { name, shared = [], files = [], gpuFiles = [] } = this.model;
+    const variants = [
+      { variant: 'gpu' as const, files: [...shared, ...gpuFiles] },
+      { variant: 'cpu' as const, files: [...shared, ...files] },
+    ].filter(({ variant }) =>
+      this.device === 'auto'
+        ? variant === 'cpu' || this.automaticDevice !== 'cpu'
+        : this.device === variant,
+    );
+    const installed = variants.find((candidate) =>
+      candidate.files.every((file) => {
+        try {
+          return statSync(join(this.root, 'models', name, file.name)).size > 0;
+        } catch {
+          return false;
+        }
       }),
-    ) as Record<VisionModel, ModelDownload>;
+    );
+    return {
+      state: installed ? 'present' : 'missing',
+      file: null,
+      completed: 0,
+      files: (installed ?? variants[0]!).files.length,
+      received: 0,
+      total: null,
+      error: null,
+      variant: installed?.variant ?? null,
+    };
   }
-  snapshot() {
-    return structuredClone(this.states);
+  snapshot(): Record<VisionModel, ModelDownload> {
+    return { [VISION_MODEL]: { ...this.state } };
   }
-  ensure(model: VisionModel, device: VisionDevice = 'auto') {
+  isInstalled() {
+    return this.state.state === 'present' || this.state.state === 'ready';
+  }
+  /** En automatique, le worker peut utiliser les fichiers CPU sur un GPU, jamais l’inverse. */
+  setAutomaticDevice(device: VisionDevice) {
+    if (device === this.automaticDevice) return;
+    this.automaticDevice = device;
+    if (this.device !== 'auto' || this.process) return;
+    const inspected = this.inspect();
+    if (this.state.state !== 'ready' || this.state.variant !== inspected.variant)
+      this.state = inspected;
+  }
+  /** Changer de calcul ne vaut pas accord pour télécharger les poids de l’autre version. */
+  setDevice(device: VisionDevice) {
+    if (device === this.device) return;
+    if (this.process)
+      throw new Error('Une installation est en cours. Attendez sa fin avant de changer de calcul.');
+    this.device = device;
+    this.state = this.inspect();
+  }
+  ensure() {
     if (this.stopped) throw new Error('Le serveur est en cours d’arrêt.');
-    if (this.active?.model === model && this.active.device === device) return;
-    if (this.active)
-      throw new Error('Une installation est en cours. Attendez sa fin avant de changer de modèle.');
-    this.active = { model, device };
-    this.states[model] = {
-      ...this.states[model],
+    if (this.process) return;
+    // « Vérifier les fichiers » porte sur la variante utilisée, même après un changement
+    // de machine. Le passage de q4 à fp16 nécessite de choisir explicitement le GPU.
+    const target =
+      this.device === 'auto' ? (this.state.variant ?? this.automaticDevice) : this.device;
+    this.state = {
+      ...this.state,
       state: 'checking',
       file: null,
       completed: 0,
       received: 0,
       total: null,
       error: null,
-      variant: device === 'auto' ? null : device,
+      variant: target === 'auto' ? null : target,
     };
     this.changed();
     let child: ChildProcess;
     try {
-      child = this.launch(model, device);
+      child = this.launch(VISION_MODEL, target);
     } catch (error) {
-      this.finish(model, String(error));
+      this.finish(String(error));
       return;
     }
     this.process = child;
@@ -134,18 +159,16 @@ export class ModelDownloads {
         }
         const number = (value: unknown, fallback: number) =>
           typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
-        this.states[model] = {
-          ...this.states[model],
+        this.state = {
+          ...this.state,
           state: event.state!,
           file: typeof event.file === 'string' ? event.file.slice(0, 180) : null,
           completed: number(event.completed, 0),
-          files: number(event.files, this.states[model].files),
+          files: number(event.files, this.state.files),
           received: number(event.received, 0),
           total: event.total == null ? null : number(event.total, 0),
           variant:
-            event.variant === 'cpu' || event.variant === 'gpu'
-              ? event.variant
-              : this.states[model].variant,
+            event.variant === 'cpu' || event.variant === 'gpu' ? event.variant : this.state.variant,
         };
         this.changed();
       } catch {
@@ -155,13 +178,12 @@ export class ModelDownloads {
     child.once('error', (error) => {
       lines?.close();
       if (this.process !== child) return;
-      this.finish(model, 'Impossible de lancer Python : ' + error.message);
+      this.finish('Impossible de lancer Python : ' + error.message);
     });
     child.once('close', (code) => {
       lines?.close();
       if (this.process !== child) return;
       this.finish(
-        model,
         code === 0 && ready
           ? null
           : stderr.trim() ||
@@ -169,17 +191,24 @@ export class ModelDownloads {
       );
     });
   }
-  private finish(model: VisionModel, error: string | null) {
-    if (this.stopped || this.active?.model !== model) return;
-    this.active = null;
+  private finish(error: string | null) {
+    if (this.stopped) return;
     this.process = null;
-    this.states[model] = {
-      ...this.states[model],
+    this.state = {
+      ...this.state,
       state: error ? 'failed' : 'ready',
       error: error?.slice(0, 600) ?? null,
       file: null,
     };
-    if (!error) this.installed(model);
+    // Le service caméra a pu se connecter pendant une installation lancée hors ligne.
+    if (
+      !error &&
+      this.device === 'auto' &&
+      this.automaticDevice === 'cpu' &&
+      this.state.variant === 'gpu'
+    )
+      this.state = this.inspect();
+    if (this.isInstalled()) this.installed();
     this.changed();
   }
   dispose() {

@@ -16,7 +16,8 @@ import { BrowserCamera } from '../camera/BrowserCamera';
 import { Orb } from './Orb';
 import { AmbientModules } from './AmbientModules';
 import { CardIconView } from './card-icons';
-import { rowKind } from './fit';
+import { rowKind, valueFit } from './fit';
+import { useMirrorLayout } from './useMirrorLayout';
 import { AlarmRinging } from './AlarmRinging';
 import { AlarmBand } from './AlarmBand';
 import { NowPlaying } from './NowPlaying';
@@ -398,9 +399,11 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
   const mainCard = cards[0];
   const secondaryCards = cards.slice(1);
   const cursorIdle = useCursorIdle();
+  const layout = useMirrorLayout();
 
   return (
     <main
+      ref={layout}
       className="mirror-page"
       aria-label="Miroir Cornelius"
       // Taille de l’orbe choisie dans l’administration (100 % : taille d’origine).
@@ -650,6 +653,9 @@ export const Card = memo(function Card({
         </div>
       </article>
     );
+  const fit = content.primaryValue
+    ? valueFit(content.primaryValue, content.cardType === 'module' && !!content.icon)
+    : null;
   return (
     <article
       className={`display-card ${secondary ? 'display-card-secondary' : 'display-card-main'}`}
@@ -663,7 +669,11 @@ export const Card = memo(function Card({
 
         <div className="card-body">
           {content.primaryValue && (
-            <p className="card-value">
+            <p
+              className="card-value"
+              data-size={fit?.long ? 'long' : undefined}
+              style={{ '--value-chars': fit?.chars } as CSSProperties}
+            >
               {content.cardType === 'module' && content.icon && (
                 <CardIconView name={content.icon} />
               )}

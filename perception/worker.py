@@ -17,7 +17,7 @@ from camera import Camera
 from browser_camera import BrowserCamera
 from satellite_camera import SatelliteCamera
 from enrollment import Enrollment
-from scene import MODEL_DIRECTORIES, SceneCaptioner, SceneWorker
+from scene import MODEL_DIRECTORY, VISION_MODEL, SceneCaptioner, SceneWorker
 from speaker import RequestConfirmation, SpeakerRecognizer, VoiceEnrollment, WakeHistory
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -108,17 +108,10 @@ class Worker:
         self.tracking_grace_ms = 8000
         self.identity_hold_ms = 8000
         self.detection_width = None
-        self.vision_model = os.getenv("CORNELIUS_VISION_MODEL", "450m")
-        if self.vision_model not in MODEL_DIRECTORIES:
-            self.vision_model = "450m"
         self.vision_device = os.getenv("CORNELIUS_VISION_DEVICE", "auto")
         if self.vision_device not in VISION_DEVICES:
             self.vision_device = "auto"
-        self.captioner = SceneCaptioner(
-            ROOT / "models" / MODEL_DIRECTORIES[self.vision_model],
-            model=self.vision_model,
-            device=self.vision_device,
-        )
+        self.captioner = SceneCaptioner(ROOT / "models" / MODEL_DIRECTORY, device=self.vision_device)
         self.scene = None
         self.vision_queue = None
         self.loop = None
@@ -261,21 +254,16 @@ class Worker:
         return self.scene
 
     def set_vision_model(self, requested, device=None, reload=False):
-        """Switch model/device on the existing inference thread, without blocking audio."""
-        if not isinstance(requested, str) or requested not in MODEL_DIRECTORIES:
+        """Reload vision or switch device on the existing inference thread, without blocking audio."""
+        if requested != VISION_MODEL:
             return
         device = self.vision_device if device is None else device
         if not isinstance(device, str) or device not in VISION_DEVICES:
             return
-        if requested == self.vision_model and device == self.vision_device and not reload:
+        if device == self.vision_device and not reload:
             return
-        self.vision_model = requested
         self.vision_device = device
-        self.captioner = SceneCaptioner(
-            ROOT / "models" / MODEL_DIRECTORIES[requested],
-            model=requested,
-            device=device,
-        )
+        self.captioner = SceneCaptioner(ROOT / "models" / MODEL_DIRECTORY, device=device)
         if self.scene:
             self.scene.replace_captioner(self.captioner)
 
@@ -724,8 +712,11 @@ class Worker:
             raise ValueError("La perception exige un serveur HTTP sur la boucle locale.")
         while True:
             try:
+                # The server decides whether to warm vision and open the camera on connection.
+                headers = {"Authorization": "Bearer " + token,
+                           "X-Cornelius-Vision-Auto": self.captioner.auto_variant()}
                 async with connect("ws://" + url.netloc + "/perception", origin=origin,
-                                   additional_headers={"Authorization": "Bearer " + token},
+                                   additional_headers=headers,
                                    # Un JPEG satellite de 250 000 octets encodé en base64, plus son enveloppe.
                                    max_size=340_000, max_queue=4, open_timeout=5) as socket:
                     self.enrollment, self.last_progress, self.interaction = None, None, None
@@ -770,17 +761,14 @@ def main():
     load_environment()
     parser = argparse.ArgumentParser()
     parser.add_argument("--camera", type=int, default=int(os.getenv("CORNELIUS_CAMERA_INDEX", "0")))
-    parser.add_argument("--model", default=os.getenv("CORNELIUS_VISION_MODEL", "450m"),
-                        help="Modèle de vision : 450m, 1.6b ou 3b.")
+    parser.add_argument("--model", choices=[VISION_MODEL], default=VISION_MODEL, help=argparse.SUPPRESS)
     parser.add_argument("--device", choices=sorted(VISION_DEVICES),
                         default=os.getenv("CORNELIUS_VISION_DEVICE", "auto"),
                         help="Calcul de vision : auto, gpu ou cpu.")
     parser.add_argument("--check", action="store_true", help="Vérifie la caméra et les modèles sans serveur ni cloud.")
     parser.add_argument("--with-vision", action="store_true",
-                        help="Charge vraiment le modèle LFM dans --check (lent : lit ~1 Go) ; sinon seuls les fichiers sont vérifiés.")
+                        help="Charge LFM3-VL-2B pendant la vérification pour tester les graphes ONNX.")
     args = parser.parse_args()
-    if args.model in MODEL_DIRECTORIES:
-        os.environ["CORNELIUS_VISION_MODEL"] = args.model
     os.environ["CORNELIUS_VISION_DEVICE"] = args.device
     worker = Worker(args.camera)
     try:
@@ -798,7 +786,7 @@ def main():
             print(json.dumps({"camera": all(f[4] == "ok" for f in frames), "frames": len(frames),
                               "vadSilence": worker.vad.process(bytes(1024)),
                               "wakeWord": worker.wake.status(),
-                              "visionModel": worker.vision_model,
+                              "visionModel": VISION_MODEL,
                               "visionDeviceSetting": worker.vision_device,
                               "visionFiles": vision_files,
                               "visionReady": vision_ready,

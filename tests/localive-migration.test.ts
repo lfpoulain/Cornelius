@@ -104,6 +104,11 @@ test('la migration bêta puis les changements de fournisseur préservent les cho
     assert.equal(prefs.getVoiceProvider(), 'openai');
     assert.deepEqual(prefs.getLocalive(), localive);
     checkHistory(true);
+    // Changer de serveur puis redémarrer ne doit pas déplacer le jeton du fichier .env.
+    assert.equal(prefs.bindLocaliveEnv(), localive.baseUrl);
+    prefs.setVoiceProvider('localive', { baseUrl: 'http://127.0.0.1:9998/v1', voice: 'female' });
+    prefs = reopen();
+    assert.equal(prefs.bindLocaliveEnv(), localive.baseUrl);
   } finally {
     if (db.isOpen) db.close();
     rmSync(directory, { recursive: true, force: true });

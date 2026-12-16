@@ -98,9 +98,9 @@ const sections = [
   {
     id: 'assistant',
     group: 'Conversation',
-    label: 'Voix et modèles',
+    label: 'Modèle de conversation',
     description:
-      'Choisissez qui écoute et répond. La mémoire et les images gardent leurs propres réglages.',
+      'Choisissez un service distant ou votre propre serveur, puis la voix de Cornelius.',
   },
   {
     id: 'personality',

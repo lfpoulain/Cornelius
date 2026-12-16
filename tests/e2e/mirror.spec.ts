@@ -700,6 +700,11 @@ test('le miroir reste lisible en portrait comme en paysage, sans défilement ni 
       { width: 1920, height: 1080 },
       { width: 1440, height: 1000 },
       { width: 800, height: 1280 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 320, height: 568 },
+      { width: 568, height: 320 },
+      { width: 360, height: 740 },
       { width: 390, height: 844 },
       { width: 844, height: 390 },
     ]) {
@@ -709,6 +714,17 @@ test('le miroir reste lisible en portrait comme en paysage, sans défilement ni 
         const rect = (selector: string) =>
           document.querySelector(selector)?.getBoundingClientRect();
         const ambient = document.querySelector<HTMLElement>('.mirror-ambient')!;
+        const tiles = [...ambient.querySelectorAll<HTMLElement>('.ambient-module')].filter(
+          (node) => node.offsetWidth,
+        );
+        const clipped = [...document.querySelectorAll<HTMLElement>('.card-surface, .card-body')]
+          .filter(
+            (node) =>
+              node.offsetWidth &&
+              (node.scrollHeight > node.clientHeight + 1 ||
+                node.scrollWidth > node.clientWidth + 1),
+          )
+          .map((node) => [node.className, node.clientHeight, node.scrollHeight]);
         // Taille des textes visibles : 12 px pour les étiquettes, 14 px pour le reste.
         const labels =
           '.ambient-heading, .ambient-status, .ambient-time, .card-kicker, .card-source, .mirror-person, .mirror-activity, .mirror-voice-state';
@@ -724,6 +740,8 @@ test('le miroir reste lisible en portrait comme en paysage, sans défilement ni 
         }
         return {
           portrait: innerHeight > innerWidth,
+          clipped,
+          widths: tiles.map((node) => node.offsetWidth),
           center: { x: innerWidth / 2, y: innerHeight / 2 },
           orb: document.querySelector('.mirror-orb-anchor')!.getBoundingClientRect().width,
           main: rect('.mirror-card-rail-main .display-card')!,
@@ -734,6 +752,8 @@ test('le miroir reste lisible en portrait comme en paysage, sans défilement ni 
             (child) => getComputedStyle(child).display !== 'none',
           ).length,
           footer: rect('.mirror-status')!,
+          person: rect('.mirror-person')!,
+          hint: rect('.mirror-hint')!,
           title: parseFloat(
             getComputedStyle(document.querySelector('.mirror-card-rail-main h2')!).fontSize,
           ),
@@ -747,6 +767,8 @@ test('le miroir reste lisible en portrait comme en paysage, sans défilement ni 
         expect(layout.main.width, where).toBeLessThanOrEqual(480);
       }
       expect(layout.tooSmall, where).toEqual([]);
+      expect(layout.clipped, where).toEqual([]);
+      expect(Math.max(...layout.widths) - Math.min(...layout.widths), where).toBeLessThanOrEqual(1);
       expect(layout.ambientOverflow, where).toBe('visible');
       expect(layout.shownModules, where).toBeGreaterThanOrEqual(2);
       expect(layout.shownModules, where).toBeLessThanOrEqual(4);
@@ -762,6 +784,7 @@ test('le miroir reste lisible en portrait comme en paysage, sans défilement ni 
         if (layout.secondary.height > 0)
           expect(layout.secondary.top, where).toBeGreaterThanOrEqual(layout.main.bottom);
       } else {
+        expect(layout.person.right, where).toBeLessThanOrEqual(layout.hint.left);
         expect(layout.main.right, where).toBeLessThan(layout.center.x - visibleOrb);
         expect(layout.secondary.left, where).toBeGreaterThan(layout.center.x + visibleOrb);
       }

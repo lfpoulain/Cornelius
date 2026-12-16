@@ -62,7 +62,8 @@ function devices(selectedId: string | null): DevicesStatus {
       diagnostic: null,
       vision: {
         mode: 'off',
-        modelId: '450m',
+        modelId: '2b',
+        enabled: false,
         device: 'auto',
         model: 'unknown',
         provider: null,
@@ -110,7 +111,7 @@ test('sans clé vocale, la mise en route laisse le choix du fournisseur', async 
   // L’état est écrit en toutes lettres, pas seulement par une couleur.
   await expect(key).toContainText('À faire');
   await expect(steps.getByText('Clé OpenAI', { exact: true })).toHaveCount(0);
-  await expect(key).toContainText('Voix et modèles');
+  await expect(key).toContainText('Modèle de conversation');
   await expect(key.getByRole('button', { name: 'Choisir le fournisseur' })).toBeVisible();
   // La mise en route ne porte que les étapes : les clés et les accès ont leur rubrique.
   await expect(page.locator('.admin-settings [data-slot="card-title"]')).toHaveCount(1);

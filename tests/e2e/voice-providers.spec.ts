@@ -8,6 +8,9 @@ test('le fournisseur se prépare sans changer la conversation, ni la mémoire', 
   const current = async () =>
     (await (await page.request.get('/api/state')).json()).state.voiceProvider;
   await expect(speech).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Distant' })).toBeChecked();
+  await expect(provider.locator('option')).toHaveCount(3);
+  await expect(provider.locator('option[value="localive"]')).toHaveCount(0);
   const memory = await (await page.request.get('/api/admin/custom-provider')).json();
   const initialVoice = await (await page.request.get('/api/admin/xai-voice')).json();
   const keys = ['MISTRAL_API_KEY', 'XAI_API_KEY', 'OPENAI_API_KEY'];
@@ -28,6 +31,7 @@ test('le fournisseur se prépare sans changer la conversation, ni la mémoire', 
       await expect(speech).toBeHidden();
       const key = page.getByLabel('Clé ' + label, { exact: true });
       await key.fill('test-only-credential-' + id);
+      await expect(page.getByRole('radio', { name: 'Local / personnalisé' })).toBeDisabled();
       await key
         .locator('xpath=ancestor::form')
         .getByRole('button', { name: 'Enregistrer' })
@@ -75,7 +79,101 @@ test('le fournisseur se prépare sans changer la conversation, ni la mémoire', 
   }
 });
 
-test('Localive est identifié même si le serveur est replié et une adresse non enregistrée reste protégée', async ({
+test('le serveur personnalisé et OpenAI se choisissent sans partager les adresses ni les clés', async ({
+  page,
+}) => {
+  const headers = { origin };
+  const url = '/api/admin/live-endpoint';
+  const serverKey = 'CORNELIUS_LIVE_API_KEY';
+  const baseUrl = 'http://127.0.0.1:9889/v1';
+  const endpoint = async () => (await page.request.get(url)).json();
+  await page.route('**/api/admin/live-endpoint/models', (route) =>
+    route.fulfill({
+      json: {
+        baseUrl,
+        customBaseUrl: baseUrl,
+        effectiveBaseUrl: baseUrl,
+        envBaseUrl: '',
+        source: 'admin',
+        kind: 'compatible',
+        models: ['test'],
+      },
+    }),
+  );
+  await login(page, '/admin#assistant');
+  const provider = page.getByLabel('Fournisseur de la conversation');
+  const personal = page.getByRole('radio', { name: 'Local / personnalisé' });
+  const remote = page.getByRole('radio', { name: 'Distant' });
+  await expect(remote).toBeChecked();
+  const before = await endpoint();
+  try {
+    await personal.check();
+    await expect(provider.locator('option')).toHaveCount(2);
+    await provider.selectOption('compatible');
+    await page.getByLabel('Serveur Live', { exact: true }).fill(baseUrl);
+    await expect(remote).toBeDisabled();
+    const key = page.getByLabel('Clé du serveur Live', { exact: true });
+    const use = page.getByRole('button', { name: 'Utiliser ce serveur' });
+    await expect(use).toBeDisabled();
+    await key.fill('cle-du-serveur');
+    await expect(use).toBeEnabled();
+    expect(await endpoint()).toEqual(before);
+    await use.click();
+    await expect(use).toHaveCount(0);
+    expect((await endpoint()).effectiveBaseUrl).toBe(baseUrl);
+    await page.reload();
+    await expect(personal).toBeChecked();
+    await expect(provider).toHaveValue('compatible');
+    const credentials = page.locator('details').filter({ hasText: 'Clé du serveur Live' });
+    await credentials.locator('summary').click();
+    await credentials.getByRole('button', { name: 'Remplacer' }).click();
+    await key.fill('cle-du-serveur-5678');
+    const refreshed = page.waitForResponse(
+      (response) => response.url().endsWith(url) && response.request().method() === 'GET',
+    );
+    const models = page.waitForResponse('**/api/admin/live-endpoint/models');
+    await credentials.getByRole('button', { name: 'Enregistrer' }).click();
+    expect((await refreshed).ok()).toBe(true);
+    expect((await models).ok()).toBe(true);
+    await expect(credentials).toContainText('5678');
+    await remote.check();
+    await expect(page.getByLabel('Serveur Live', { exact: true })).toHaveCount(0);
+    const openai = page.getByLabel('Clé OpenAI', { exact: true });
+    await expect(openai).toHaveValue('');
+    await openai.fill('cle-openai-test');
+    await openai
+      .locator('xpath=ancestor::form')
+      .getByRole('button', { name: 'Enregistrer' })
+      .click();
+    await page.getByRole('button', { name: 'Utiliser OpenAI' }).click();
+    await expect(page.getByRole('button', { name: 'Utiliser OpenAI' })).toHaveCount(0);
+    expect((await endpoint()).effectiveBaseUrl).toBe(before.effectiveBaseUrl);
+    await personal.check();
+    await provider.selectOption('compatible');
+    await expect(page.getByLabel('Serveur Live', { exact: true })).toHaveValue(baseUrl);
+    await expect(use).toBeEnabled();
+    await expect(key).toBeHidden();
+    await page.goto('/admin#access');
+    const saved = page.getByRole('article').filter({ hasText: 'Clé du serveur Live' });
+    await expect(saved).toContainText(baseUrl);
+    await saved.getByRole('button', { name: 'Remplacer' }).click();
+    await saved.getByLabel('Clé du serveur Live').fill('cle-remplacee-1234');
+    await saved.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(saved).toContainText('1234');
+    await saved.getByRole('button', { name: 'Effacer' }).click();
+    await saved.getByRole('button', { name: 'Effacer' }).click();
+    await expect(saved).toHaveCount(0);
+  } finally {
+    await page.request.patch(url, { headers, data: { baseUrl: before.baseUrl } });
+    await page.request.delete('/api/admin/secrets/' + serverKey, {
+      headers,
+      data: { boundUrl: baseUrl },
+    });
+    await page.request.delete('/api/admin/secrets/OPENAI_API_KEY', { headers });
+  }
+});
+
+test('une adresse Localive historique est reconnue et sa clé ne suit pas une nouvelle adresse', async ({
   page,
 }) => {
   const baseUrl = 'http://127.0.0.1:8787/v1';
@@ -84,6 +182,8 @@ test('Localive est identifié même si le serveur est replié et une adresse non
       json: {
         baseUrl,
         effectiveBaseUrl: baseUrl,
+        customBaseUrl: baseUrl,
+        legacyKey: true,
         envBaseUrl: '',
         source: 'admin',
         kind: 'localive',
@@ -93,16 +193,18 @@ test('Localive est identifié même si le serveur est replié et une adresse non
   );
   await login(page, '/admin#assistant');
   await expect(page.getByLabel('Voix de Localive')).toBeVisible();
-  await expect(page.getByText(/reçoit le son et la clé OpenAI/)).toContainText(baseUrl);
-  await expect(page.getByText('Clé du serveur Live', { exact: true })).toBeVisible();
-  await expect(page.getByText(/valeur fictive de huit caractères/)).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Local / personnalisé' })).toBeChecked();
+  await expect(page.getByLabel('Fournisseur de la conversation')).toHaveValue('compatible');
+  await expect(page.getByText(/transmet encore la clé OpenAI/)).toBeVisible();
   await expect(page.getByRole('link', { name: /Obtenir la clé sur platform/ })).toHaveCount(0);
   const url = page.getByLabel('Serveur Live', { exact: true });
-  await expect(url).toBeHidden();
-  await page.locator('summary').filter({ hasText: 'Serveur Live' }).click();
+  await expect(url).toHaveValue(baseUrl);
   await url.fill('http://127.0.0.1:8888/v1');
+  await expect(page.getByLabel('Clé du serveur Live', { exact: true })).toHaveValue('');
+  await expect(page.getByText(/valeur fictive de huit caractères/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enregistrer', exact: true })).toBeDisabled();
   await expect(page.getByLabel('Fournisseur de la conversation')).toBeDisabled();
-  await page.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await page.getByRole('button', { name: 'Annuler les modifications' }).click();
   await expect(url).toHaveValue(baseUrl);
   await expect(page.getByLabel('Fournisseur de la conversation')).toBeEnabled();
 });

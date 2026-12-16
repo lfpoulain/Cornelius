@@ -196,7 +196,7 @@ gardez --gpu cpu pour la vision et utilisez ROCm pour la génération d’images
   cpu)
     repair_onnx "$(grep '^onnxruntime==' perception/requirements.txt)"
     if [ "$small" = 1 ]; then echo "Vision locale désactivée sur cette machine."
-    else echo "Vision sur le CPU (graphes q4)."; fi
+    else echo "Vision sur le CPU (décodeur q4 et encodeur q8)."; fi
     ;;
 esac
 

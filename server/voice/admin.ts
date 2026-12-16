@@ -1,11 +1,19 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isVoiceProvider, isXaiVoice } from '../../shared/voice-provider.js';
-import { isDelegationModel, liveBaseUrlError } from '../../shared/live-endpoint.js';
+import {
+  DEFAULT_LIVE_BASE_URL,
+  isDelegationModel,
+  isOfficialLiveEndpoint,
+  liveBaseUrlError,
+  normalizeLiveBaseUrl,
+} from '../../shared/live-endpoint.js';
+import { secretValueError } from '../../shared/secrets.js';
 import { isLiveVoice } from '../../shared/voices.js';
 import { isLocaliveVoice, LocaliveError, normalizeLocaliveBaseUrl } from '../../shared/localive.js';
 import { inspectLocalive } from '../localive.js';
 import type { SessionController } from '../controller.js';
 import type { SessionPreferences } from '../storage.js';
+import type { SecretStore } from '../secrets.js';
 import type { DiagnosticLog } from '../logs.js';
 import { ModelDiscoveryCancelled } from '../provider-models.js';
 import type { VoiceSelection } from './selection.js';
@@ -15,6 +23,8 @@ interface VoiceAdmin {
   preferences: SessionPreferences;
   logs: DiagnosticLog;
   selection: VoiceSelection;
+  secrets: SecretStore;
+  localiveEnvKey(url: string): string | undefined;
   requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<void>;
   refresh(): void;
 }
@@ -33,7 +43,7 @@ export function registerVoiceAdmin(app: FastifyInstance, services: VoiceAdmin) {
 
   // L’essai et l’enregistrement vérifient le même contrat. Un essai ne modifie
   // aucune préférence et ne crée jamais de session vocale.
-  app.route<{ Body: { baseUrl?: unknown; voice?: unknown } }>({
+  app.route<{ Body: { baseUrl?: unknown; voice?: unknown; token?: unknown } }>({
     method: ['POST', 'PUT'],
     url: '/api/admin/localive',
     preHandler: requireAdmin,
@@ -43,7 +53,13 @@ export function registerVoiceAdmin(app: FastifyInstance, services: VoiceAdmin) {
       if (preferences.getOpenAIBlocked())
         return reply.code(409).send({ error: 'Autorisez les services IA pour vérifier Localive.' });
       if (save && !idle()) return reply.code(409).send(busy);
-      const { baseUrl, voice } = request.body ?? {};
+      const { baseUrl, voice, token } = request.body ?? {};
+      if (
+        token !== undefined &&
+        token !== null &&
+        (typeof token !== 'string' || secretValueError(token))
+      )
+        return reply.code(400).send({ error: 'Jeton Localive invalide.' });
       if (typeof baseUrl !== 'string' || !baseUrl.trim() || (save && !isLocaliveVoice(voice)))
         return reply.code(400).send({ error: 'Adresse ou voix Localive invalide.' });
       let url: string;
@@ -56,9 +72,16 @@ export function registerVoiceAdmin(app: FastifyInstance, services: VoiceAdmin) {
         });
       }
       const signal = selection.localiveSignal;
+      // Une nouvelle adresse ne reçoit jamais le jeton du serveur précédent. Le
+      // brouillon (null pour effacer) n’est enregistré qu’après un essai réussi.
+      const changed = url !== preferences.getLocalive().baseUrl;
+      const credential =
+        token === undefined && !changed
+          ? selection.key('localive')
+          : (token?.trim() ?? services.localiveEnvKey(url));
       let info;
       try {
-        info = await inspectLocalive(url, selection.key('localive'), signal);
+        info = await inspectLocalive(url, credential, signal);
       } catch (error) {
         if (signal.aborted) return reply.code(409).send(discoveryCancelled);
         return reply.code(502).send({
@@ -76,7 +99,10 @@ export function registerVoiceAdmin(app: FastifyInstance, services: VoiceAdmin) {
             'Localive est joignable, mais son moteur n’est pas prêt. Réessayez après son démarrage.',
         });
 
-      controller.setVoiceProvider('localive', { baseUrl: url, voice });
+      const activate = () => controller.setVoiceProvider('localive', { baseUrl: url, voice });
+      if (changed || token !== undefined)
+        services.secrets.setForServer('LOCALIVE_API_KEY', token ?? null, activate);
+      else activate();
       selection.cancelLocalive();
       selection.localiveInfo = info;
       refresh();
@@ -95,7 +121,7 @@ export function registerVoiceAdmin(app: FastifyInstance, services: VoiceAdmin) {
         return reply.code(400).send({ error: 'Vérifiez l’adresse et la voix dans Localive.' });
       if (!selection.available(provider))
         return reply.code(400).send({
-          error: 'Ajoutez la clé de ce fournisseur dans « Voix et modèles ».',
+          error: 'Ajoutez la clé de ce fournisseur dans « Modèle de conversation ».',
         });
       selection.cancelLocalive();
       controller.setVoiceProvider(provider);
@@ -107,7 +133,7 @@ export function registerVoiceAdmin(app: FastifyInstance, services: VoiceAdmin) {
   app.get('/api/admin/live-endpoint', { preHandler: requireAdmin }, async () =>
     selection.endpoint(),
   );
-  app.patch<{ Body: { baseUrl?: unknown } }>(
+  app.patch<{ Body: { baseUrl?: unknown; key?: unknown; activate?: unknown } }>(
     '/api/admin/live-endpoint',
     { preHandler: requireAdmin },
     async (request, reply) => {
@@ -118,14 +144,29 @@ export function registerVoiceAdmin(app: FastifyInstance, services: VoiceAdmin) {
         return reply
           .code(409)
           .send({ error: 'Terminez la conversation avant de changer de serveur Live.' });
-      const before = selection.endpoint().effectiveBaseUrl;
-      preferences.setLiveBaseUrl(baseUrl);
+      const { key, activate } = request.body;
+      const previous = selection.endpoint();
+      const before = previous.effectiveBaseUrl;
+      const target = normalizeLiveBaseUrl(baseUrl) || previous.envBaseUrl || DEFAULT_LIVE_BASE_URL;
+      if (
+        (activate !== undefined && typeof activate !== 'boolean') ||
+        (key !== undefined &&
+          (isOfficialLiveEndpoint(target) || typeof key !== 'string' || secretValueError(key)))
+      )
+        return reply.code(400).send({ error: 'Réglages du serveur Live invalides.' });
+      if (
+        (activate && !key && !selection.serverKey(target)) ||
+        !selection.setEndpoint(baseUrl, key)
+      )
+        return reply.code(400).send({ error: 'Renseignez une clé destinée à cette adresse.' });
       const after = selection.endpoint().effectiveBaseUrl;
-      if (after !== before) {
-        selection.models.clear();
-        if (selection.provider === 'openai') refresh();
-        logs.write('info', 'openai', 'Serveur Live modifié', { baseUrl: after });
+      if (activate) {
+        selection.cancelLocalive();
+        controller.setVoiceProvider('openai');
       }
+      if (activate || (after !== before && selection.provider === 'openai')) refresh();
+      if (after !== before)
+        logs.write('info', 'openai', 'Serveur Live modifié', { baseUrl: after });
       return selection.endpoint();
     },
   );
@@ -141,7 +182,7 @@ export function registerVoiceAdmin(app: FastifyInstance, services: VoiceAdmin) {
       if (!key)
         return reply
           .code(400)
-          .send({ error: 'Ajoutez la clé OpenAI dans « Clés et accès → Ajouter une clé ».' });
+          .send({ error: 'Ajoutez la clé du serveur Live dans « Modèle de conversation ».' });
       const { effectiveBaseUrl } = selection.endpoint();
       try {
         await selection.models.discover(key, effectiveBaseUrl);

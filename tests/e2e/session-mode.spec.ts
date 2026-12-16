@@ -119,8 +119,10 @@ test('la délégation permet Luna normal, Luna rapide et Astra ultra rapide, ave
   page,
 }) => {
   await login(page, '/admin#assistant');
-  // Le choix du modèle vit dans « Voix et modèles », avec le fournisseur et la voix.
-  await expect(page.getByRole('heading', { level: 1, name: 'Voix et modèles' })).toBeVisible();
+  // Le choix du modèle vit dans « Modèle de conversation », avec le fournisseur et la voix.
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Modèle de conversation' }),
+  ).toBeVisible();
   const advanced = page.locator('summary').filter({ hasText: 'Réglages avancés' });
   await expect(page.getByLabel('Serveur Live', { exact: true })).toBeHidden();
   await advanced.click();

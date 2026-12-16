@@ -1,85 +1,65 @@
 # La vision locale
 
-Cette page explique comment Cornelius décrit ce qui se trouve devant le miroir : le principe, l’installation du modèle, les réglages et la façon de vérifier que tout fonctionne. Elle s’adresse à la personne qui règle le miroir pour la maison.
+Vous pouvez montrer une tasse au miroir, demander sa couleur ou faire lire l’étiquette d’une boîte à Cornelius. **Modules → Vision** règle cette fonction pour tout le foyer.
 
 ## Le principe
 
-La caméra du miroir sert d’abord à voir et reconnaître les personnes. La vision locale ajoute une autre capacité : décrire la scène, par exemple un objet que l’on montre, sa couleur ou un texte à lire.
+Le modèle [LFM3-VL-2B de Liquid AI](https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX) analyse l’image sur l’ordinateur du miroir. L’image reste locale. Le texte de la description rejoint la conversation et peut donc être transmis au [fournisseur de conversation](fournisseur-vocal.md).
 
-Cette description est calculée sur l’ordinateur du miroir par un modèle d’analyse d’image, LFM2.5-VL, publié par Liquid AI. Aucune image ne quitte la machine. Seul le texte de la description rejoint la conversation, et donc OpenAI, comme le reste de ce qui se dit.
-
-La vision est réglée pour tout le foyer : le modèle et le moment où Cornelius regarde valent pour tous les profils.
-
-Sur un Raspberry Pi, la vision locale n’est pas proposée : le module **Vision** n’apparaît pas dans l’administration et la reconnaissance des personnes continue seule. Voir [Installer sur Raspberry Pi](../installation/raspberry-pi.md).
-
-## Quand Cornelius regarde
-
-Le réglage **Modules → Vision → Quand regarder** propose trois choix :
-
-- **Au début de la conversation, puis sur demande** (par défaut) : Cornelius regarde une seconde après le début de la conversation, puis à chaque question sur ce qu’il voit. La personne n’a pas besoin de regarder le miroir.
-- **Uniquement sur demande** : pas de regard au début. Cornelius ne regarde que lorsqu’on lui pose une question sur ce qu’il voit.
-- **Jamais** : Cornelius ne décrit rien. La reconnaissance des personnes continue de fonctionner.
-
-La description du début de la conversation est donnée à Cornelius en silence : il la connaît mais ne la récite pas. Changer ce réglage redémarre la conversation en cours, qui reprend avec le nouveau choix.
-
-La carte **Vision** se trouve dans la rubrique **Modules**, groupe « Capacités de Cornelius ».
-
-## Les trois modèles
-
-| Choix | Modèle | Ce qu’il donne | Mémoire (processeur / GPU) | Disque (processeur / GPU) |
-| --- | --- | --- | --- | --- |
-| **Léger** (par défaut) | LFM2.5-VL 450M | Réponse rapide, description simple | environ 1 Go / 1,5 Go | environ 0,5 Go / 1 Go |
-| **Équilibré** | LFM2.5-VL 1,6B | Plus de détails, encore rapide | environ 2,5 Go / 4 Go | environ 1,8 Go / 3,5 Go |
-| **Précis** | LFM2.5-VL 3B | Les descriptions les plus fines, plus lent | environ 4 Go / 7 Go | environ 3,4 Go / 6,5 Go |
-
-Ces chiffres sont les estimations affichées dans l’administration. Une description prend quelques secondes, selon le modèle et l’ordinateur. Sans carte graphique, le modèle **Léger** est le plus sûr : les deux autres risquent de dépasser le délai d’attente (voir plus bas).
-
-## Calcul sur la carte graphique ou le processeur
-
-Chaque modèle existe en deux versions : une pour la carte graphique (graphes « fp16 ») et une, plus compacte, pour le processeur (graphes « q4 »). Le réglage **Modules → Vision → Détails techniques → Calcul** choisit laquelle utiliser :
-
-- **Automatique, carte graphique si disponible** (par défaut) : Cornelius cherche une carte graphique utilisable et prend la version GPU s’il en trouve une, sinon la version processeur.
-- **Carte graphique (graphes fp16)** : impose la version GPU. Le chargement échoue clairement si aucune carte graphique n’est utilisable.
-- **Processeur (graphes q4)** : impose la version processeur, même avec une carte graphique.
-
-Changer de calcul peut télécharger l’autre version du modèle. Pour qu’une carte graphique soit utilisable, le bon moteur de calcul doit être installé dans l’environnement Python de la perception : voir [La carte graphique](../installation/gpu.md).
-
-Sur le processeur, la vision utilise la moitié des cœurs, entre 2 et 8 : un Raspberry Pi à 4 cœurs garde 2 fils de calcul, un mini-PC à 16 cœurs en prend 8 (au-delà, la description n’accélère plus). La variable `CORNELIUS_VISION_THREADS` impose un autre nombre, de 1 à 32. Le journal de la perception indique le nombre retenu au chargement du modèle. Avec une carte graphique, rien ne change.
+La reconnaissance des personnes fonctionne séparément. La caméra d’un satellite compatible sert uniquement à l’identification. Sur un [Raspberry Pi](../installation/raspberry-pi.md), la reconnaissance des personnes reste disponible et le module **Vision** est masqué.
 
 ## Installer et activer le modèle
 
-La carte **Vision** guide l’installation en trois étapes.
+1. Dans **Modules → Vision**, cliquez sur **Installer la vision…** si le modèle manque.
+2. Vérifiez la taille à télécharger et le réglage qui sera appliqué à tous les profils. Cliquez sur **Installer**. Vous pouvez quitter la page pendant le téléchargement.
+3. Une fois le modèle installé, réglez **Quand regarder**. Le service caméra charge le modèle automatiquement lorsque la vision est activée.
 
-1. **Choisir le modèle** : cliquez sur **Léger**, **Équilibré** ou **Précis**. Ce choix ne télécharge rien. Un badge indique le modèle « Utilisé » et ceux déjà « Installé ».
-2. **Installer** : cliquez sur **Installer « … »…**. Une confirmation indique la taille à télécharger et une durée estimée ; validez avec **Installer**. La progression s’affiche fichier par fichier. Vous pouvez quitter la page : l’installation continue sur le serveur, même si le service caméra est arrêté. Si un modèle est déjà installé, le bouton devient **Utiliser ce modèle**, et **Vérifier les fichiers** contrôle le modèle en place.
-3. **Activer** : choisissez **Quand regarder**. Tant que le modèle n’est pas installé, seul **Jamais** est disponible.
+En cas d’échec, **Réessayer** reprend l’installation en conservant les fichiers déjà vérifiés. Utilisez **Détails techniques → Vérifier les fichiers** pour contrôler une installation existante.
 
-Quelques règles utiles :
+**Après une mise à jour depuis LFM2.5**, Cornelius conserve la caméra, le mode de vision et le choix de calcul. Si LFM3 n’est pas encore installé, cliquez sur **Installer la vision…**. En attendant, Cornelius ne demande aucune description. Les anciens fichiers restent sur le disque et ne sont plus chargés.
 
-- Une seule installation à la fois.
-- Chaque fichier est vérifié par son empreinte. En cas d’échec, **Réessayer** garde les fichiers déjà vérifiés et reprend le reste.
-- À la fin de l’installation, le service caméra recharge le modèle tout seul. S’il est arrêté, le modèle sera chargé à son prochain démarrage.
-- Les fichiers sont rangés sur le serveur, dans `models/`, avec la licence de chaque modèle.
+## Quand Cornelius regarde
 
-On peut aussi préparer un modèle en ligne de commande, depuis le dossier de Cornelius. Le script `perception/download_models.py` accepte `--model 450m`, `1.6b` ou `3b`, et `--device auto`, `gpu` ou `cpu`. L’option `--vision-only` ne télécharge que le modèle de vision.
+- **Au début et sur demande** est le réglage par défaut. Cornelius regarde une seconde après le début de la conversation, puis à chaque nouvelle question visuelle. Vous pouvez tourner la tête pour lui montrer quelque chose.
+- **Uniquement sur demande** réserve la capture aux questions sur ce que voit le miroir.
+- **Jamais** désactive la description de scène tout en conservant la reconnaissance des personnes.
 
-Sous Linux :
+Au début de la conversation, Cornelius reçoit en silence deux ou trois phrases sur le premier plan, les vêtements, les gestes, les objets montrés et les textes lisibles. Il utilise ces détails quand ils aident à répondre. La description ne sert pas à déterminer l’identité des personnes.
+
+Changer ce réglage redémarre la conversation en cours avec le nouveau choix.
+
+## Calcul sur la carte graphique ou le processeur
+
+Laissez **Modules → Vision → Détails techniques → Calcul** sur **Automatique** pour privilégier la carte graphique si elle est compatible. Vous pouvez aussi imposer un mode de calcul.
+
+| Calcul | Fichiers à télécharger | Conditions |
+| --- | --- | --- |
+| **Processeur** | Environ 1,7 Go | Encodeur q8 et décodeur q4 |
+| **Carte graphique** | Environ 3,9 Go | Encodeur et décodeur fp16, avec un [moteur GPU compatible](../installation/gpu.md) |
+
+Changer ce réglage ne télécharge rien. Si les fichiers de la version choisie manquent, revenez en haut de la carte **Vision** et cliquez sur **Installer la vision…**. Vous pouvez aussi revenir à la version déjà installée.
+
+Sur le processeur, la vision utilise par défaut la moitié des cœurs, avec un minimum de 2 fils de calcul et un maximum de 8. La variable `CORNELIUS_VISION_THREADS` permet d’en choisir de 1 à 32.
+
+### Installation en ligne de commande
+
+Les fichiers et leur licence se trouvent dans `models/lfm3-vl-2b/`. Depuis le dossier de Cornelius, vous pouvez les préparer avant de démarrer le serveur. Si celui-ci est déjà lancé, redémarrez-le après l’installation manuelle. Le réglage fait dans l’administration reste prioritaire. Remplacez `auto` par `cpu` ou `gpu` si vous avez imposé un calcul.
+
+Sous Linux
 
 ```sh
-.venv/bin/python perception/download_models.py --vision-only --model 1.6b --device auto
+.venv/bin/python perception/download_models.py --vision-only --device auto
 ```
 
-Sous Windows :
+Sous Windows
 
 ```powershell
-.venv\Scripts\python perception\download_models.py --vision-only --model 1.6b --device auto
+.venv\Scripts\python perception\download_models.py --vision-only --device auto
 ```
-
-Le choix fait dans l’administration reste celui que Cornelius utilise.
 
 ## Poser une question sur ce qu’il voit
 
-Il suffit de demander, par exemple « De quelle couleur est ma tasse ? » ou « Tu peux lire ce qui est écrit sur cette boîte ? ». Cornelius prend alors une nouvelle image et transmet au modèle une question précise, reformulée si besoin à partir de la conversation : « Et sa couleur ? » devient une question sur la couleur de la tasse dont on parlait. Une demande générale comme « Regarde » devient « Que vois-tu devant le miroir ? ».
+Demandez « De quelle couleur est ma tasse ? » ou « Tu peux lire ce qui est écrit sur cette boîte ? ». Cornelius prend alors une nouvelle image et transmet au modèle une question précise. Si vous demandez « Et sa couleur ? », il reformule la question en précisant que vous parlez de la tasse. Une demande générale comme « Regarde » devient « Que vois-tu devant le miroir ? ».
 
 Le modèle ne répond qu’à la question posée, sans inventaire de toute la scène. Si le détail est absent, caché, illisible ou ambigu, il le dit au lieu d’inventer. Cornelius peut alors demander de montrer l’objet plus clairement.
 
@@ -108,14 +88,14 @@ La rubrique **Mise en route** demande donc de choisir une caméra dès que la vi
 
 La carte **État du système → Description de la scène** montre, sans rien modifier :
 
-- le réglage **Quand regarder**, l’état du modèle (« Modèle prêt », « Chargement… », « Modèle absent ») et l’état du service caméra ;
+- l’état de l’installation ou, une fois le modèle installé, le réglage **Quand regarder**, l’état du modèle et celui du service caméra ;
 - le moteur de calcul réellement utilisé, par exemple « GPU CUDA » ou « CPU » ;
 - la durée de la dernière analyse, l’heure de la dernière demande et de la dernière image ;
 - la dernière description, et les dix dernières analyses avec leur question, leur durée et leur résultat (« réussie », « échouée », « indisponible », « remplacée »).
 
 Cet historique reste en mémoire et disparaît au redémarrage. Il n’est pas enregistré dans la base.
 
-La carte **Modules → Vision → Détails techniques** reprend l’état du modèle, la version installée (GPU fp16 ou CPU q4) et le dernier message du service caméra.
+La carte **Modules → Vision → Détails techniques** reprend l’état du modèle, la version installée (GPU fp16 ou CPU q4 / q8) et le dernier message du service caméra.
 
 Chaque analyse est aussi notée dans le journal des mesures, avec sa durée ou la raison de son échec, jamais la question ni la description. La commande suivante en donne la médiane, le p95 et les causes d’échec les plus fréquentes, séparément pour l’analyse du début et les questions :
 
@@ -133,13 +113,13 @@ Pour vérifier la caméra et les modèles sans lancer le serveur, `perception/wo
 .venv\Scripts\python perception\worker.py --check --with-vision
 ```
 
-Si une question échoue souvent par dépassement du délai, choisissez un modèle plus léger ou installez le calcul sur la carte graphique.
+Si une question échoue souvent par dépassement du délai, vérifiez le moteur réellement utilisé et essayez la [carte graphique](../installation/gpu.md) si votre ordinateur le permet.
 
 ## Limites
 
 - La qualité dépend de la lumière, de la distance et du modèle. Les petits textes restent difficiles à lire.
 - Le modèle peut se tromper. Cornelius doit dire quand il n’est pas sûr, mais une erreur reste possible.
-- La conversation vocale passe par OpenAI : sans elle, la vision ne sert pas.
+- La description de scène sert pendant la conversation vocale.
 
 ## Voir aussi
 

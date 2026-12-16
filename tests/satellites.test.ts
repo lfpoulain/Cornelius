@@ -99,17 +99,12 @@ async function fixture(t: TestContext, options: { now?: () => number } = {}) {
     sockets.push(socket);
     return { socket, ...inbox(socket) };
   }
-  return { ...services, admin, satellite, perception, camera };
-}
-
-/** Deux vraies liaisons WebSocket injectées. La perception et le fournisseur sont simulés. */
-async function cameraFixture(t: TestContext, cameraAvailable = true) {
-  let now = Date.now();
-  const f = await fixture(t, { now: () => now });
+  // Chaque réveil ouvre une session Live, même sans caméra. Garder la connexion
+  // locale pour que le refus d'une clé de test ne mette pas fin à la conversation.
   const sent: ConnectClientEvent[] = [];
   let live!: LiveHandlers;
   const emit = (event: unknown) => live.event(event as Parameters<LiveHandlers['event']>[0]);
-  f.live.setGateway({
+  services.live.setGateway({
     async create() {
       throw new Error('WebRTC inattendu');
     },
@@ -129,6 +124,15 @@ async function cameraFixture(t: TestContext, cameraAvailable = true) {
       };
     },
   });
+  const ready = () =>
+    emit({ type: 'session.started', event_id: 'started', session: { id: 'test' } });
+  return { ...services, admin, satellite, perception, camera, sent, ready };
+}
+
+/** Deux vraies liaisons WebSocket injectées. La perception et le fournisseur sont simulés. */
+async function cameraFixture(t: TestContext, cameraAvailable = true) {
+  let now = Date.now();
+  const f = await fixture(t, { now: () => now });
   const headers = { origin, cookie: await f.admin() };
   const create = async (name: string) =>
     (
@@ -163,12 +167,10 @@ async function cameraFixture(t: TestContext, cameraAvailable = true) {
     f.controller.satelliteWake({ ...satellite, profileId });
   const start = () => audio.next((m) => m.type === 'camera' && m.state === 'start');
   const stop = () => audio.next((m) => m.type === 'camera' && m.state === 'stop');
-  const ready = () =>
-    emit({ type: 'session.started', event_id: 'started', session: { id: 'test' } });
   const capture = async () => {
     await configure({ cameraRecognition: true });
     assert.equal(wake(), true);
-    ready();
+    f.ready();
     const { sessionId } = await start();
     const camera = await f.camera(token, sessionId);
     camera.socket.send(cameraFrame(1));
@@ -198,9 +200,7 @@ async function cameraFixture(t: TestContext, cameraAvailable = true) {
     wake,
     start,
     stop,
-    ready,
     result,
-    sent,
     advance(ms: number) {
       now += ms;
       f.controller.tick();
@@ -740,6 +740,7 @@ test('bouton pendant la conversation : seule la conversation de ce satellite se 
     JSON.stringify({ type: 'wake_detected', streamId: start.streamId, score: 0.9 }),
   );
   await device.next((message) => message.type === 'wake');
+  f.ready();
   assert.equal(f.controller.sessionState().satellite?.id, bureau.satellite.id);
   assert.notEqual(f.controller.sessionState().phase, 'idle');
   // Le bouton d’un autre satellite ne ferme pas la conversation du bureau.

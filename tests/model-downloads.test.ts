@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { ModelDownloads } from '../server/model-downloads.js';
 
 function child() {
@@ -29,14 +29,34 @@ function child() {
     },
   });
 }
-test('les téléchargements sont exclusifs, progressent et reprennent après erreur sans événement ancien', () => {
+
+function modelRoot(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), 'cornelius-vision-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'perception'));
+  mkdirSync(join(root, 'models', 'lfm3-vl-2b'), { recursive: true });
+  writeFileSync(
+    join(root, 'perception/models.json'),
+    JSON.stringify([
+      {
+        id: '2b',
+        name: 'lfm3-vl-2b',
+        files: [{ name: 'cpu.onnx' }],
+        gpuFiles: [{ name: 'gpu.onnx' }],
+      },
+    ]),
+  );
+  return root;
+}
+
+test('les téléchargements sont exclusifs, progressent et reprennent après erreur sans événement ancien', (t) => {
   const children: ReturnType<typeof child>[] = [];
-  const installed: string[] = [];
+  let installed = 0;
   const launched: { model: string; device: string }[] = [];
   const downloads = new ModelDownloads(
     () => {},
-    (model) => installed.push(model),
-    undefined,
+    () => installed++,
+    modelRoot(t),
     (model, device) => {
       launched.push({ model, device });
       const value = child();
@@ -45,11 +65,11 @@ test('les téléchargements sont exclusifs, progressent et reprennent après err
     },
   );
   try {
-    downloads.ensure('1.6b');
-    downloads.ensure('1.6b');
+    downloads.ensure();
+    downloads.ensure();
     assert.equal(children.length, 1);
-    assert.deepEqual(launched[0], { model: '1.6b', device: 'auto' });
-    assert.throws(() => downloads.ensure('3b'), /en cours/);
+    assert.deepEqual(launched[0], { model: '2b', device: 'auto' });
+    assert.throws(() => downloads.setDevice('cpu'), /en cours/);
     children[0]!.stdout.write(
       JSON.stringify({
         state: 'downloading',
@@ -60,27 +80,82 @@ test('les téléchargements sont exclusifs, progressent et reprennent après err
         total: 4096,
       }) + '\n',
     );
-    assert.equal(downloads.snapshot()['1.6b'].received, 1024);
+    assert.equal(downloads.snapshot()['2b'].received, 1024);
     children[0]!.emit('error', new Error('réseau indisponible'));
-    assert.equal(downloads.snapshot()['1.6b'].state, 'failed');
-    downloads.ensure('1.6b');
+    assert.equal(downloads.snapshot()['2b'].state, 'failed');
+    downloads.ensure();
     children[0]!.emit('close', 1);
-    assert.equal(downloads.snapshot()['1.6b'].state, 'checking');
+    assert.equal(downloads.snapshot()['2b'].state, 'checking');
     children[1]!.stdout.write('{"state":"ready"}\n');
-    assert.deepEqual(installed, []);
+    assert.equal(installed, 0);
     children[1]!.emit('close', 0);
-    assert.deepEqual(installed, ['1.6b']);
-    assert.equal(downloads.snapshot()['1.6b'].state, 'ready');
-    downloads.ensure('3b', 'cpu');
-    assert.deepEqual(launched[2], { model: '3b', device: 'cpu' });
+    assert.equal(installed, 1);
+    assert.equal(downloads.snapshot()['2b'].state, 'ready');
+    downloads.setDevice('cpu');
+    assert.equal(children.length, 2);
+    downloads.ensure();
+    assert.deepEqual(launched[2], { model: '2b', device: 'cpu' });
     downloads.dispose();
     assert.equal(children[2]!.killed, true);
     children[2]!.stdout.write('{"state":"ready"}\n');
     children[2]!.emit('close', 0);
-    assert.deepEqual(installed, ['1.6b']);
+    assert.equal(installed, 1);
   } finally {
     downloads.dispose();
   }
+});
+
+test('en automatique, les fichiers GPU seuls ne suffisent pas sur une machine CPU', (t) => {
+  const root = modelRoot(t);
+  const directory = join(root, 'models', 'lfm3-vl-2b');
+  writeFileSync(join(directory, 'gpu.onnx'), 'fp16');
+  const launched: string[] = [];
+  const downloads = new ModelDownloads(
+    () => {},
+    () => {},
+    root,
+    (_model, device) => {
+      launched.push(device);
+      return child() as unknown as ChildProcess;
+    },
+  );
+  t.after(() => downloads.dispose());
+  downloads.setAutomaticDevice('cpu');
+  assert.equal(downloads.isInstalled(), false);
+  assert.equal(downloads.snapshot()['2b'].state, 'missing');
+  downloads.setDevice('gpu');
+  assert.equal(downloads.snapshot()['2b'].variant, 'gpu');
+  downloads.setDevice('auto');
+  assert.equal(downloads.isInstalled(), false);
+  assert.deepEqual(launched, []);
+  writeFileSync(join(directory, 'cpu.onnx'), 'q4');
+  downloads.setAutomaticDevice('gpu');
+  assert.equal(downloads.snapshot()['2b'].variant, 'gpu');
+  downloads.setAutomaticDevice('cpu');
+  assert.equal(downloads.snapshot()['2b'].variant, 'cpu');
+  downloads.ensure();
+  assert.deepEqual(launched, ['cpu']);
+});
+
+test('la connexion d’un worker CPU pendant la vérification GPU évite un chargement incompatible', (t) => {
+  const root = modelRoot(t);
+  writeFileSync(join(root, 'models', 'lfm3-vl-2b', 'gpu.onnx'), 'fp16');
+  const launcher = child();
+  let installed = 0;
+  const downloads = new ModelDownloads(
+    () => {},
+    () => installed++,
+    root,
+    () => launcher as unknown as ChildProcess,
+  );
+  t.after(() => downloads.dispose());
+  downloads.ensure();
+  downloads.setAutomaticDevice('cpu');
+  assert.equal(downloads.snapshot()['2b'].state, 'checking');
+  launcher.stdout.write('{"state":"ready","variant":"gpu"}\n');
+  launcher.emit('close', 0);
+  assert.equal(installed, 0);
+  assert.equal(downloads.snapshot()['2b'].state, 'missing');
 });
 
 test('le vrai installateur Python vérifie les poids et conserve les fichiers entre deux installations', async (t) => {
@@ -106,16 +181,16 @@ test('le vrai installateur Python vérifie les poids et conserve les fichiers en
   };
   writeFileSync(
     join(root, 'perception/models.json'),
-    JSON.stringify(
-      ['450m', '1.6b', '3b'].map((id) => ({
-        id,
-        name: `lfm-${id}`,
-        shared: [],
+    JSON.stringify([
+      {
+        id: '2b',
+        name: 'lfm3-vl-2b',
+        shared: [{ ...entry, name: 'tokenizer.json' }],
         files: [entry],
-        gpuFiles: [entry],
+        gpuFiles: [{ ...entry, name: 'weights_gpu.onnx' }],
         license: entry.url,
-      })),
-    ),
+      },
+    ]),
   );
   // L’installateur n’utilise que la bibliothèque standard : sans .venv (CI), le Python du système suffit.
   const localPython = resolve(
@@ -150,24 +225,40 @@ test('le vrai installateur Python vérifie les poids et conserve les fichiers en
     await new Promise<void>((done) => server.close(() => done()));
     rmSync(root, { recursive: true, force: true });
   });
-  async function install(model: '1.6b' | '3b', device: 'auto' | 'gpu' | 'cpu' = 'auto') {
-    downloads.ensure(model, device);
+  async function install(device: 'cpu' | 'gpu' | 'auto') {
+    downloads.setDevice(device);
+    downloads.ensure();
     const deadline = Date.now() + 10_000;
-    while (['checking', 'downloading'].includes(downloads.snapshot()[model].state)) {
+    while (['checking', 'downloading'].includes(downloads.snapshot()['2b'].state)) {
       if (Date.now() > deadline) throw new Error('Installateur bloqué');
       await new Promise((done) => setTimeout(done, 20));
     }
-    assert.equal(
-      downloads.snapshot()[model].state,
-      'ready',
-      downloads.snapshot()[model].error ?? '',
-    );
-    assert.deepEqual(readFileSync(join(root, 'models', `lfm-${model}`, 'weights.onnx')), data);
+    const status = downloads.snapshot()['2b'];
+    assert.equal(status.state, 'ready', status.error ?? '');
+    assert.equal(status.variant, device === 'auto' ? 'cpu' : device);
+    const filename = device === 'gpu' ? 'weights_gpu.onnx' : 'weights.onnx';
+    assert.deepEqual(readFileSync(join(root, 'models', 'lfm3-vl-2b', filename)), data);
   }
-  await install('1.6b');
-  await install('3b');
+  await install('cpu');
+  assert.ok(downloads.isInstalled());
+  const cpuRequests = requests;
+  // Le worker peut utiliser ces poids CPU sur une machine GPU. Les vérifier
+  // ne doit pas télécharger les poids fp16 sans confirmation.
+  downloads.setAutomaticDevice('gpu');
+  downloads.setDevice('auto');
+  assert.equal(downloads.snapshot()['2b'].variant, 'cpu');
+  await install('auto');
+  assert.equal(requests, cpuRequests);
+  downloads.setDevice('gpu');
+  assert.equal(downloads.isInstalled(), false);
+  assert.equal(downloads.snapshot()['2b'].state, 'missing');
+  assert.equal(requests, cpuRequests);
+  await install('gpu');
   const previous = requests;
-  await install('1.6b');
+  downloads.setDevice('cpu');
+  assert.equal(downloads.snapshot()['2b'].state, 'present');
+  assert.equal(downloads.snapshot()['2b'].variant, 'cpu');
+  await install('cpu');
   assert.equal(
     requests,
     previous,

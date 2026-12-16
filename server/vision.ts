@@ -7,7 +7,6 @@ import type {
   Scope,
   VisionDevice,
   VisionEvent,
-  VisionModel,
   VisionMode,
   VisionStatus,
   VisionTrigger,
@@ -15,8 +14,7 @@ import type {
 import {
   VISION_DEVICE_DEFAULT,
   VISION_DEVICES,
-  VISION_MODEL_DEFAULT,
-  VISION_MODELS,
+  VISION_MODEL,
   VISION_MODES,
 } from '../shared/types.js';
 import type { SessionController } from './controller.js';
@@ -47,7 +45,6 @@ interface Pending {
 }
 
 const modes: readonly VisionMode[] = VISION_MODES;
-const models: readonly VisionModel[] = VISION_MODELS;
 const devices: readonly VisionDevice[] = VISION_DEVICES;
 /** L’analyse d’ouverture part 1 s après le passage en ready, une fois par interaction. */
 const openingDelayMs = 1_000;
@@ -68,8 +65,7 @@ const toolDescriptor = {
 };
 
 /**
- * Module de vision locale : description
- * LFM2.5-VL au choix (450m/1.6b/3b). La scène d'ouverture est analysée une fois
+ * Vision locale par LFM3-VL-2B. La scène d'ouverture est analysée une fois
  * par interaction, 1 s après le passage en ready, ajoutée en contexte silencieux.
  * Une réponse à vision__look ne passe que par la délégation : la copier aussi dans le
  * contexte Live faisait dire deux fois la même description.
@@ -79,7 +75,6 @@ export class VisionBridge {
   private appender: VisionAppender | null = null;
   private worker = false;
   private mode: VisionMode;
-  private modelId: VisionModel;
   private device: VisionDevice;
   private model: VisionStatus['model'] = 'unknown';
   private provider: string | null = null;
@@ -105,19 +100,13 @@ export class VisionBridge {
     private readonly now = Date.now,
     private readonly delay = openingDelayMs,
     private readonly measure?: (name: string, details: Record<string, unknown>) => void,
+    private readonly hasModel = () => true,
   ) {
     const stored = String(
       db.prepare('SELECT vision_mode FROM camera_preferences WHERE id = 1').get()?.vision_mode ??
         'scene',
     );
     this.mode = modes.includes(stored as VisionMode) ? (stored as VisionMode) : 'scene';
-    const storedModel = String(
-      db.prepare('SELECT vision_model FROM camera_preferences WHERE id = 1').get()?.vision_model ??
-        VISION_MODEL_DEFAULT,
-    );
-    this.modelId = models.includes(storedModel as VisionModel)
-      ? (storedModel as VisionModel)
-      : VISION_MODEL_DEFAULT;
     const storedDevice = String(
       db.prepare('SELECT vision_device FROM camera_preferences WHERE id = 1').get()
         ?.vision_device ?? VISION_DEVICE_DEFAULT,
@@ -138,7 +127,8 @@ export class VisionBridge {
   snapshot(): VisionStatus {
     return {
       mode: this.mode,
-      modelId: this.modelId,
+      enabled: this.isEnabled(),
+      modelId: VISION_MODEL,
       device: this.device,
       model: this.model,
       provider: this.provider,
@@ -177,26 +167,8 @@ export class VisionBridge {
     this.last = null;
     this.sceneRequestedInteractionId = null;
     this.send({ type: 'vision_cancel' });
-    if (this.worker && mode !== 'off') this.send({ type: 'vision_warm' });
+    if (this.worker && this.isEnabled()) this.send({ type: 'vision_warm' });
     this.controller.restart('Réglage de vision modifié.');
-    this.changed();
-  }
-
-  setModel(model: VisionModel) {
-    if (!models.includes(model)) throw new Error('Modèle de vision inconnu.');
-    this.assertAvailable();
-    if (this.modelId === model) return;
-    this.revision++;
-    this.db.prepare('UPDATE camera_preferences SET vision_model = ? WHERE id = 1').run(model);
-    this.modelId = model;
-    this.model = this.worker && this.mode !== 'off' ? 'loading' : 'unknown';
-    this.provider = null;
-    this.last = null;
-    this.detail = 'Changement de modèle de vision…';
-    this.sceneRequestedInteractionId = null;
-    this.dropPending('Modèle de vision modifié.');
-    this.send({ type: 'vision_model', model, device: this.device });
-    if (this.worker && this.mode !== 'off') this.send({ type: 'vision_warm' });
     this.changed();
   }
 
@@ -207,29 +179,32 @@ export class VisionBridge {
     this.revision++;
     this.db.prepare('UPDATE camera_preferences SET vision_device = ? WHERE id = 1').run(device);
     this.device = device;
-    this.model = this.worker && this.mode !== 'off' ? 'loading' : 'unknown';
+    this.model = this.worker && this.isEnabled() ? 'loading' : 'unknown';
     this.provider = null;
     this.last = null;
-    this.detail = 'Changement du calcul de vision…';
+    this.detail = this.model === 'loading' ? 'Changement du calcul de vision…' : null;
     this.sceneRequestedInteractionId = null;
     this.dropPending('Calcul de vision modifié.');
-    this.send({ type: 'vision_model', model: this.modelId, device });
-    if (this.worker && this.mode !== 'off') this.send({ type: 'vision_warm' });
+    this.send({ type: 'vision_model', model: VISION_MODEL, device });
+    if (this.worker && this.isEnabled()) this.send({ type: 'vision_warm' });
     this.changed();
   }
 
-  modelInstalled(model: VisionModel) {
-    if (model !== this.modelId) return;
+  modelInstalled() {
     this.revision++;
     this.dropPending('Modèle de vision rechargé.');
     this.last = null;
-    this.send({ type: 'vision_model', model, device: this.device, reload: true });
+    this.send({ type: 'vision_model', model: VISION_MODEL, device: this.device, reload: true });
     this.sceneRequestedInteractionId = null;
-    if (this.worker && this.mode !== 'off') this.send({ type: 'vision_warm' });
-    this.model = this.worker && this.mode !== 'off' ? 'loading' : 'unknown';
-    this.detail = this.worker
-      ? 'Modèle installé, chargement…'
-      : 'Modèle installé. Il sera chargé au démarrage du service caméra.';
+    this.model = this.worker && this.isEnabled() ? 'loading' : 'unknown';
+    this.provider = null;
+    this.detail =
+      this.mode === 'off'
+        ? 'Modèle installé. La vision est désactivée.'
+        : this.worker
+          ? 'Modèle installé, chargement…'
+          : 'Modèle installé. Il sera chargé au démarrage du service caméra.';
+    if (this.model === 'loading') this.send({ type: 'vision_warm' });
     this.changed();
   }
 
@@ -242,12 +217,11 @@ export class VisionBridge {
     this.dropPending('Service caméra reconnecté.');
     this.last = null;
     this.sceneRequestedInteractionId = null;
-    // Le worker repart avec son environnement (CORNELIUS_VISION_MODEL) ; on lui
-    // rappelle le choix persisté pour éviter toute divergence après redémarrage.
-    this.send({ type: 'vision_model', model: this.modelId, device: this.device });
+    // Rappeler au worker le calcul enregistré après chaque reconnexion.
+    this.send({ type: 'vision_model', model: VISION_MODEL, device: this.device });
     // Re-fixe aussi l'état du modèle : le warm publie vision_status (prêt ou
     // indisponible), sinon `model` resterait 'unknown' jusqu'à la prochaine analyse.
-    if (this.mode !== 'off') this.send({ type: 'vision_warm' });
+    if (this.isEnabled()) this.send({ type: 'vision_warm' });
     this.changed();
   }
 
@@ -355,7 +329,7 @@ export class VisionBridge {
     const details = {
       interactionId: pending.scope.interactionId,
       trigger: pending.trigger,
-      model: this.modelId,
+      model: VISION_MODEL,
       device: this.device,
       ...(durationMs === null ? {} : { durationMs }),
     };
@@ -396,6 +370,7 @@ export class VisionBridge {
       );
     const question = args.question.trim();
     if (this.mode === 'off') return toolFailure('La vision est désactivée.');
+    if (!this.hasModel()) return toolFailure('Installez la vision dans Modules → Vision.');
     if (!this.worker) return toolFailure('Le service caméra n’est pas démarré.');
     // Mode voix : la caméra s’allume avec la conversation, laisser le temps à sa première image.
     if (this.controller.sessionState().mode === 4) await this.cameraReady(input.signal);
@@ -465,12 +440,12 @@ export class VisionBridge {
   }
 
   isEnabled(): boolean {
-    return this.mode !== 'off';
+    return this.mode !== 'off' && this.hasModel();
   }
 
   /** L'outil de regard reste disponible dans tous les modes actifs, mode voix compris. */
   tools() {
-    return this.mode === 'off' ? [] : [toolDescriptor];
+    return this.isEnabled() ? [toolDescriptor] : [];
   }
 
   handles(name: string): boolean {
@@ -487,7 +462,7 @@ export class VisionBridge {
       if (this.isCurrent(entry)) continue;
       this.cancel(entry, 'La scène a changé avant la fin de l’analyse.');
     }
-    if (!this.worker || this.mode !== 'scene' || !presence.healthy) return;
+    if (!this.worker || this.mode !== 'scene' || !this.hasModel() || !presence.healthy) return;
     // Ouverture : une analyse à défaut de question explicite, une fois par interaction.
     if (
       session.phase === 'ready' &&
@@ -635,7 +610,7 @@ export class VisionBridge {
     const presence = this.controller.presenceScope();
     const scope = this.controller.scope();
     return (
-      this.mode !== 'off' &&
+      this.isEnabled() &&
       this.worker &&
       presence.healthy &&
       session.phase === 'ready' &&

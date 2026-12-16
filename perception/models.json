@@ -31,330 +31,73 @@
     "license": "https://raw.githubusercontent.com/modelscope/3D-Speaker/065629c313eaf1a01c65c640c46d77e61e9607b4/LICENSE"
   },
   {
-    "name": "lfm2.5-vl-450m",
-    "id": "450m",
-    "license": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/LICENSE",
-    "graphs": {
-      "encoder": ["vision_encoder_q4.onnx", "vision_encoder_fp16.onnx"],
-      "decoder": ["decoder_model_merged_q4.onnx", "decoder_model_merged_fp16.onnx"]
-    },
-    "encoder": "vision_encoder",
+    "name": "lfm3-vl-2b",
+    "id": "2b",
+    "license": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/LICENSE",
     "shared": [
       {
-        "name": "embed_tokens_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/embed_tokens_fp16.onnx",
-        "sha256": "291d72b491d3187f3cafbb0ec35c5f889360a044d7db815510eff0fabb2af371"
-      },
-      {
-        "name": "embed_tokens_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/embed_tokens_fp16.onnx_data",
-        "sha256": "6936dd14d4e0fa29f4046159dfa5738363f020216ed39a2ed14d276d8d473aa6"
-      },
-      {
         "name": "tokenizer.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/tokenizer.json",
-        "sha256": "f3910942aa907c48b0cc20ec426ee38bfa8dcda8feecf035ced981918cb30f14"
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/tokenizer.json",
+        "sha256": "a39eed58008cbcbc09e5b629b81338a654269c64cd13348aaa6090f4db75c7e7"
       },
       {
         "name": "config.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/config.json",
-        "sha256": "0827f68c3099103cc2c49235508e38fb4ce1f0fe1aa97f45ed19f7dbb9e30dfa"
-      },
-      {
-        "name": "preprocessor_config.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/preprocessor_config.json",
-        "sha256": "5af96934bef15c4fdb69752c9b5de3918e237d5e50ca5d9191f1cf01706c57ca"
-      }
-    ],
-    "files": [
-      {
-        "name": "vision_encoder_q4.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/vision_encoder_q4.onnx",
-        "sha256": "6d4ca528b39be9473a2e483fd8c383bf444423135db087f22a65d672b90737f0"
-      },
-      {
-        "name": "vision_encoder_q4.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/vision_encoder_q4.onnx_data",
-        "sha256": "0c46c194ac38dc7050c5729296d2ac80c25848d0f3895bf29e0e05b481b8a731"
-      },
-      {
-        "name": "decoder_model_merged_q4.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/decoder_model_merged_q4.onnx",
-        "sha256": "26600302bd9db0ef26d1a98fba0aae22dac99468e2195ce6d9b9bc7308c18f68"
-      },
-      {
-        "name": "decoder_model_merged_q4.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/decoder_model_merged_q4.onnx_data",
-        "sha256": "b930a8ec51f6326c1b5e09e38fd0162fc69840b2f9b926025948a58a4e962c7d"
-      }
-    ],
-    "gpuFiles": [
-      {
-        "name": "vision_encoder_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/vision_encoder_fp16.onnx",
-        "sha256": "f9c84cf9d2245b5317184dadafa6d55902714a5a66086c020b007019441c7086"
-      },
-      {
-        "name": "vision_encoder_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/vision_encoder_fp16.onnx_data",
-        "sha256": "7cae41cd55168b324a7d4e773203189e3aa40471389cba977a20416d0a721998"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/decoder_model_merged_fp16.onnx",
-        "sha256": "4128700047fb544477d3d385384cd9e9ef429706d4f23522c0c1b99525f0ef00"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-ONNX/resolve/95c283d4497a56477a83177079fa6b7121abb1b1/onnx/decoder_model_merged_fp16.onnx_data",
-        "sha256": "25dbf3241518138ca3be478bb7d66051ea88e1b2a1b2b6db0a81b75705efe869"
-      }
-    ]
-  },
-  {
-    "name": "lfm2.5-vl-1.6b",
-    "id": "1.6b",
-    "license": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/LICENSE",
-    "graphs": {
-      "encoder": ["embed_images_q4.onnx", "embed_images_fp16.onnx"],
-      "decoder": ["decoder_q4.onnx", "decoder_fp16.onnx"]
-    },
-    "encoder": "embed_images",
-    "shared": [
-      {
-        "name": "embed_tokens_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/embed_tokens_fp16.onnx",
-        "sha256": "de3dd76a0d69bc47dc96c0ee086e1f97b28a892e0dee36c2ff5475456ab8b258"
-      },
-      {
-        "name": "embed_tokens_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/embed_tokens_fp16.onnx_data",
-        "sha256": "9f7fe1eac2569a8be47a56bb721fdb8d98bc34ce5edc5fce073b5db7c0b1785d"
-      },
-      {
-        "name": "tokenizer.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/tokenizer.json",
-        "sha256": "2221c71b5dce048a8abae62843b92bd7deec13cc153f95fa6e3327a47b79a7da"
-      },
-      {
-        "name": "config.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/config.json",
-        "sha256": "fbda22b139d38119d8548135b115ec5ec980202392d237267b9cd210da24a51e"
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/config.json",
+        "sha256": "18a02e8b5963e38c98683e2c948705ea45220d75f017e9b4bdd9cf54692e6dc3"
       },
       {
         "name": "processor_config.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/processor_config.json",
-        "sha256": "6e5aeb6c21672704caea51fcf932e1a513311a80f0d5134abc3b4305fe3db8a3"
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/processor_config.json",
+        "sha256": "d3d5c3f9dc3d3f25c3177ba8bb05938b53c51799244af1ca6406cde78924b84e"
       }
     ],
     "files": [
       {
-        "name": "embed_images_q4.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/embed_images_q4.onnx",
-        "sha256": "d947bc20232590cad6807164b8857f83feacbfce92e7c78114cd9ec62c9053a6"
+        "name": "vision_encoder_q8.onnx",
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/vision_encoder_q8.onnx",
+        "sha256": "ea9421f2a7fa8bc401bee96b1077be522b8d448e82e46c9117f2bc90eb01caac"
       },
       {
-        "name": "embed_images_q4.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/embed_images_q4.onnx_data",
-        "sha256": "78ad0694364f0b9c0d3b3a5b0d2f57c402dc676e75aacdf79f67e02b1d458b25"
+        "name": "vision_encoder_q8.onnx_data",
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/vision_encoder_q8.onnx_data",
+        "sha256": "0339112e074698c5e895b53114467fbfe17f0f0ee6577c316b02ccbcd44694f4"
       },
       {
         "name": "decoder_q4.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/decoder_q4.onnx",
-        "sha256": "44bbb840012f64393e74c6c3fa48d22c2d03317a71e3de882b1115daab028480"
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/decoder_q4.onnx",
+        "sha256": "dbb7b5c7a9e6b9076f80d356d72f0ba10aa238118886fb248630391f862d6719"
       },
       {
         "name": "decoder_q4.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/decoder_q4.onnx_data",
-        "sha256": "144e30048e0de1af8b9524fc4bdca99286090ff92c0f12792ccedd31804f2d73"
-      }
-    ],
-    "gpuFiles": [
-      {
-        "name": "embed_images_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/embed_images_fp16.onnx",
-        "sha256": "2a7b59cf6a8c635cd13a9fb8eb17e85d4e127bb96ba3fdc55f4729d8e864ddd4"
-      },
-      {
-        "name": "embed_images_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/embed_images_fp16.onnx_data",
-        "sha256": "8054413051a026379524506513c30489dea5ba8830a8d5f7a1bb6fd3d6221041"
-      },
-      {
-        "name": "decoder_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/decoder_fp16.onnx",
-        "sha256": "3d3855f3bbbf853a2913d95baf24a5a5e1730409c27563e6d0877bbb258d1caa"
-      },
-      {
-        "name": "decoder_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/decoder_fp16.onnx_data",
-        "sha256": "04a514b510b597d23b6bb4ef22ea0c7f64b14afec400d245493ef9718c0af404"
-      },
-      {
-        "name": "decoder_fp16.onnx_data_1",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-1.6B-ONNX/resolve/d0e00ca26cc42892d9f3c4380faa631927218209/onnx/decoder_fp16.onnx_data_1",
-        "sha256": "c6cc38f36d8e6ca3bb16381e1a72ba8bf5d8cff5537c73a51e28dfe87360f73c"
-      }
-    ]
-  },
-  {
-    "name": "lfm2.5-vl-3b",
-    "id": "3b",
-    "license": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/LICENSE",
-    "graphs": {
-      "encoder": ["vision_encoder_q4.onnx", "vision_encoder_fp16.onnx"],
-      "decoder": ["decoder_model_merged_q4.onnx", "decoder_model_merged_fp16.onnx"]
-    },
-    "encoder": "vision_encoder",
-    "shared": [
-      {
-        "name": "embed_tokens_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/embed_tokens_fp16.onnx",
-        "sha256": "963acb7a88f7f400f85a1153e6cd1cf115574920da882ce6f24e3c916f906aff"
-      },
-      {
-        "name": "embed_tokens_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/embed_tokens_fp16.onnx_data",
-        "sha256": "3a6708ca32fae6e766c1d490337fdbb0940324cb8f9951201d0d79bc8e52de1a"
-      },
-      {
-        "name": "tokenizer.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/tokenizer.json",
-        "sha256": "8096ecb9f54599d756c8de728a598a340bc1e43c0deb77ddd62456c38349fcee"
-      },
-      {
-        "name": "config.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/config.json",
-        "sha256": "8619c5cb0ba521ce8bc876603531d5fa9ac35325d0d661ea2a710c042a554a90"
-      },
-      {
-        "name": "preprocessor_config.json",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/preprocessor_config.json",
-        "sha256": "235cbf2de0f144efce495e818fd5edf02051f9a9377c528d233fde337fb5804d"
-      }
-    ],
-    "files": [
-      {
-        "name": "vision_encoder_q4.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/vision_encoder_q4.onnx",
-        "sha256": "8fbf10eb1b77c498c1419f96d64ba77453ea5fbcc4ed1908707aac885468e62a"
-      },
-      {
-        "name": "vision_encoder_q4.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/vision_encoder_q4.onnx_data",
-        "sha256": "65a9e7edd219ee4c50ea496a05dc3e65f9df114d7a03866a5451cd3171510a14"
-      },
-      {
-        "name": "decoder_model_merged_q4.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_q4.onnx",
-        "sha256": "4f5bb32eff02733d19362e815142cce1ac53682300a44ce65fcced93c70bf716"
-      },
-      {
-        "name": "decoder_model_merged_q4.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_q4.onnx_data",
-        "sha256": "a9165b48ccd13764af8e86d39a173a65065352fd86ebfd0d037ac02a321647eb"
-      },
-      {
-        "name": "decoder_model_merged_q4.onnx_data_1",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_q4.onnx_data_1",
-        "sha256": "0e5c4e43650648b45cd6c18e45643e88aaeb2ebae7f40420b9d0d2018af62175"
-      },
-      {
-        "name": "decoder_model_merged_q4.onnx_data_2",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_q4.onnx_data_2",
-        "sha256": "c991328bc126e0c1fda7a778041f4e7e93e2b50a36b4388464de219f5c57cb75"
-      },
-      {
-        "name": "decoder_model_merged_q4.onnx_data_3",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_q4.onnx_data_3",
-        "sha256": "64da31641de1d4c5c19bbaa2167d3dff315a79b12d253bb9de6600d5f98429af"
-      },
-      {
-        "name": "decoder_model_merged_q4.onnx_data_4",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_q4.onnx_data_4",
-        "sha256": "fc2dfb3a9621c60b93cd399ea0caf708c834ad9fc879c9d77ad1a0a379676f51"
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/decoder_q4.onnx_data",
+        "sha256": "8f729007b1bff9368d5801ae165ebcc32801e537e98e53af94ad1d75a31dcd65"
       }
     ],
     "gpuFiles": [
       {
         "name": "vision_encoder_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/vision_encoder_fp16.onnx",
-        "sha256": "f0f5f06d3d0509a1a3d52dff18b50ed26cd7b3dce7ff6ed45de6bc560ec2cde3"
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/vision_encoder_fp16.onnx",
+        "sha256": "d6f3ed9a9211feb09d146fb8d550517a7b779940d081eb1604127bfe23ca2e6a"
       },
       {
         "name": "vision_encoder_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/vision_encoder_fp16.onnx_data",
-        "sha256": "7dcb916a0334561855f06fef1bf1ac7e5d465b7e4b0f5e8bc8bb2854ee432f4f"
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/vision_encoder_fp16.onnx_data",
+        "sha256": "46adefaace14f48dba264742360ea9a056cf2e581ec26ab2756095dcf1a31946"
       },
       {
-        "name": "vision_encoder_fp16.onnx_data_1",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/vision_encoder_fp16.onnx_data_1",
-        "sha256": "c91edbff9d5d7a2dcdfc5e7f8cb155cbb15772747d1def6d03f5f19655de57ae"
+        "name": "decoder_fp16.onnx",
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/decoder_fp16.onnx",
+        "sha256": "bb1639dcdb5177fc0d7e470d13d503a637ef53149c1595048b4218b380cd9522"
       },
       {
-        "name": "decoder_model_merged_fp16.onnx",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx",
-        "sha256": "38c231f2e89734eede0405fb52fbcdf3d5213b8776be38e8c60a3bc7f9cf9c58"
+        "name": "decoder_fp16.onnx_data",
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/decoder_fp16.onnx_data",
+        "sha256": "4db721faf4d121de794b9d7a17f85f1233b6a27723903568a7ab28726f7b2ee7"
       },
       {
-        "name": "decoder_model_merged_fp16.onnx_data",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data",
-        "sha256": "69e5517c008545487cb644cd85484e650e68cb1308ea84947b3ad972317db8d4"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_1",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_1",
-        "sha256": "e8d9b393fc1d856268c81557b7d7383c9cb5550ca752969a879827a823f09524"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_2",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_2",
-        "sha256": "b47f1f9ce26c093a5f463e1d8750e6b36d47502b167b064b4c38975f886b7bea"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_3",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_3",
-        "sha256": "6ddfb7f6a78c0469f37a96a202c85aff2542b98ffb866fb44c05feb6d3f9d505"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_4",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_4",
-        "sha256": "06f02d1b208b7a8180391b08a67c94c6ba51a5af94cfc86a1dcd07a170739d39"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_5",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_5",
-        "sha256": "239afbc81863f5a6b050b9d7ba829a49d86b9fb9f2af9a6eb7362daf5cab984f"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_6",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_6",
-        "sha256": "2f166fac6d338041852c81872387540db6a2567c80c2ebebd8a6a791fb51e261"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_7",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_7",
-        "sha256": "c4de3e4d205fc18a0bf604e936424ace15bd06cee06b1faa79ea22d067b3ab00"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_8",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_8",
-        "sha256": "dc43e5554b4806121fe4e94bbee1cfa4a3176f95bec444b830c9d83de295d862"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_9",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_9",
-        "sha256": "9a4f877556c32f0d7398d00cf08327042d6cc4222f42323eb97f092340bf2631"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_10",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_10",
-        "sha256": "e3fb89dd1eafa45540279f6b124137297ab9e7615ef81e81c886d4a074d5132a"
-      },
-      {
-        "name": "decoder_model_merged_fp16.onnx_data_11",
-        "url": "https://huggingface.co/LiquidAI/LFM2.5-VL-3B-ONNX/resolve/020f9311343b8f3c6d9789b4dd300e749ec52cd1/onnx/decoder_model_merged_fp16.onnx_data_11",
-        "sha256": "5971f6d5e0ad91dcf73ba5226a28f6f496e4271fffbf61a0c7c634c439724545"
+        "name": "decoder_fp16.onnx_data_1",
+        "url": "https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX/resolve/66c9ffac70c3d986fe762cb59fb82372c58e97a9/onnx/decoder_fp16.onnx_data_1",
+        "sha256": "5340f610fdb56dc9f4b5322f971d3eb9430b173f76a9b06a9f96ac6866888e72"
       }
     ]
   }

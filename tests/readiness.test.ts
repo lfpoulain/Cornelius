@@ -181,7 +181,7 @@ test('premier lancement : ni clé ni perception, rien ne se dit prêt', () => {
     'openai-blocked': 'done',
   });
   assert.equal(readinessComplete(items), false);
-  assert.match(item('openai-key').detail, /Voix et modèles/u);
+  assert.match(item('openai-key').detail, /Modèle de conversation/u);
   assert.deepEqual(item('openai-key').action, { kind: 'section', section: 'assistant' });
   assert.equal(item('openai-key').title, 'Fournisseur vocal');
   assert.match(item('perception').detail, /Relancez Cornelius/u);
@@ -291,6 +291,13 @@ test('« Cornelius » pour tout le monde sans caméra : caméra facultative, per
     true,
   );
 
+  // Le choix « scène » est conservé mais n’active rien tant que le modèle manque.
+  const awaitingInstallation = devices({ vision: 'scene', selectedId: null });
+  awaitingInstallation.perception.vision!.enabled = false;
+  assert.equal(
+    checklist({ state: ready, devices: awaitingInstallation }).statuses.camera,
+    'optional',
+  );
   // Reconnaissance ou vision pendant la conversation : la caméra sert de nouveau.
   for (const [state, vision] of [
     [mirror({ ...voiceAlone, recognizeVoice: true }), 'off'],

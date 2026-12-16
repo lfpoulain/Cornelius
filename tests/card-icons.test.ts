@@ -128,9 +128,9 @@ const carteModule = (extra: Record<string, unknown> = {}, item: Record<string, u
     },
   }) as unknown as DisplayCard;
 
-test('carte du miroir : sans icône, le rendu d’avant ; avec icône, décorative et texte entier', () => {
+test('carte du miroir : la taille tient compte de l’icône décorative et le texte reste entier', () => {
   const sans = renderToStaticMarkup(createElement(Card, { card: carteModule() }));
-  assert.match(sans, /<p class="card-value">2 °C<\/p>/u);
+  assert.match(sans, /<p class="card-value" style="--value-chars:4">2 °C<\/p>/u);
   assert.match(sans, /<dt>Ce soir<\/dt><dd>Neige faible<\/dd>/u);
   assert.doesNotMatch(sans, /<svg|card-icon/u);
 
@@ -139,7 +139,7 @@ test('carte du miroir : sans icône, le rendu d’avant ; avec icône, décorati
   );
   assert.match(
     avec,
-    /<p class="card-value"><svg[^>]*aria-hidden="true"[^>]*data-icon="cloud-sun"[^>]*>.*<\/svg>2 °C<\/p>/u,
+    /<p class="card-value" style="--value-chars:6"><svg[^>]*aria-hidden="true"[^>]*data-icon="cloud-sun"[^>]*>.*<\/svg>2 °C<\/p>/u,
   );
   assert.match(
     avec,

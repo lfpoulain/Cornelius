@@ -90,6 +90,8 @@ export interface AddonSecretView {
   /** Peut être saisi séparément pour chaque source (repli sur le module). */
   perSource?: boolean;
   configured: boolean;
+  source?: 'admin' | 'env' | null;
+  hint?: string | null;
 }
 
 export interface AddonInstanceSecretView {

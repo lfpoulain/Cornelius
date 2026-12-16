@@ -1,4 +1,4 @@
-# Accélération GPU de la vision locale (LFM2.5-VL-450M).
+# Accélération GPU de la vision locale (LFM3-VL-2B).
 #
 # Ces paquets remplacent onnxruntime : n'en installer qu'un seul, à la place de
 # onnxruntime==1.30.0 de requirements.txt. Le worker détecte le fournisseur GPU

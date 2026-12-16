@@ -11,6 +11,7 @@ import type {
   WakeDiagnostic,
   WakeStreamDiagnostic,
 } from '../shared/types.js';
+import { VISION_MODEL } from '../shared/types.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { WebSocket } from 'ws';
@@ -270,7 +271,8 @@ export class PerceptionBridge {
     return (
       this.vision?.snapshot() ?? {
         mode: 'scene',
-        modelId: '450m',
+        modelId: VISION_MODEL,
+        enabled: false,
         device: 'auto',
         model: 'unknown',
         provider: null,

@@ -59,7 +59,7 @@ test('les rubriques et l’en-tête restent utilisables sur ordinateur et mobile
     'Mise en route',
     'Clés et accès',
     'Quand il écoute',
-    'Voix et modèles',
+    'Modèle de conversation',
     'Le foyer et les visages',
     'Modules',
     'Installer des modules',

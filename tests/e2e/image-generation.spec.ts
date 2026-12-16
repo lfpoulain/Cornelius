@@ -346,8 +346,8 @@ test('image avec OpenAI : rien à installer, la clé est signalée, modèle et q
     await expect(panel.getByRole('radio', { name: 'Avec OpenAI' })).toBeChecked();
     await expect(panel.getByLabel('Modèle OpenAI')).toHaveValue('gpt-image-2.5-sunburst');
     await expect(panel.getByLabel('Qualité')).toHaveValue('medium');
-    const keyLink = panel.getByRole('link', { name: 'Vérifier la clé OpenAI dans Clés et accès' });
-    await expect(keyLink).toHaveAttribute('href', '#access/openai');
+    const keyField = panel.getByLabel('Clé OpenAI', { exact: true });
+    await expect(keyField).toBeVisible();
     try {
       await page.request.post('/api/admin/openai', {
         headers: { origin },
@@ -357,16 +357,14 @@ test('image avec OpenAI : rien à installer, la clé est signalée, modèle et q
         'href',
         '#voice',
       );
-      await expect(keyLink).toHaveCount(0);
+      await expect(keyField).toHaveCount(0);
     } finally {
       await page.request.post('/api/admin/openai', {
         headers: { origin },
         data: { blocked: false },
       });
     }
-    await keyLink.click();
-    await expect(page.getByLabel('Service à configurer')).toHaveValue('OPENAI_API_KEY');
-    await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeVisible();
+    await expect(keyField).toBeVisible();
   } finally {
     await page.request.patch('/api/admin/image-generation', {
       headers: { origin },

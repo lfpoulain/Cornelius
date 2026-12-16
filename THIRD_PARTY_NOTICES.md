@@ -37,7 +37,7 @@ En dehors du mot d’appel « Cornelius » (voir plus haut), Cornelius ne contie
 | Silero VAD (détection de la parole) | Silero Team | MIT |
 | Angle de la tête (`headpose.onnx`, MobileNetV2) | yakhyo/head-pose-estimation | code MIT ; poids entraînés sur 300W-LP, usage non commercial |
 | CAM++ (reconnaissance de la voix, `campplus.onnx`) | 3D-Speaker, Alibaba Tongyi Lab | Apache 2.0 |
-| LFM2.5-VL 450M, 1.6B et 3B (vision locale) | Liquid AI | LFM Open License v1.0 |
+| [LFM3-VL-2B](https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX) (vision locale) | Liquid AI | LFM Open License v1.0 |
 | Prétraitement du mot d’appel (`melspectrogram.onnx`, `embedding_model.onnx`) | openWakeWord, David Scripka | voir [docs/reference/licences.md](docs/reference/licences.md) |
 | SDXL Turbo | Stability AI | Stability AI Community License |
 | SANA-Sprint 0.6B | NVIDIA, MIT Han Lab (Efficient-Large-Model) | Apache 2.0, avec les conditions de son encodeur Gemma |

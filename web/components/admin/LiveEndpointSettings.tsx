@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  DEFAULT_LIVE_BASE_URL,
+  isOfficialLiveEndpoint,
+  normalizeLiveBaseUrl,
   liveBaseUrlError,
   type LiveEndpointView,
 } from '../../../shared/live-endpoint';
+import { secretValueError } from '../../../shared/secrets';
+import type { SecretView } from '../../../shared/types';
 import { api } from '../../api';
 import type { RunAction } from './types';
-import { Field } from './shared';
+import { Field, Fold } from './shared';
+import { SecretField } from './Secrets';
 import { useUnsavedChanges } from './unsaved';
-import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 
@@ -19,99 +22,161 @@ export function liveServerLabel(view: LiveEndpointView): string {
   return 'Serveur compatible';
 }
 
-function sourceLabel(view: LiveEndpointView): string {
-  if (view.source === 'admin') return 'réglé ici';
-  if (view.source === 'env') return 'fichier .env';
-  return 'par défaut';
-}
-
-/** Serveur Live : OpenAI par défaut, ou un serveur compatible tenu à la maison (Localive…). */
+/** Adresse et clé forment une seule demande. Une nouvelle adresse ne reçoit jamais la clé précédente. */
 export function LiveEndpointSettings({
   view,
   run,
   busy,
+  active,
+  secret,
   onDirty,
   onSaved,
+  onChanged,
 }: {
   view: LiveEndpointView;
   run: RunAction;
   busy: boolean;
+  active: boolean;
+  secret: SecretView;
   onDirty: (editing: boolean) => void;
   onSaved: (view: LiveEndpointView) => void;
+  onChanged: (secrets: SecretView[]) => void;
 }) {
-  const [value, setValue] = useState(view.baseUrl);
-  const dirty = value.trim() !== view.baseUrl;
+  const initial = view.kind === 'openai' ? (view.customBaseUrl ?? '') : view.effectiveBaseUrl;
+  const [value, setValue] = useState(initial);
+  const [key, setKey] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [editingKey, setEditingKey] = useState(false);
+  const url = normalizeLiveBaseUrl(value);
+  const changed = url !== initial;
+  const legacy = url === view.customBaseUrl && !!view.legacyKey && !secret.configured;
+  const needsKey =
+    url !== view.customBaseUrl || (secret.configured ? secret.boundUrl !== url : !legacy);
+  const dirty = changed || key.length > 0;
   useUnsavedChanges(dirty);
   useEffect(() => {
-    onDirty(dirty);
-  }, [dirty, onDirty]);
-  const error = value.trim() ? liveBaseUrlError(value) : null;
-  const save = (baseUrl: string) =>
-    run(
-      baseUrl ? 'Serveur Live enregistré.' : 'Serveur Live par défaut rétabli.',
-      async () => {
-        const saved = await api.saveLiveEndpoint(baseUrl);
-        setValue(saved.baseUrl);
-        onSaved(saved);
-      },
-      { key: 'live-endpoint' },
-    );
-  const submit = (event: FormEvent) => {
+    onDirty(dirty || editingKey || saving);
+  }, [dirty, editingKey, saving, onDirty]);
+
+  const error =
+    liveBaseUrlError(value) ??
+    (url && isOfficialLiveEndpoint(url)
+      ? 'Pour utiliser OpenAI, choisissez « Distant » puis « OpenAI ».'
+      : null);
+  const keyError = needsKey ? secretValueError(key) : null;
+  const canSave = !busy && !saving && !editingKey && !!url && !error && !keyError;
+  const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!busy && !error && dirty) void save(value.trim());
+    if (!canSave) return;
+    setSaving(true);
+    try {
+      await run(
+        'Serveur Live enregistré.',
+        async () => {
+          const next = await api.saveLiveEndpoint(url, needsKey ? key : undefined);
+          setValue(url);
+          setKey('');
+          try {
+            if (needsKey) onChanged((await api.secrets()).secrets);
+          } finally {
+            onSaved(next);
+          }
+        },
+        { key: 'voice-provider' },
+      );
+    } finally {
+      setSaving(false);
+    }
   };
+
   return (
-    <form className="space-y-3" onSubmit={submit}>
-      <Field
-        id="live-endpoint"
-        label="Serveur Live"
-        error={error}
-        help={
-          <>
-            Si le champ reste vide, Cornelius utilise{' '}
-            {view.envBaseUrl ? `le serveur du fichier .env (${view.envBaseUrl})` : 'OpenAI'}. Pour
-            un serveur compatible, indiquez son adresse avec /v1. La clé OpenAI lui est envoyée.
-            Pour Localive, choisissez directement ce fournisseur dans la liste.
-          </>
-        }
-      >
-        <Input
+    <div className="space-y-3">
+      <form className="space-y-3" onSubmit={(event) => void save(event)}>
+        <Field
           id="live-endpoint"
-          disabled={busy}
-          type="url"
-          inputMode="url"
-          spellCheck={false}
-          className="font-mono"
-          placeholder={view.envBaseUrl || DEFAULT_LIVE_BASE_URL}
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-        />
-      </Field>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Button type="submit" size="sm" disabled={busy || !!error || !dirty}>
-          Enregistrer
-        </Button>
-        {dirty && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setValue(view.baseUrl)}>
-            Annuler
-          </Button>
-        )}
-        {view.baseUrl && !dirty && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => void save('')}
+          label="Serveur Live"
+          error={error}
+          help="Indiquez l’adresse de votre serveur compatible avec l’API GPT Live, avec /v1."
+        >
+          <Input
+            id="live-endpoint"
+            disabled={busy || saving || editingKey}
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            spellCheck={false}
+            className="font-mono"
+            placeholder="http://192.168.1.50:8000/v1"
+            value={value}
+            onChange={(event) => {
+              setKey('');
+              setValue(event.target.value);
+            }}
+          />
+        </Field>
+        {needsKey && (
+          <Field
+            id="live-server-key"
+            label={secret.label}
+            error={key ? keyError : null}
+            help={
+              changed && secret.configured
+                ? 'La nouvelle clé remplacera celle du serveur précédent. Utilisez une clé dédiée à cette adresse.'
+                : 'Utilisez une clé dédiée à ce serveur. Sans authentification, saisissez une valeur fictive de huit caractères au moins.'
+            }
           >
-            Revenir à {view.envBaseUrl ? '.env' : 'OpenAI'}
-          </Button>
+            <Input
+              id="live-server-key"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="Clé dédiée au serveur"
+              value={key}
+              disabled={!url || !!error || busy || saving}
+              onChange={(event) => setKey(event.target.value)}
+            />
+          </Field>
         )}
-        <Badge variant={view.kind === 'openai' ? 'outline' : 'secondary'}>
-          {liveServerLabel(view)} · {sourceLabel(view)}
-        </Badge>
-        <code className="break-all text-xs text-muted-foreground">{view.effectiveBaseUrl}</code>
-      </div>
-    </form>
+        {legacy && (
+          <p className="text-sm break-words text-warning">
+            Cette ancienne configuration transmet encore la clé OpenAI d’origine à ce serveur.
+            Enregistrez une clé dédiée ci-dessous pour les séparer.
+            {view.kind === 'localive' &&
+              ' Pour utiliser un jeton Localive, choisissez directement Localive dans la liste.'}
+          </p>
+        )}
+        {(!active || dirty || needsKey) && (
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={!canSave}>
+              {active ? 'Enregistrer' : 'Utiliser ce serveur'}
+            </Button>
+            {dirty && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving}
+                onClick={() => {
+                  setValue(initial);
+                  setKey('');
+                }}
+              >
+                Annuler les modifications
+              </Button>
+            )}
+          </div>
+        )}
+      </form>
+      {!needsKey && (
+        <Fold summary={secret.label} hint={legacy ? 'À séparer' : 'Renseignée'}>
+          <SecretField
+            key={String(secret.configured)}
+            secret={secret}
+            run={run}
+            onDraftChange={setEditingKey}
+            onChanged={onChanged}
+          />
+        </Fold>
+      )}
+    </div>
   );
 }

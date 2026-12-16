@@ -7,18 +7,24 @@ import {
   voiceProviderLabel,
   VOICE_PROVIDERS,
 } from '../../../shared/voice-provider';
+import {
+  DEFAULT_LIVE_BASE_URL,
+  LIVE_SERVER_KEY,
+  type LiveEndpointView,
+} from '../../../shared/live-endpoint';
 import type { MirrorState, SecretView } from '../../../shared/types';
 import { DEFAULT_LIVE_VOICE, isLiveVoice } from '../../../shared/voices';
 import { WaitForReplyField, SpeechVoiceField, XaiVoiceField } from './VoiceFields';
 import { api } from '../../api';
 import type { RunAction } from './types';
-import { CollapsibleSection, Field, Fold, ResourceState } from './shared';
+import { CollapsibleSection, Field, ResourceState } from './shared';
 import { isSessionActive } from './format';
 import { useAdminResource } from './useAdminResource';
 import { MemoryProviderSettings } from './MemoryProviderSettings';
 import { DelegationSettings } from './DelegationSettings';
 import { SecretField } from './Secrets';
 import { Button } from '../ui/button';
+import { ChoiceGroup } from '../ui/choice-card';
 import { LocaliveSettings } from './LocaliveSettings';
 import { LiveEndpointSettings, liveServerLabel } from './LiveEndpointSettings';
 import { useLiveEndpoint } from './liveEndpointStore';
@@ -30,26 +36,57 @@ interface VoiceProps {
   run: RunAction;
 }
 
+// Le serveur compatible utilise le protocole Live mais il a sa propre destination et sa clé.
+type Choice = VoiceProvider | 'compatible';
+const distant = VOICE_PROVIDERS.filter((id) => id !== 'localive');
+const personal = ['localive', 'compatible'] as const;
+const destinations = [
+  { value: 'remote', label: 'Distant', description: 'Services tiers · OpenAI, Mistral ou xAI' },
+  {
+    value: 'personal',
+    label: 'Local / personnalisé',
+    description: 'Localive ou votre serveur compatible Live',
+  },
+] as const;
+const isPersonal = (id: Choice) => id === 'localive' || id === 'compatible';
+const choiceName = (id: Choice) =>
+  id === 'compatible' ? 'Serveur compatible Live' : voiceProviderName(id);
+const choiceKey = (id: Choice) => (id === 'compatible' ? LIVE_SERVER_KEY : voiceProviderKey(id));
+
 /** Un seul inventaire des clés pour la conversation et la mémoire. */
 export function VoiceSettings({ state, run }: VoiceProps) {
-  const [selected, setSelected] = useState<VoiceProvider | null>(null);
+  const [selected, setSelected] = useState<Choice | null>(null);
   const keys = useAdminResource(api.secrets);
   const [updated, setUpdated] = useState<SecretView[] | null>(null);
+  const provider = state.voiceProvider ?? 'openai';
+  const endpoint = useLiveEndpoint(
+    provider === 'openai' && !selected && !!state.setup?.voiceKey && !state.openaiBlocked,
+  );
+  const view = endpoint.view;
+  const active = provider === 'openai' && view && view.kind !== 'openai' ? 'compatible' : provider;
+  const choice = selected ?? active;
   return (
     <ResourceState resource={keys} loadingLabel="Lecture des services vocaux…">
       {({ secrets }) => {
         const credentials = { secrets: updated ?? secrets, run, onChanged: setUpdated };
         return (
           <>
-            <Conversation
-              key={state.voiceProvider ?? 'openai'}
-              state={state}
-              choice={selected ?? state.voiceProvider ?? 'openai'}
-              setChoice={setSelected}
-              {...credentials}
-            />
+            <ResourceState resource={endpoint.resource} loadingLabel="Lecture du serveur Live…">
+              {(initial) => (
+                <Conversation
+                  key={provider}
+                  state={state}
+                  view={view ?? initial}
+                  endpoint={endpoint}
+                  active={active}
+                  choice={choice}
+                  setChoice={(id) => setSelected(id === active ? null : id)}
+                  {...credentials}
+                />
+              )}
+            </ResourceState>
             <MemoryProviderSettings
-              voiceKey={voiceProviderKey(selected ?? state.voiceProvider ?? 'openai')}
+              voiceKey={choiceKey(choice)}
               {...credentials}
               blocked={state.openaiBlocked}
             />
@@ -67,40 +104,60 @@ function Conversation({
   onChanged,
   choice,
   setChoice,
+  active,
+  endpoint,
+  view,
 }: VoiceProps & {
-  choice: VoiceProvider;
-  setChoice: (choice: VoiceProvider | null) => void;
+  choice: Choice;
+  active: Choice;
+  setChoice: (choice: Choice | null) => void;
   secrets: SecretView[];
   onChanged: (secrets: SecretView[]) => void;
+  view: LiveEndpointView;
+  endpoint: ReturnType<typeof useLiveEndpoint>;
 }) {
-  const active = state.voiceProvider ?? 'openai';
-
   const [saving, setSaving] = useState(false);
   const [editingUrl, setEditingUrl] = useState(false);
   const [editingKey, setEditingKey] = useState(false);
-  const [accessRevision, setAccessRevision] = useState(0);
   const voice = isLiveVoice(state.speechVoice) ? state.speechVoice : DEFAULT_LIVE_VOICE;
-  const secret = secrets.find((item) => item.env === voiceProviderKey(choice));
+  const secret = secrets.find((item) => item.env === choiceKey(choice));
   const pending = active !== choice;
   const busy = isSessionActive(state);
-  const endpoint = useLiveEndpoint(
-    active === 'openai' && !!secret?.configured && !pending && !state.openaiBlocked,
-  );
-  const { view } = endpoint;
-  const server = view && view.kind !== 'openai' ? liveServerLabel(view) : null;
-  const customLive = choice === 'openai' && server !== null;
-  const name = (provider: VoiceProvider) =>
-    provider === 'openai' && server ? server : voiceProviderName(provider);
+  const locked = busy || saving || editingUrl || editingKey;
+  const local = isPersonal(choice);
+  const saved = () => {
+    setEditingUrl(false);
+    setEditingKey(false);
+    setChoice(null);
+  };
   const apply = async () => {
     setSaving(true);
     try {
-      const ok = await run('Fournisseur vocal enregistré.', () => api.voiceProvider(choice), {
-        key: 'voice-provider',
-        payload: choice,
-      });
-      if (ok) setChoice(null);
+      const ok = await run(
+        'Fournisseur vocal enregistré.',
+        async () => {
+          if (choice === 'openai') {
+            // L’adresse officielle doit primer sur une ancienne adresse, y compris dans .env.
+            endpoint.update(await api.saveLiveEndpoint(DEFAULT_LIVE_BASE_URL));
+          } else await api.voiceProvider(choice);
+        },
+        {
+          key: 'voice-provider',
+          payload: choice,
+        },
+      );
+      if (ok) saved();
     } finally {
       setSaving(false);
+    }
+  };
+  const keyChanged = (next: SecretView[]) => {
+    setEditingKey(false);
+    onChanged(next);
+    if (choice === 'compatible' || (choice === 'openai' && view.legacyKey)) {
+      // Si la relecture échoue, l'ancien catalogue reste masqué. La rubrique
+      // « Réglages avancés » permet une nouvelle vérification.
+      void endpoint.accessChanged().catch(() => {});
     }
   };
   return (
@@ -110,11 +167,24 @@ function Conversation({
           <CardTitle>Voix de Cornelius</CardTitle>
           <CardDescription>
             {pending
-              ? name(active) + ' reste sélectionné jusqu’à la validation.'
+              ? choiceName(active) + ' reste sélectionné jusqu’à la validation.'
               : 'La voix choisie s’entendra à la prochaine conversation.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <ChoiceGroup
+            legend="Type de service"
+            hideLegend
+            options={destinations}
+            disabled={locked}
+            value={local ? 'personal' : 'remote'}
+            onValueChange={(next) => {
+              const toPersonal = next === 'personal';
+              setChoice(
+                isPersonal(active) === toPersonal ? null : toPersonal ? 'localive' : 'openai',
+              );
+            }}
+          />
           <div className="flex flex-wrap gap-4">
             <Field
               id="voice-provider"
@@ -133,18 +203,14 @@ function Conversation({
               <NativeSelect
                 id="voice-provider"
                 wrapperClassName="w-full"
-                disabled={busy || saving || editingUrl || editingKey}
+                disabled={locked}
                 value={choice}
-                onChange={(event) =>
-                  setChoice(
-                    event.target.value === active ? null : (event.target.value as VoiceProvider),
-                  )
-                }
+                onChange={(event) => setChoice(event.target.value as Choice)}
               >
-                {VOICE_PROVIDERS.map((provider) => (
+                {(local ? personal : distant).map((provider) => (
                   <NativeSelectOption key={provider} value={provider}>
-                    {provider === 'openai' && server
-                      ? server + ' · Live (adresse personnalisée)'
+                    {provider === 'compatible'
+                      ? choiceName(provider)
                       : voiceProviderLabel(provider)}
                   </NativeSelectOption>
                 ))}
@@ -159,134 +225,90 @@ function Conversation({
                 ) : active === 'xai' ? (
                   <XaiVoiceField run={run} />
                 ) : (
-                  view && <SpeechVoiceField voice={voice} run={run} kind={view.kind} />
+                  <SpeechVoiceField voice={voice} run={run} kind={view.kind} />
                 )}
               </div>
             )}
           </div>
-          {choice === 'localive' && (
+          {choice === 'localive' && secret && (
             <>
               <LocaliveSettings
-                accessRevision={accessRevision}
+                secret={secret}
+                onChanged={keyChanged}
                 active={!pending}
                 busy={busy || editingKey}
                 blocked={state.openaiBlocked}
                 run={run}
                 onDirty={setEditingUrl}
-                onApplied={() => setChoice(null)}
+                onApplied={saved}
               />
-              {secret && (
-                <Fold
-                  summary="Jeton Localive"
-                  hint={secret.configured ? 'Renseigné' : 'Facultatif'}
-                >
-                  <div className="space-y-2 text-sm">
-                    <p className="text-muted-foreground">
-                      Laissez ce champ vide si Localive ne demande aucun jeton. La clé OpenAI reste
-                      séparée.
-                    </p>
-                    <SecretField
-                      key={String(secret.configured)}
-                      secret={secret}
-                      run={run}
-                      onDraftChange={setEditingKey}
-                      onChanged={(next) => {
-                        setAccessRevision((value) => value + 1);
-                        setEditingKey(false);
-                        onChanged(next);
-                      }}
-                    />
-                  </div>
-                </Fold>
-              )}
-              {pending && !editingUrl && !editingKey && (
-                <Button type="button" variant="ghost" onClick={() => setChoice(null)}>
-                  Annuler
-                </Button>
-              )}
               {!pending && <WaitForReplyField enabled={state.waitForReply === true} run={run} />}
             </>
           )}
-          {choice === 'openai' && (
-            <ResourceState resource={endpoint.resource} loadingLabel="Lecture du serveur Live…">
-              {() =>
-                view && (
-                  <>
-                    {server && (
-                      <p className="break-all text-sm text-warning">
-                        {server} reçoit le son et la clé OpenAI à l’adresse {view.effectiveBaseUrl}.
-                        Vérifiez que cette clé lui est destinée.
-                        {view.kind === 'localive' &&
-                          ' Pour utiliser un jeton séparé, choisissez Localive dans la liste des fournisseurs.'}
-                      </p>
-                    )}
-                    <Fold summary="Serveur Live" hint={server ?? 'OpenAI · réglage avancé'}>
-                      <LiveEndpointSettings
-                        key={view.baseUrl}
-                        view={view}
-                        run={run}
-                        busy={busy}
-                        onDirty={setEditingUrl}
-                        onSaved={endpoint.update}
-                      />
-                    </Fold>
-                  </>
-                )
-              }
-            </ResourceState>
+          {choice === 'compatible' && secret && (
+            <LiveEndpointSettings
+              view={view}
+              run={run}
+              busy={busy}
+              active={!pending}
+              secret={secret}
+              onDirty={setEditingUrl}
+              onChanged={keyChanged}
+              onSaved={(next) => {
+                endpoint.update(next);
+                saved();
+              }}
+            />
           )}
-          {choice === 'localive' ||
-          (choice === 'openai' && (!view || editingUrl)) ? null : secret && !secret.configured ? (
+          {!local && secret && (
             <div className="space-y-2 border-t pt-4 text-sm">
-              <strong>{customLive ? 'Clé du serveur Live' : secret.label}</strong>
-              <p className="text-muted-foreground">
-                {customLive
-                  ? 'Utilisez une clé dédiée à ce serveur. Sans authentification, saisissez une valeur fictive de huit caractères au moins. Ce champ sert aussi à la mémoire et aux images réglées sur OpenAI.'
-                  : 'Vous pourrez remplacer cette clé dans Clés et accès.'}
-              </p>
+              <strong>{secret.label}</strong>
+              {choice === 'openai' && view.legacyKey && (
+                <p className="text-sm break-words text-warning">
+                  Cette clé sert aussi à {view.customBaseUrl}. Vérifiez qu’elle est destinée à
+                  OpenAI avant de l’utiliser. Pour séparer les accès, enregistrez d’abord une clé
+                  dédiée dans « Serveur compatible Live ».
+                </p>
+              )}
               <SecretField
-                key={secret.env}
+                key={secret.env + String(secret.configured)}
                 secret={secret}
-                inline={customLive}
                 onDraftChange={setEditingKey}
                 run={run}
-                onChanged={onChanged}
+                onChanged={keyChanged}
               />
             </div>
-          ) : (
-            secret && <p className="text-sm text-muted-foreground">{secret.label} renseignée</p>
           )}
-          {pending && choice !== 'localive' && (
+          {pending && !local && (
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
-                disabled={
-                  !secret?.configured ||
-                  busy ||
-                  saving ||
-                  editingUrl ||
-                  (choice === 'openai' && !view)
-                }
+                disabled={!secret?.configured || locked}
                 onClick={() => void apply()}
               >
-                Utiliser {name(choice)}
+                Utiliser {choiceName(choice)}
               </Button>
               <Button
                 type="button"
                 variant="ghost"
-                disabled={saving || editingUrl || editingKey}
+                disabled={saving || editingKey}
                 onClick={() => setChoice(null)}
               >
                 Annuler
               </Button>
             </div>
           )}
-          {active === 'openai' && !pending && view?.kind === 'localive' && (
+          {pending && local && !editingUrl && !editingKey && (
+            <Button type="button" variant="ghost" onClick={() => setChoice(null)}>
+              Annuler
+            </Button>
+          )}
+          {active === 'compatible' && !pending && view.kind === 'localive' && (
             <WaitForReplyField enabled={state.waitForReply === true} run={run} />
           )}
         </CardContent>
       </Card>
-      {active === 'openai' && !pending && view && (
+      {(active === 'openai' || active === 'compatible') && !pending && (
         <CollapsibleSection
           icon={SlidersHorizontal}
           title="Réglages avancés"

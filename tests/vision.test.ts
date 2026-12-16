@@ -30,7 +30,7 @@ async function until(check: () => boolean, timeout = 2000) {
 function fixture(
   t: TestContext,
   mode?: VisionMode,
-  options: { sessionMode?: 1 | 2 | 3 | 4; engaged?: boolean } = {},
+  options: { sessionMode?: 1 | 2 | 3 | 4; engaged?: boolean; hasModel?: () => boolean } = {},
 ) {
   const db = openDatabase(':memory:');
   let now = Date.now();
@@ -65,6 +65,7 @@ function fixture(
     () => now,
     1_000,
     (name, details) => measures.push({ name, details }),
+    options.hasModel,
   );
   vision.attach((event) => commands.push(event as VisionCommand));
   vision.attachAppender(live);
@@ -173,6 +174,28 @@ function fixture(
   };
 }
 
+test('sans les poids LFM3, le réglage est conservé sans préchauffage, outil ni capture', async (t) => {
+  let present = false;
+  const f = fixture(t, 'scene', { hasModel: () => present });
+  await f.ready();
+  f.advance(1_000);
+  f.vision.tick();
+  assert.equal(f.vision.snapshot().mode, 'scene');
+  assert.equal(f.vision.snapshot().enabled, false);
+  assert.deepEqual(f.vision.tools(), []);
+  assert.equal(
+    f.commands.some((event) => event.type === 'vision_warm'),
+    false,
+  );
+  assert.equal(f.lastCommand('scene'), undefined);
+  present = true;
+  f.vision.modelInstalled();
+  assert.equal(f.vision.snapshot().enabled, true);
+  assert.equal(f.vision.tools()[0]?.name, 'vision__look');
+  f.vision.tick();
+  assert.ok(f.lastCommand('scene'));
+});
+
 test('LFM démarre à 1 seconde après ready, un seul ajout puis aucune analyse automatique', async (t) => {
   const f = fixture(t);
   await f.ready();
@@ -270,20 +293,13 @@ test('le mode est validé, persisté et conditionne l’outil vision__look', (t)
   assert.deepEqual(f.vision.tools(), []);
 });
 
-test('le modèle sélectionné est persisté, publié et propagé au worker', (t) => {
+test('le modèle unique LFM3 est publié et rechargé par le worker après installation', (t) => {
   const f = fixture(t);
-  assert.equal(f.vision.snapshot().modelId, '450m');
-  assert.throws(() => f.vision.setModel('parfois' as never));
-  f.vision.setModel('3b');
-  assert.equal(f.vision.snapshot().modelId, '3b');
+  assert.equal(f.vision.snapshot().modelId, '2b');
+  f.vision.modelInstalled();
   assert.equal(f.vision.snapshot().model, 'loading');
-  assert.equal(
-    f.db.prepare('SELECT vision_model FROM camera_preferences WHERE id = 1').get()?.vision_model,
-    '3b',
-  );
   const model = f.commands.filter((event) => event.type === 'vision_model').at(-1);
-  assert.equal(model?.model, '3b');
-  assert.equal(model?.device, 'auto');
+  assert.deepEqual(model, { type: 'vision_model', model: '2b', device: 'auto', reload: true });
   f.vision.receive({ type: 'vision_status', status: 'ready', detail: null, provider: 'CPU' });
   assert.equal(f.vision.snapshot().model, 'ready');
 });
@@ -299,7 +315,7 @@ test('le calcul vision est automatique par défaut, persisté et propagé au wor
     'cpu',
   );
   const command = f.commands.filter((event) => event.type === 'vision_model').at(-1);
-  assert.equal(command?.model, '450m');
+  assert.equal(command?.model, '2b');
   assert.equal(command?.device, 'cpu');
 });
 
@@ -313,15 +329,15 @@ test('le statut publie le fournisseur LFM', (t) => {
   assert.equal(f.vision.snapshot().provider, null);
 });
 
-test('la reconnexion rappelle le modèle persisté et relance le warm', (t) => {
+test('la reconnexion rappelle le modèle unique et relance le warm', (t) => {
   const f = fixture(t);
   f.vision.receive({ type: 'vision_status', status: 'ready', detail: null, provider: 'CPU' });
   f.vision.onWorkerDisconnected();
   assert.equal(f.vision.snapshot().model, 'unknown');
   f.vision.onWorkerConnected();
-  // Le modèle choisi est re-signalé au worker, et le warm re-publie vision_status.
+  // Le modèle est re-signalé au worker, et le warm re-publie vision_status.
   const resend = f.commands.filter((event) => event.type === 'vision_model').at(-1);
-  assert.equal(resend?.model, '450m');
+  assert.equal(resend?.model, '2b');
   assert.equal(resend?.device, 'auto');
   const warm = f.commands.filter((event) => event.type === 'vision_warm').at(-1);
   assert.ok(warm);
@@ -514,7 +530,7 @@ test('le mode désactivé ne précharge aucun modèle à la reconnexion', (t) =>
   f.vision.onWorkerDisconnected();
   f.commands.length = 0;
   f.vision.onWorkerConnected();
-  f.vision.setModel('3b');
+  f.vision.modelInstalled();
   assert.equal(
     f.commands.some((event) => event.type === 'vision_warm'),
     false,
@@ -530,7 +546,7 @@ test('recharger un modèle installé annule les demandes de son ancienne instanc
     signal: new AbortController().signal,
   });
   const request = f.lastCommand('tool')!;
-  f.vision.modelInstalled('450m');
+  f.vision.modelInstalled();
   assert.equal((await pending).status, 'failed');
   assert.equal(f.vision.snapshot().pending, 0);
   f.capture('tool', request.requestId!, 'Ancien modèle.');
@@ -773,7 +789,7 @@ test('un changement de contexte annule aussi le calcul de la capture en cours au
   assert.equal(f.commands.at(-1)?.type, 'vision_cancel');
 });
 
-test('changer de modèle avant la restitution invalide même une capture déjà reçue', async (t) => {
+test('changer de calcul avant la restitution invalide même une capture déjà reçue', async (t) => {
   const f = fixture(t, 'tool');
   await f.ready();
   const pending = f.look({
@@ -782,7 +798,7 @@ test('changer de modèle avant la restitution invalide même une capture déjà 
     signal: new AbortController().signal,
   });
   f.capture('tool', f.lastCommand('tool')!.requestId!, 'Ancien modèle.');
-  f.vision.setModel('3b');
+  f.vision.setDevice('cpu');
   assert.equal((await pending).status, 'failed');
   assert.equal(f.appends().length, 0);
 });
@@ -831,7 +847,7 @@ test('chaque analyse rejoint le journal des mesures, réussie ou non, sans sa de
   assert.equal((await pending).status, 'succeeded');
   const success = f.measures.find((measure) => measure.name === 'vision_tool');
   assert.equal(success?.details.durationMs, 1_200);
-  assert.equal(success?.details.model, '450m');
+  assert.equal(success?.details.model, '2b');
   assert.ok(!JSON.stringify(f.measures).includes('tasse'));
   const failed = f.look(input);
   f.vision.receive({
@@ -905,7 +921,7 @@ test('les messages de la vision parlent du service caméra, sans jargon interne'
     signal: new AbortController().signal,
   });
   assert.equal(stopped.summary, 'Le service caméra n’est pas démarré.');
-  f.vision.modelInstalled('450m');
+  f.vision.modelInstalled();
   assert.equal(
     f.vision.snapshot().detail,
     'Modèle installé. Il sera chargé au démarrage du service caméra.',

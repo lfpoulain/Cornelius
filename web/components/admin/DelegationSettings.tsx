@@ -100,7 +100,7 @@ export function DelegationSettings({
     <Button
       type="button"
       variant="outline"
-      disabled={state.openaiBlocked || !state.setup?.openaiKey}
+      disabled={state.openaiBlocked || !(state.setup?.voiceKey ?? state.setup?.openaiKey)}
       onClick={reload}
     >
       Relire la liste

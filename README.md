@@ -144,7 +144,7 @@ Avec Home Assistant OS, Cornelius peut tourner comme add-on sur la box, le miroi
 
 ### 🔑 Après l’installation
 
-Démarrez Cornelius puis ouvrez l’administration. Dans **Mise en route → Choisir le fournisseur**, choisissez votre service vocal. Avec **Localive**, vérifiez son adresse et choisissez une voix. Avec OpenAI, Mistral ou xAI, enregistrez la clé du service choisi. Validez un changement avec **Utiliser…**.
+Démarrez Cornelius puis ouvrez **Mise en route → Choisir le fournisseur** dans l’administration. Dans **Modèle de conversation**, choisissez **Distant** pour OpenAI, Mistral ou xAI, ou **Local / personnalisé** pour Localive et les [serveurs compatibles Live](docs/fonctionnalites/fournisseur-vocal.md#si-vous-hébergez-un-serveur). Renseignez uniquement les accès du service choisi. Avec Localive, vérifiez l’adresse et choisissez une voix. Validez le changement avec **Utiliser…**.
 
 > [!IMPORTANT]
 > Si l’administration utilise encore le mot de passe de départ `cornelius`, changez-le tout de suite dans **Clés et accès → Mot de passe administrateur**.

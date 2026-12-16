@@ -1,30 +1,22 @@
 import { expect, test } from '@playwright/test';
 import { login, origin } from './env';
 
-test('un jeton de module se saisit dans Clés et accès, compte aussitôt et s’efface', async ({
-  page,
-}) => {
+test('le jeton reste gérable dans son seul module, même après rechargement', async ({ page }) => {
   await login(page, '/admin#access');
-  const card = page.locator('#secrets');
-  await expect(card.getByRole('heading', { name: 'Clés et jetons' })).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Ajouter une clé' })).toBeVisible();
-  await expect(card.locator('input[type="password"]')).toHaveCount(0);
-  await expect(card.getByText('Jeton Météo Concept', { exact: true })).toHaveCount(0);
-  await card.screenshot({ path: '.local/screenshots/admin-keys.png' });
-  await card.getByRole('button', { name: 'Ajouter une clé' }).click();
-  const choice = card.getByLabel('Service à configurer');
-  await choice.selectOption('CORNELIUS_PRIM_API_KEY');
-  await expect(
-    card.getByLabel('Jeton PRIM d’Île-de-France Mobilités', { exact: true }),
-  ).toBeVisible();
-  await choice.selectOption('CORNELIUS_METEO_CONCEPT_TOKEN');
-  await expect(card.locator('input[type="password"]')).toHaveCount(1);
+  const access = page.locator('#secrets');
+  await expect(access.getByRole('heading', { name: 'Clés et jetons' })).toBeVisible();
+  await expect(access.getByRole('button', { name: 'Ajouter une clé' })).toHaveCount(0);
+  await expect(access.locator('select, input[type="password"]')).toHaveCount(0);
+  await expect(access).not.toContainText('Météo Concept');
+  await access.screenshot({ path: '.local/screenshots/admin-keys.png' });
+  await access.getByRole('link', { name: 'Accès des modules' }).click();
+  const card = page.locator('#module-weather');
+  await card.locator('summary').first().click();
   const field = card.getByLabel('Jeton Météo Concept', { exact: true });
   await field.fill('court');
   await expect(field).toHaveAccessibleDescription(/au moins 8 caractères/);
   await expect(card.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
   await field.fill('meteo-e2e-token-0123456789wxyz');
-  await expect(choice).toBeDisabled();
   try {
     await field
       .locator('xpath=ancestor::form')
@@ -34,9 +26,10 @@ test('un jeton de module se saisit dans Clés et accès, compte aussitôt et s�
     // La valeur ne revient jamais dans la page.
     await expect(page.locator('body')).not.toContainText('meteo-e2e-token');
 
-    await expect(choice).toHaveCount(0);
-    const saved = card.getByRole('article').filter({ hasText: 'Jeton Météo Concept' });
-    await expect(saved.locator('input')).toHaveCount(0);
+    await page.reload();
+    await card.locator('summary').first().click();
+    const saved = card;
+    await expect(field).toHaveCount(0);
     await saved.getByRole('button', { name: 'Remplacer' }).click();
     await expect(field).toHaveValue('');
     await field.fill('test-only-second-value-1234');
@@ -46,18 +39,17 @@ test('un jeton de module se saisit dans Clés et accès, compte aussitôt et s�
     await saved.getByRole('button', { name: 'Annuler' }).click();
     await expect(saved.getByRole('button', { name: 'Effacer' })).toBeFocused();
     await card.screenshot({ path: '.local/screenshots/admin-keys-saved.png' });
-    // Le module Météo n’affiche plus le jeton manquant, sans redémarrage.
-    await page.getByRole('button', { name: 'Modules', exact: true }).click();
-    const weather = page
-      .locator('[data-slot="card"]')
-      .filter({ has: page.locator('#module-weather') });
-    await weather.locator('summary').first().click();
-    await expect(weather.getByRole('button', { name: 'Ajouter une source' })).toBeEnabled();
+    await expect(card.getByRole('button', { name: 'Ajouter une source' })).toBeEnabled();
     await page.getByRole('button', { name: 'Clés et accès', exact: true }).click();
+    await expect(access.getByRole('link', { name: 'Accès des modules' })).toBeVisible();
+    await expect(access).not.toContainText('Météo Concept');
+    await expect(access).not.toContainText('1234');
+    await access.getByRole('link', { name: 'Accès des modules' }).click();
+    await card.locator('summary').first().click();
     await saved.getByRole('button', { name: 'Effacer' }).click();
     await saved.getByRole('alertdialog').getByRole('button', { name: 'Effacer' }).click();
-    await expect(saved).toHaveCount(0);
-    await expect(card.locator('input[type="password"]')).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Ajouter une source' })).toBeDisabled();
+    await expect(field).toHaveValue('');
   } finally {
     await page.request.delete('/api/admin/secrets/CORNELIUS_METEO_CONCEPT_TOKEN', {
       headers: { origin: new URL(page.url()).origin },
@@ -79,7 +71,7 @@ test('un lien de module cible un seul service et laisse intactes les clés du fi
   });
   await login(page, '/admin#access/annonces');
   const card = page.locator('#secrets');
-  await expect(card.getByLabel('Service à configurer')).toHaveValue('CORNELIUS_TRIGGER_TOKEN');
+  await expect(card.getByLabel('Service à configurer')).toHaveCount(0);
   const saved = card.getByRole('article').filter({ hasText: 'Clé OpenAI' });
   await expect(saved).toContainText('Dans le fichier .env (se termine par u7Qa)');
   await expect(saved.getByRole('button', { name: 'Effacer' })).toHaveCount(0);
@@ -93,24 +85,45 @@ test('un lien de module cible un seul service et laisse intactes les clés du fi
   await expect(saved).toContainText('u7Qa');
 });
 
+test('Home Assistant gère le jeton des annonces sans connexion préalable', async ({ page }) => {
+  await login(page, '/admin#modules');
+  const module = page.locator('#module-home-assistant');
+  await module.locator('summary').first().click();
+  const input = module.getByLabel('Jeton de déclenchement', { exact: true });
+  await expect(input).toBeHidden();
+  await module.getByText('Annonces et déclenchement à distance', { exact: true }).click();
+  await input.fill('only-for-test-trigger-4567');
+  try {
+    await input
+      .locator('xpath=ancestor::form')
+      .getByRole('button', { name: 'Enregistrer' })
+      .click();
+    await expect(module).toContainText('se termine par 4567');
+    await expect(module).not.toContainText('only-for-test-trigger');
+    await module.getByRole('button', { name: 'Effacer', exact: true }).click();
+    await module.getByRole('alertdialog').getByRole('button', { name: 'Effacer' }).click();
+    await expect(input).toHaveValue('');
+  } finally {
+    await page.request.delete('/api/admin/secrets/CORNELIUS_TRIGGER_TOKEN', {
+      headers: { origin },
+    });
+  }
+});
+
 for (const width of [390, 1440]) {
   test(`les cartes et le formulaire du module restent accessibles à ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 1000 });
-    await login(page, '/admin#access');
-    const access = page.locator('#secrets');
-    await access.getByRole('button', { name: 'Ajouter une clé' }).click();
-    await access.getByLabel('Service à configurer').selectOption('CORNELIUS_PRIM_API_KEY');
+    await login(page, '/admin#modules');
+    const transit = page.locator('#module-transit');
+    await transit.locator('summary').first().click();
     await expect(
-      access.getByLabel('Jeton PRIM d’Île-de-France Mobilités', { exact: true }),
+      transit.getByLabel('Jeton PRIM d’Île-de-France Mobilités', { exact: true }),
     ).toBeVisible();
-    await access.screenshot({ path: `.local/screenshots/admin-key-add-${width}.png` });
-    const cards = page.locator('#secrets article');
-    await expect(cards.first()).toBeVisible();
-    for (const card of await cards.all()) {
+    await transit.screenshot({ path: `.local/screenshots/admin-key-add-${width}.png` });
+    for (const card of await page.locator('.admin-module-card:visible').all()) {
       const box = await card.boundingBox();
-      expect(box).not.toBeNull();
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(width);
       expect(await card.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -128,10 +141,8 @@ for (const width of [390, 1440]) {
           ).ok(),
         ).toBe(true);
       }
-      await page
-        .locator('#secrets')
-        .getByRole('link', { name: /Choisir la voix/ })
-        .click();
+      await page.goto('/admin#access');
+      await page.locator('#secrets').getByRole('link', { name: 'Modèle de conversation' }).click();
       const fold = page.getByRole('heading', { name: 'Extraction des souvenirs' });
       await fold.click();
       const memory = page.getByRole('group', { name: 'Fournisseur des souvenirs', exact: true });
@@ -203,14 +214,12 @@ for (const width of [390, 1440]) {
 }
 
 test('la clé mémoire active la découverte sans exposer sa valeur', async ({ page }) => {
-  await login(page, '/admin#access');
+  await login(page, '/admin#assistant');
   const key = 'custom-memory-e2e-only-0123456789';
-  await page.locator('#secrets').getByRole('button', { name: 'Ajouter une clé' }).click();
-  await page
-    .locator('#secrets')
-    .getByLabel('Service à configurer')
-    .selectOption('CUSTOM_OPENAI_API_KEY');
-  const field = page.locator('#secrets').getByLabel('Clé mémoire personnalisée', { exact: true });
+  await page.getByRole('heading', { name: 'Extraction des souvenirs' }).click();
+  const memory = page.getByRole('group', { name: 'Fournisseur des souvenirs', exact: true });
+  await memory.getByLabel('Fournisseur mémoire', { exact: true }).selectOption('custom');
+  const field = memory.getByLabel('Clé mémoire personnalisée', { exact: true });
   await field.fill(key);
   try {
     await field
@@ -218,13 +227,6 @@ test('la clé mémoire active la découverte sans exposer sa valeur', async ({ p
       .getByRole('button', { name: 'Enregistrer', exact: true })
       .click();
     await expect(field).toHaveCount(0);
-    await page
-      .locator('#secrets')
-      .getByRole('link', { name: /Choisir la voix/ })
-      .click();
-    await page.getByRole('heading', { name: 'Extraction des souvenirs' }).click();
-    const memory = page.getByRole('group', { name: 'Fournisseur des souvenirs', exact: true });
-    await memory.getByLabel('Fournisseur mémoire', { exact: true }).selectOption('custom');
     await memory.getByLabel('URL de base', { exact: true }).fill('http://127.0.0.1:11434/v1');
     await expect(
       memory.getByRole('button', { name: 'Détecter les modèles', exact: true }),

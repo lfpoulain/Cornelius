@@ -3,8 +3,28 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { rowKind, valueFit } from '../web/components/fit.js';
+import { compareModules } from '../shared/ambient.js';
 import { AmbientModules } from '../web/components/AmbientModules.js';
 import type { MirrorState } from '../shared/types.js';
+
+test('les modules permanents suivent le catalogue, avec un ordre stable à nom égal', () => {
+  const modules = [
+    {
+      id: 'horloge',
+      sourceLabel: 'Cuisine',
+      display: { group: 'home' as const, name: 'Cuisine', description: '' },
+    },
+    { id: 'z', sourceLabel: 'Agenda' },
+    { id: 'transit', sourceLabel: 'Bus' },
+    { id: 'weather', sourceLabel: 'Météo' },
+    { id: 'a', sourceLabel: 'Agenda' },
+    { id: 'clock', sourceLabel: 'Heure' },
+  ];
+  assert.deepEqual(
+    modules.sort(compareModules).map(({ id }) => id),
+    ['clock', 'weather', 'transit', 'a', 'z', 'horloge'],
+  );
+});
 
 test('la valeur principale donne sa longueur, icône comprise', () => {
   assert.deepEqual(valueFit('15:04'), { chars: 5, long: false });

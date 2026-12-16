@@ -3,6 +3,7 @@ import type { ModuleStoreView } from '../shared/module-store.js';
 import { compile } from '../shared/validation.js';
 import type { CoreUpdater } from './core-update.js';
 import { StoreError, type ModuleStore } from './module-store/store.js';
+import type { SecretStore } from './secrets.js';
 import type { AddonRepository } from './storage.js';
 
 const repositorySchema = compile<{ url: string; branch?: string | null }>({
@@ -54,10 +55,11 @@ export function registerModuleStore(
     core: CoreUpdater;
     coreVersion: string;
     instances: AddonRepository;
+    secrets: SecretStore;
     requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<void>;
   },
 ) {
-  const { store, core, instances } = services;
+  const { store, core, instances, secrets } = services;
   const admin = { preHandler: services.requireAdmin };
   const view = (): ModuleStoreView =>
     store?.view() ?? { ...unavailable, coreVersion: services.coreVersion };
@@ -120,9 +122,12 @@ export function registerModuleStore(
       return act(reply, async (store) => {
         await store.uninstall(request.params.id);
         // Gardées par défaut : une réinstallation retrouve les sources telles quelles.
-        if (body.deleteSources)
-          for (const instance of instances.listInstances())
-            if (instance.addonId === request.params.id) instances.deleteInstance(instance.id);
+        if (!body.deleteSources) return;
+        for (const instance of instances.listInstances()) {
+          if (instance.addonId !== request.params.id) continue;
+          secrets.deleteForSource(instance.id);
+          instances.deleteInstance(instance.id);
+        }
       });
     },
   );

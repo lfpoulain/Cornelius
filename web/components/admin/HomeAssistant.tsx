@@ -15,7 +15,7 @@ import { Alert, AlertDescription } from '../ui/alert';
 import { Badge } from '../ui/badge';
 import { Switch } from '../ui/switch';
 import { plural } from './format';
-import { ConfirmAction, ModulePanel, SaveBar, SearchInput } from './shared';
+import { ConfirmAction, Fold, ModulePanel, SaveBar, SearchInput } from './shared';
 import { AnnounceSettings } from './AnnounceSettings';
 import { HomeAssistantSelection } from './HomeAssistantSelection';
 import { PlayerOutputsSettings } from './PlayerOutputsSettings';
@@ -692,7 +692,6 @@ export function HomeAssistantSettings({
             {assistWarning && <p className="text-xs text-muted-foreground">{assistWarning}</p>}
           </SaveBar>
           <PlayerOutputsSettings run={run} />
-          <AnnounceSettings run={run} />
           <div>
             <Button variant="danger-outline" onClick={() => setRemoving(true)}>
               Supprimer la connexion
@@ -713,6 +712,9 @@ export function HomeAssistantSettings({
           )}
         </>
       )}
+      <Fold summary="Annonces et déclenchement à distance">
+        <AnnounceSettings run={run} />
+      </Fold>
     </ModulePanel>
   );
 }

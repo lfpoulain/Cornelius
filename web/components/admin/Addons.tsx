@@ -11,6 +11,7 @@ import {
   Webhook,
 } from 'lucide-react';
 import type { DevicesStatus, MirrorState, Profile } from '../../../shared/types';
+import { compareModules } from '../../../shared/ambient';
 import { api, errorMessage } from '../../api';
 import type {
   AddonDefinitionView,
@@ -78,9 +79,6 @@ const moduleGroups: { id: GroupId; title: string }[] = [
   { id: 'home', title: 'Maison' },
   { id: 'capabilities', title: 'Capacités de Cornelius' },
 ];
-
-// Les modules livrés ouvrent « Au quotidien », dans cet ordre ; les autres suivent par nom.
-const dailyOrder = ['clock', 'weather', 'transit', 'ragator'];
 
 // Modules intégrés : ils ne dépendent pas d’une personne et se retrouvent par mots-clés.
 const builtIns = [
@@ -232,19 +230,14 @@ export function Addons({
       }
   );
   const showFavorite = (id: string) => view !== 'favorites' || favorites.includes(id);
-  const definitions = [...(catalog?.definitions ?? [])].sort(
-    (a, b) =>
-      (dailyOrder.indexOf(a.id) + 1 || dailyOrder.length + 1) -
-        (dailyOrder.indexOf(b.id) + 1 || dailyOrder.length + 1) ||
-      moduleDisplay(a).name.localeCompare(moduleDisplay(b).name, 'fr'),
-  );
+  const definitions = [...(catalog?.definitions ?? [])].sort(compareModules);
   const moduleEntry = (definition: AddonDefinitionView): Entry => {
     const display = moduleDisplay(definition);
     const terms = [display.name, display.keywords, display.description, definition.sourceLabel];
     const matchesModule = matchesSearch(search, ...terms);
-    const siblings = (catalog?.instances ?? []).filter(
-      (instance) => instance.addonId === definition.id,
-    );
+    const siblings = (catalog?.instances ?? [])
+      .filter((instance) => instance.addonId === definition.id)
+      .sort((a, b) => Number(a.profileId !== null) - Number(b.profileId !== null));
     // Chaque résultat doit appartenir à la personne choisie et satisfaire à lui seul la recherche.
     const instances = siblings.filter(
       (instance) =>
@@ -375,10 +368,9 @@ export function Addons({
       )}
       {loadError && <LoadError error={loadError} loading={loading} onRetry={reload} />}
       {moduleGroups.map((group) => {
-        const members = entries
-          .filter((entry) => entry.group === group.id)
-          // Tri stable : les favoris d’abord, l’ordre du groupe ensuite.
-          .sort((a, b) => Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)));
+        const members = entries.filter((entry) => entry.group === group.id);
+        if (view !== 'permanent')
+          members.sort((a, b) => Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)));
         return (
           <section
             key={group.id}
@@ -528,11 +520,14 @@ function AddonCard({
   // Le filtre ne change jamais le propriétaire d’un brouillon déjà ouvert.
   const [adding, setAdding] = useState<{ profileId: string | null } | null>(null);
   const display = moduleDisplay(definition);
-  const missingSecrets = (definition.secrets ?? []).filter((secret) => !secret.configured);
-  // Un jeton facultatif ou par source absent ne bloque pas l’ajout d’une source.
-  const missingRequired = missingSecrets.filter((secret) => !secret.optional && !secret.perSource);
-  const otherSecrets = missingSecrets.filter((secret) => secret.optional || secret.perSource);
+  const secrets = definition.secrets ?? [];
+  const required = secrets.filter((secret) => !secret.optional && !secret.perSource);
+  const missingRequired = required.filter((secret) => !secret.configured);
+  const otherSecrets = secrets.filter((secret) => secret.optional || secret.perSource);
   const status = moduleStatus(instances, missingRequired.length);
+  const permanent = definition.ambient
+    ? instances.filter((instance) => instance.enabled && instance.displayEnabled).length
+    : 0;
   const blockedId = `module-${definition.id}-blocked`;
   return (
     <ModulePanel
@@ -546,6 +541,7 @@ function AddonCard({
             {definition.sourceLabel === display.name ? display.description : definition.sourceLabel}
           </span>
           {instances.length > 0 && ` · ${plural(instances.length, 'source')}`}
+          {permanent > 0 && ` · ${permanent} sur le miroir`}
         </>
       }
       badge={<Badge variant={status.variant}>{status.label}</Badge>}
@@ -565,8 +561,13 @@ function AddonCard({
           .
         </p>
       )}
-      {missingRequired.map((secret) => (
-        <MissingSecret key={secret.env} secret={secret} run={run} onChanged={onChanged} />
+      {required.map((secret) => (
+        <ModuleSecret
+          key={secret.env + String(secret.configured)}
+          secret={secret}
+          run={run}
+          onChanged={onChanged}
+        />
       ))}
       {siblings.map((instance) => (
         <InstanceRow
@@ -624,7 +625,12 @@ function AddonCard({
       {otherSecrets.length > 0 && (
         <Fold summary="Accès facultatifs" variant="inline">
           {otherSecrets.map((secret) => (
-            <MissingSecret key={secret.env} secret={secret} run={run} onChanged={onChanged} />
+            <ModuleSecret
+              key={secret.env + String(secret.configured)}
+              secret={secret}
+              run={run}
+              onChanged={onChanged}
+            />
           ))}
         </Fold>
       )}
@@ -645,8 +651,8 @@ function elide(label: string): string {
   return /^[aeéèêiîoôuyh]/iu.test(label) ? 'd’' + label : 'de ' + label;
 }
 
-/** Jeton absent : le saisir ici, en tête de la carte du module. */
-function MissingSecret({
+/** Un jeton reste gérable dans le module après le premier enregistrement. */
+function ModuleSecret({
   secret,
   run,
   onChanged,
@@ -656,6 +662,32 @@ function MissingSecret({
   onChanged: () => Promise<void>;
 }) {
   const label = secret.label.replace(/^(un|une)\s+/u, '');
+  const field = {
+    ...secret,
+    group: 'modules' as const,
+    label: label.charAt(0).toUpperCase() + label.slice(1),
+    usedBy: '',
+    source: secret.source ?? null,
+    hint: secret.hint ?? null,
+  };
+  if (secret.configured) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+        <div className="min-w-0 flex-1 basis-48">
+          <h4 className="flex items-center gap-2 text-sm font-medium">
+            <KeyRound className="size-4 shrink-0 text-primary" aria-hidden="true" />
+            {field.label}
+          </h4>
+          {secret.perSource && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Un jeton propre à une source reste prioritaire.
+            </p>
+          )}
+        </div>
+        <SecretField secret={field} run={run} onChanged={() => void onChanged()} />
+      </div>
+    );
+  }
   return (
     <Alert role="note">
       <KeyRound aria-hidden="true" />
@@ -668,22 +700,7 @@ function MissingSecret({
               : `Ce module a besoin ${elide(secret.label)}${secret.note ? ' (' + secret.note + ')' : ''}. Le jeton est utilisable dès l’enregistrement.`}
           {(secret.optional || secret.perSource) && secret.note && ' ' + secret.note}
         </p>
-        <SecretField
-          inline
-          secret={{
-            env: secret.env,
-            group: 'modules',
-            label: label.charAt(0).toUpperCase() + label.slice(1),
-            usedBy: '',
-            url: secret.url,
-            note: secret.note,
-            configured: false,
-            source: null,
-            hint: null,
-          }}
-          run={run}
-          onChanged={() => void onChanged()}
-        />
+        <SecretField inline secret={field} run={run} onChanged={() => void onChanged()} />
         {secret.url && (
           <a
             className="text-sm font-medium text-primary underline underline-offset-4"
@@ -764,7 +781,7 @@ function InstanceRow({
 
   return (
     <div hidden={hidden} className="space-y-3 rounded-lg border p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="admin-module-source">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="text-sm font-medium">{instance.label}</strong>
@@ -789,7 +806,7 @@ function InstanceRow({
           )}
         </div>
         {!editing && !deleting && (
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="admin-module-source-actions">
             <Button
               variant="ghost"
               size="sm"

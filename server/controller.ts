@@ -227,6 +227,7 @@ export class SessionController {
       next.openaiKey === this.setup.openaiKey &&
       next.mistralKey === this.setup.mistralKey &&
       next.voiceKey === this.setup.voiceKey &&
+      next.compatibleLive === this.setup.compatibleLive &&
       next.perception === this.setup.perception
     )
       return;

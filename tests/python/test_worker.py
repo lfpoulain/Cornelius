@@ -48,26 +48,37 @@ class EventQueueTests(unittest.TestCase):
 
 
 class InstalledModelTests(unittest.TestCase):
+    def test_auto_device_is_sent_before_camera_start(self):
+        worker = Worker.__new__(Worker)
+        worker.captioner = Mock()
+        worker.captioner.auto_variant.return_value = "cpu"
+        with patch("worker.connect", side_effect=asyncio.CancelledError) as connect:
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(worker.run("http://localhost:3000", "test-token"))
+        headers = connect.call_args.kwargs["additional_headers"]
+        self.assertEqual(headers["X-Cornelius-Vision-Auto"], "cpu")
+        self.assertEqual(headers["Authorization"], "Bearer test-token")
+
     def test_installation_reloads_the_same_model_on_the_existing_thread(self):
         worker = Worker.__new__(Worker)
-        worker.vision_model = "1.6b"
         worker.vision_device = "auto"
         worker.scene = Mock()
         with patch("worker.SceneCaptioner") as captioner:
-            worker.set_vision_model("1.6b")
+            worker.set_vision_model("2b")
+            worker.set_vision_model("unknown", reload=True)
             captioner.assert_not_called()
-            worker.set_vision_model("1.6b", reload=True)
+            worker.set_vision_model("2b", reload=True)
             captioner.assert_called_once()
+            self.assertEqual(captioner.call_args.args[0].name, "lfm3-vl-2b")
             self.assertEqual(captioner.call_args.kwargs["device"], "auto")
             worker.scene.replace_captioner.assert_called_once_with(captioner.return_value)
 
     def test_device_change_reloads_the_same_model(self):
         worker = Worker.__new__(Worker)
-        worker.vision_model = "3b"
         worker.vision_device = "auto"
         worker.scene = Mock()
         with patch("worker.SceneCaptioner") as captioner:
-            worker.set_vision_model("3b", device="cpu")
+            worker.set_vision_model("2b", device="cpu")
             self.assertEqual(worker.vision_device, "cpu")
             self.assertEqual(captioner.call_args.kwargs["device"], "cpu")
             worker.scene.replace_captioner.assert_called_once_with(captioner.return_value)

@@ -14,7 +14,7 @@ Cette page dit ce qui reste sur l’ordinateur du miroir, ce qui part chez le fo
 - **Les images de la caméra.** La perception analyse la caméra du serveur, ou les images reçues du navigateur quand cette option est choisie. Les images restent en mémoire vive sur le serveur et ne sont jamais écrites sur le disque.
 - **Les visages.** L’enregistrement d’un visage garde des signatures numériques, calculées à partir des images : ce sont des nombres, pas des photos. Elles sont rangées dans la base. La reconnaissance se fait sur l’ordinateur.
 - **Les voix.** La reconnaissance de la voix (facultative) garde de la même façon des empreintes numériques, calculées à partir de la parole lue près du miroir, dans l’administration : des nombres, jamais du son. Comme les signatures de visage, elles restent sur cet ordinateur, ne partent jamais chez le fournisseur vocal, et sont effacées avec le profil ou par « Oublier la voix », et retirées des sauvegardes. La voix est une donnée biométrique plus facile à imiter qu’un visage : un enregistrement peut tromper le mode « voix seule ». Avec l’option « la voix ouvre, la caméra confirme », une conversation ouverte à la voix reste au niveau du foyer tant que la caméra n’a pas reconnu le visage : la caméra s’allume alors pendant la conversation, et son voyant s’allume avec elle. Voir [La reconnaissance de la voix](../fonctionnalites/reconnaissance-de-la-voix.md).
-- **La vision locale.** La description d’une image est calculée sur l’ordinateur par le modèle LFM2.5-VL. Seul le texte de cette description rejoint la conversation, donc le fournisseur vocal. Elle n’est jamais écrite dans la mémoire. Voir [La vision locale](../fonctionnalites/vision-locale.md).
+- **La vision locale.** La description d’une image est calculée sur l’ordinateur par le modèle LFM3-VL-2B. Seul le texte de cette description rejoint la conversation, donc le fournisseur vocal. Elle n’est jamais écrite dans la mémoire. Voir [La vision locale](../fonctionnalites/vision-locale.md).
 - **Le mot d’appel.** « Cornelius » est reconnu sur l’ordinateur, avec openWakeWord. Aucun service en ligne n’est appelé pour cela.
 - **Les images créées.** Par défaut, la génération d’images tourne sur l’ordinateur. Si vous choisissez « Avec OpenAI » dans le module, la description de l’image (jamais une image de la caméra) part chez OpenAI, qui renvoie l’image. Dans les deux cas, les trois dernières images sont gardées dans `data/generated-images/`, puis effacées au prochain démarrage du serveur.
 
@@ -33,7 +33,7 @@ Pour couper les échanges avec les services IA, y compris Localive, utilisez **B
 
 ## Ce qui part chez le fournisseur vocal, et quand
 
-Le fournisseur vocal est OpenAI par défaut, Localive, un serveur Live compatible, Mistral ou xAI s’il est choisi dans **Voix et modèles → Voix de Cornelius**. Un seul reçoit une conversation donnée. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md).
+Dans **Modèle de conversation → Voix de Cornelius**, **Distant** propose OpenAI (par défaut), Mistral ou xAI. **Local / personnalisé** propose Localive ou un serveur compatible Live. Cornelius envoie la conversation au service choisi. Un serveur personnel peut relayer vos demandes vers un service tiers selon sa configuration. Voir [Le fournisseur vocal](../fonctionnalites/fournisseur-vocal.md).
 
 **Pendant une conversation**, le fournisseur reçoit :
 
@@ -50,9 +50,9 @@ Les conversations sont ouvertes avec l’option `store: false` d’OpenAI, qui d
 
 **Après une conversation**, le fournisseur mémoire reçoit les paroles admissibles transcrites avec le contexte des réponses et les souvenirs existants. Sur le miroir, il faut une personne seule, reconnue à l’image au moment où elle parle, et son autorisation de mémoire. Une empreinte vocale seule ne suffit pas. Le choix du fournisseur mémoire est indépendant du service vocal. Un secours OpenAI ou Mistral pour votre serveur personnalisé doit être explicitement choisi. Voir [La mémoire](../fonctionnalites/memoire.md).
 
-**Serveurs personnalisés.** Un serveur Live reçoit la valeur de `OPENAI_API_KEY`, y compris pour demander sa liste de modèles. Le serveur mémoire reçoit celle de `CUSTOM_OPENAI_API_KEY` dès que vous demandez la détection à l’adresse saisie. Vérifiez le destinataire et utilisez une clé qui lui est destinée. Une adresse locale pour la voix ne change pas la destination des souvenirs ou des images.
+**Serveurs personnalisés.** Le serveur compatible Live reçoit sa clé dédiée (`CORNELIUS_LIVE_API_KEY` dans `.env`), y compris pour demander sa liste de modèles. Un ancien accès partagé avec OpenAI est conservé uniquement si la clé et l’adresse étaient toutes deux enregistrées dans l’administration. Dans ce cas, un avertissement apparaît. [Enregistrez une clé dédiée](../fonctionnalites/fournisseur-vocal.md#si-vous-hébergez-un-serveur) avant de modifier la clé OpenAI. Le serveur mémoire reçoit `CUSTOM_OPENAI_API_KEY` dès que vous demandez la détection à l’adresse saisie. Vérifiez le destinataire et utilisez une clé qui lui est destinée. Une adresse locale pour la voix ne change pas la destination des souvenirs ou des images.
 
-**Pour une annonce de Home Assistant** (désactivée par défaut, **Modules → Home Assistant → Annonces**), le texte envoyé par l’automatisation part chez le fournisseur vocal choisi pour être lu, hors de toute conversation. Il n’est gardé ni dans la base ni dans le journal : seuls la source et la longueur y sont notées. Voir [Home Assistant](../fonctionnalites/home-assistant.md#faire-parler-cornelius-depuis-home-assistant).
+**Pour une annonce de Home Assistant** (désactivée par défaut, **Modules → Home Assistant → Annonces et déclenchement à distance**), le texte envoyé par l’automatisation part chez le fournisseur vocal choisi pour être lu, hors de toute conversation. Il n’est gardé ni dans la base ni dans le journal : seuls la source et la longueur y sont notées. Voir [Home Assistant](../fonctionnalites/home-assistant.md#faire-parler-cornelius-depuis-home-assistant).
 
 Le fournisseur vocal ne reçoit ni les images de la caméra ni les empreintes des visages ou des voix. Le son utilisé pour détecter le mot reste dans le foyer. Avec **Micro gardé prêt**, le début de la demande peut être transmis à l’ouverture.
 
@@ -87,7 +87,7 @@ Tout est sur l’ordinateur du miroir, dans le dossier `data/` (voir [Configurat
 | Source Google Photos de l’écran de veille | lien partagé et réglages dans la base et ses sauvegardes ; liste et images relayées uniquement en mémoire |
 | Mot de passe de l’administration | le fichier `.env` au départ ; s’il est changé dans **Clés et accès**, une empreinte (scrypt) dans la base, jamais le mot de passe lui-même |
 | Secrets des commandes (`CORNELIUS_SECRET_*`) | le fichier `.env`, jamais dans la base |
-| Clés OpenAI, Mistral, xAI et du serveur mémoire, jetons de Localive, des modules et de déclenchement, mot de passe SMTP | la base locale s’ils sont saisis dans l’administration (ils y passent avant ceux de `.env`), sinon le fichier `.env`. Pour un module, la clé de la source est prioritaire sur la clé commune. L’administration affiche les quatre derniers caractères uniquement à partir de douze caractères. Le journal masque les valeurs. |
+| Clés OpenAI, Mistral, xAI, du serveur compatible Live et du serveur mémoire, jetons de Localive, des modules et de déclenchement, mot de passe SMTP | la base locale s’ils sont saisis dans l’administration (ils y passent avant ceux de `.env`), sinon le fichier `.env`. Pour un module, la clé de la source est prioritaire sur la clé commune. L’administration affiche les quatre derniers caractères uniquement à partir de douze caractères. Le journal masque les valeurs. |
 
 Sous Linux, la base, ses copies, `.env` et le journal ne sont lisibles que par leur propriétaire.
 
@@ -126,7 +126,7 @@ Tout cela est aussi retiré des copies de sécurité. Les données du foyer (sty
 
 Le journal (rubrique **Journal**, fichier `data/logs/cornelius.log`) ne note que des informations techniques. Avant l’écriture, il masque :
 
-- les clés OpenAI, Mistral et xAI, le mot de passe, les jetons de la perception, du générateur d’images, de Météo et de Transports ;
+- les clés OpenAI, Mistral, xAI et du serveur compatible Live, le mot de passe, les jetons de la perception, du générateur d’images, de Météo et de Transports ;
 - tout texte qui ressemble à une clé OpenAI ou à un jeton d’accès (`Bearer …`) ;
 - tout champ dont le nom évoque un jeton, un secret, un mot de passe, un cookie, une clé, une transcription, du son, une image, une signature de visage ou une empreinte vocale.
 
@@ -140,7 +140,7 @@ Le miroir, lui, ne demande aucun mot de passe. Le miroir et l’administration r
 
 ## Les dépenses
 
-**Voix et modèles → Temps de conversation** indique les durées pour le foyer. Si vous saisissez votre tarif à la minute, Cornelius estime le coût de la voix Mistral ou xAI. Ces deux services ont une limite locale de 20 secondes sans activité et de 15 minutes par conversation.
+**Modèle de conversation → Temps de conversation** indique les durées pour le foyer. Si vous saisissez votre tarif à la minute, Cornelius estime le coût de la voix Mistral ou xAI. Ces deux services ont une limite locale de 20 secondes sans activité et de 15 minutes par conversation.
 
 [OpenAI facture GPT-Live à la seconde](https://developers.openai.com/api/docs/pricing) avec des tarifs distincts pour la session active et l’attente. La délégation et les outils sont facturés séparément. La durée totale affichée ne suffit donc pas pour estimer le montant. Consultez la console OpenAI et vérifiez le tarif du mode choisi dans **Réglages avancés**.
 

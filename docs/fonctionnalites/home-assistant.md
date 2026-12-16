@@ -174,7 +174,7 @@ Ce que ce compte limite : sans droits d’administrateur, le jeton ne donne pas 
 
 Une automatisation Home Assistant peut ouvrir une conversation sur le miroir, au geste d’une baguette, à l’appui d’un bouton ou à tout autre événement. L’effet est celui du bouton **Démarrer** de l’administration.
 
-1. **Le jeton est facultatif.** Sans jeton, toute machine du réseau local peut appeler la route (sauf un navigateur : voir plus bas). Pour la protéger, choisissez un jeton long et aléatoire (32 caractères ou plus) dans **Clés et accès → Ajouter une clé → Jeton de déclenchement**, ou écrivez `CORNELIUS_TRIGGER_TOKEN=…` dans `.env` puis redémarrez. Les appels doivent alors l’envoyer.
+1. **Le jeton est facultatif.** Sans jeton, toute machine du réseau local peut appeler la route (sauf un navigateur : voir plus bas). Pour la protéger, choisissez un jeton long et aléatoire (32 caractères ou plus) dans **Modules → Home Assistant → Annonces et déclenchement à distance → Jeton de déclenchement**, ou écrivez `CORNELIUS_TRIGGER_TOKEN=…` dans `.env` puis redémarrez. Les appels doivent alors l’envoyer.
 2. Dans Home Assistant, ajoutez une commande REST à `configuration.yaml` :
 
    ```yaml
@@ -201,10 +201,10 @@ La route n’accepte que le réseau local et limite les appels à 30 par minute.
 
 ## Faire parler Cornelius depuis Home Assistant
 
-Une automatisation Home Assistant peut faire dire une phrase au miroir : « Quelqu’un sonne au portail », « Le lave-linge a terminé ». Cornelius la lit avec la voix du fournisseur choisi dans **Voix et modèles → Voix de Cornelius**, sur le haut-parleur du miroir, et l’orbe parle le temps de la lecture.
+Une automatisation Home Assistant peut faire dire une phrase au miroir : « Quelqu’un sonne au portail », « Le lave-linge a terminé ». Cornelius la lit avec la voix du fournisseur choisi dans **Modèle de conversation → Voix de Cornelius**, sur le haut-parleur du miroir, et l’orbe parle le temps de la lecture.
 
-1. **Activez les annonces** dans **Modules → Home Assistant → Annonces** (désactivées par défaut) et réglez la longueur maximale du texte (200 caractères par défaut, de 20 à 500).
-2. **Un jeton est obligatoire**, celui du déclencheur (voir plus haut) : une annonce est un texte libre, dit à voix haute et facturé à la synthèse, le réseau local ne suffit donc pas. S’il manque, suivez le lien du module **Home Assistant → Annonces** pour ouvrir sa saisie. Sans ce jeton, chaque annonce est refusée (`403`). Dans `configuration.yaml` :
+1. **Activez les annonces** dans **Modules → Home Assistant → Annonces et déclenchement à distance** (désactivées par défaut) et réglez la longueur maximale du texte (200 caractères par défaut, de 20 à 500).
+2. **Enregistrez le jeton de déclenchement** dans cette même section. Les annonces exigent ce jeton même sur le réseau local, car elles peuvent faire lire un texte libre et entraîner des frais de synthèse vocale. Sans ce jeton, Cornelius refuse l’annonce (`403`). Si vous avez déjà protégé le déclenchement de conversation, utilisez le même jeton dans `configuration.yaml`.
 
    ```yaml
    rest_command:

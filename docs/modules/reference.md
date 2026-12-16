@@ -540,7 +540,7 @@ Déclarez chaque jeton dans `secrets` :
 
 Lorsqu’un jeton commun obligatoire manque, **Ajouter une source** reste grisé. Le badge tient compte des filtres de la rubrique **Modules**. Il indique « Jeton requis » si la sélection ne contient aucune source, « Jeton manquant » si au moins une source est active et « Désactivé » si toutes les sources de la sélection sont désactivées.
 
-Un jeton `optional` absent reste sous **Accès facultatifs**. Son absence ne bloque pas l’ajout d’une source. **Clés et accès → Ajouter une clé** indique « Facultatif » quand on sélectionne ce jeton. Un cœur antérieur à 0.4.1 ignore le champ et traite le jeton comme requis : déclarez `minCoreVersion: '0.4.1'` si une source doit pouvoir être créée sans lui, sinon dites dans la fiche qu’il faut saisir le jeton sur un cœur plus ancien.
+Un jeton `optional` se gère sous **Accès facultatifs**. Son absence ne bloque pas l’ajout d’une source. Un cœur antérieur à 0.4.1 ignore le champ et traite le jeton comme requis : déclarez `minCoreVersion: '0.4.1'` si une source doit pouvoir être créée sans lui, sinon dites dans la fiche qu’il faut saisir le jeton sur un cœur plus ancien.
 
 Avec `perSource: true`, la clé peut être saisie dans le formulaire de la source. Depuis Cornelius 0.5.0, `context.secret(name)` cherche d’abord la valeur propre à la source, puis celle du module saisie dans l’administration, puis la variable du fichier `.env`. Si le jeton est obligatoire, la source doit disposer d’une clé propre ou d’une clé commune. **Effacer** n’est proposé que pour un jeton facultatif ou si une clé commune existe.
 
@@ -548,9 +548,9 @@ Le `SecretStore` enregistre les clés saisies dans l’administration dans la ba
 
 Les versions antérieures à 0.5.0 ignorent `perSource`. Déclarez `minCoreVersion: '0.5.0'` si votre module en dépend. La recherche assistée (`search.find`) ne connaît pas la source. Si elle exige la clé commune, précisez-le dans la fiche.
 
-Une clé commune peut être ajoutée depuis la carte du module ou dans **Clés et accès → Ajouter une clé**. Pour un module externe, indiquez la variable dans sa fiche et utilisez des valeurs fictives dans les tests. Pour un module livré, documentez aussi la variable sans valeur dans [.env.example](../../.env.example).
+Une clé commune se saisit, se remplace et s’efface dans la carte du module installé. Pour un module externe, indiquez la variable dans sa fiche et utilisez des valeurs fictives dans les tests. Pour un module livré, documentez aussi la variable sans valeur dans [.env.example](../../.env.example).
 
-Le [serveur](../../server/app.ts) ignore les déclarations qui utilisent une variable réservée au cœur (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `LOCALIVE_API_KEY`, `CUSTOM_OPENAI_API_KEY`, `CORNELIUS_ADMIN_PASSWORD`, `CORNELIUS_PERCEPTION_TOKEN`, `CORNELIUS_IMAGE_GENERATION_TOKEN`, `CORNELIUS_TRIGGER_TOKEN`, `CORNELIUS_SMTP_PASSWORD`).
+Le [serveur](../../server/app.ts) ignore les déclarations qui utilisent une variable réservée au cœur (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `LOCALIVE_API_KEY`, `CORNELIUS_LIVE_API_KEY`, `CUSTOM_OPENAI_API_KEY`, `CORNELIUS_ADMIN_PASSWORD`, `CORNELIUS_PERCEPTION_TOKEN`, `CORNELIUS_IMAGE_GENERATION_TOKEN`, `CORNELIUS_TRIGGER_TOKEN`, `CORNELIUS_SMTP_PASSWORD`).
 
 Dans le module, un jeton requis absent DOIT lever `config_invalid`. Sans un jeton `optional`, le module DOIT répondre quand même avec ce qu’il sait faire, et DEVRAIT dire ce qui manque (« Horaire seulement : sans clé, ni avis ni temps réel. ») ; ses tests couvrent le jeton absent, refusé et accepté. La syntaxe `${secret:NOM}` et les variables `CORNELIUS_SECRET_<NOM>` sont réservées aux commandes HTTP : `context.secret()` ne les lit pas.
 

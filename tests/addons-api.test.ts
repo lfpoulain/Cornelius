@@ -60,6 +60,8 @@ async function fixture(t: TestContext, overrides: Partial<AppConfig> = {}) {
 }
 
 interface SecretView {
+  source: 'admin' | 'env' | null;
+  hint: string | null;
   env: string;
   label: string;
   url: string | null;
@@ -84,6 +86,8 @@ test('le catalogue dit quels jetons manquent, sans jamais renvoyer leur valeur',
       optional: false,
       perSource: false,
       configured: false,
+      source: null,
+      hint: null,
     },
   ]);
   assert.equal(secrets('transit')?.[0]?.env, 'CORNELIUS_PRIM_API_KEY');
@@ -99,6 +103,9 @@ test('le catalogue dit quels jetons manquent, sans jamais renvoyer leur valeur',
   assert.ok(!response.body.includes('valeur-prim-secrete'));
   const definitions = response.json<{ definitions: { id: string; secrets: SecretView[] }[] }>()
     .definitions;
+  const weather = definitions.find((definition) => definition.id === 'weather')?.secrets[0];
+  assert.equal(weather?.source, 'env');
+  assert.equal(weather?.hint, 'rete');
   for (const id of ['weather', 'transit'])
     assert.equal(definitions.find((entry) => entry.id === id)?.secrets[0]?.configured, true, id);
 });

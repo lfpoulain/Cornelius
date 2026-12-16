@@ -5,8 +5,10 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
+import Fastify from 'fastify';
 import { loadAddons } from '../server/addons/registry.js';
 import { CoreUpdater, linuxUpdateCommand } from '../server/core-update.js';
+import { registerModuleStore } from '../server/module-store-api.js';
 import {
   normalizeRepositoryUrl,
   parseRefAdvertisement,
@@ -15,6 +17,8 @@ import {
 import { readCatalog } from '../server/module-store/catalog.js';
 import { ModuleStore, officialRepositoryUrl } from '../server/module-store/store.js';
 import { extractTarGz, readTarGz, TarError } from '../server/module-store/tar.js';
+import { SecretStore, sourceSecretKey } from '../server/secrets.js';
+import { AddonRepository, openDatabase } from '../server/storage.js';
 
 /** Archive tar.gz minimale, comme celles des forges : un dossier racine autour du dépôt. */
 function tarGz(files: Record<string, string>, root = 'depot-abc'): Buffer {
@@ -257,6 +261,83 @@ test('un module livré, incompatible ou déjà installé ailleurs ne s’install
   await assert.rejects(store.removeRepository(store.view().repositories[0]!.id), /officiel/u);
 });
 
+test('la désinstallation efface les jetons des seules sources dont la suppression est demandée', async (t) => {
+  const directory = temporary(t);
+  const url = 'https://forge.example/a/modules';
+  const { fetcher } = forge({
+    [url]: {
+      branches: { main: shaA },
+      archives: { [shaA]: tarGz(moduleFiles('horloge', '1.0.0')) },
+    },
+  });
+  const coreVersion = '1.0.0';
+  const store = new ModuleStore({
+    directory,
+    coreVersion,
+    reservedIds: () => new Set(),
+    fetch: fetcher,
+  });
+  const repository = await store.addRepository({ url });
+  await store.install(repository, 'horloge');
+  const db = openDatabase(':memory:');
+  const instances = new AddonRepository(db);
+  const secrets = new SecretStore(db, () => undefined);
+  const app = Fastify();
+  t.after(async () => {
+    await app.close();
+    db.close();
+  });
+  registerModuleStore(app, {
+    store,
+    core: new CoreUpdater(updateFixture(directory).options),
+    coreVersion,
+    instances,
+    secrets,
+    requireAdmin: async () => {},
+  });
+  const addSource = (addonId: string, label: string) => {
+    const { id } = instances.createInstance({
+      addonId,
+      label,
+      config: {},
+      configVersion: 1,
+      profileId: null,
+      ref: null,
+    });
+    secrets.set(sourceSecretKey(id, 'apiKey'), 'jeton-' + label);
+    return id;
+  };
+  const first = addSource('horloge', 'cuisine');
+  const second = addSource('horloge', 'salon');
+  const other = addSource('clock', 'bureau');
+  secrets.set(sourceSecretKey(first, 'secondKey'), 'autre-jeton');
+  secrets.set('MODULE_API_KEY', 'jeton-partage');
+  const uninstall = (payload: { deleteSources?: boolean }) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/admin/module-store/modules/horloge/uninstall',
+      payload,
+    });
+
+  assert.equal((await uninstall({})).statusCode, 200);
+  assert.equal((await uninstall({ deleteSources: true })).statusCode, 404);
+  assert.equal(instances.listInstances().length, 3);
+  assert.equal(secrets.get(sourceSecretKey(first, 'apiKey')), 'jeton-cuisine');
+  assert.equal(secrets.get(sourceSecretKey(second, 'apiKey')), 'jeton-salon');
+
+  await store.install(repository, 'horloge');
+  assert.equal((await uninstall({ deleteSources: true })).statusCode, 200);
+  assert.deepEqual(
+    instances.listInstances().map(({ id }) => id),
+    [other],
+  );
+  assert.equal(secrets.get(sourceSecretKey(first, 'apiKey')), undefined);
+  assert.equal(secrets.get(sourceSecretKey(first, 'secondKey')), undefined);
+  assert.equal(secrets.get(sourceSecretKey(second, 'apiKey')), undefined);
+  assert.equal(secrets.get(sourceSecretKey(other, 'apiKey')), 'jeton-bureau');
+  assert.equal(secrets.get('MODULE_API_KEY'), 'jeton-partage');
+});
+
 test('un retrait en attente reste visible uniquement sur le dépôt chargé au démarrage', async (t) => {
   const one = 'https://forge.example/a/modules';
   const two = 'https://forge.example/b/modules';
@@ -287,12 +368,15 @@ test('un retrait en attente reste visible uniquement sur le dépôt chargé au d
     local: [],
     localDirectory: null,
   });
+  assert.equal(store.isLoadedInstall('horloge'), true);
   await store.uninstall('horloge');
+  assert.equal(store.isLoadedInstall('horloge'), false);
   assert.equal(store.view().pendingRestart, true);
   assert.equal(moduleAt(a).installed, false);
   assert.equal(moduleAt(a).loaded, true);
   assert.equal(moduleAt(b).loaded, false);
   await store.install(b, 'horloge');
+  assert.equal(store.isLoadedInstall('horloge'), false);
   assert.equal(moduleAt(a).loaded, true);
   assert.equal(moduleAt(b).installed, true);
   assert.equal(moduleAt(b).loaded, false);

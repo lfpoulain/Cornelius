@@ -61,7 +61,8 @@ const devices = {
     diagnostic: null,
     vision: {
       mode: 'off',
-      modelId: '450m',
+      modelId: '2b',
+      enabled: false,
       device: 'auto',
       model: 'unknown',
       provider: null,

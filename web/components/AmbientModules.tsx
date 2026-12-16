@@ -64,7 +64,7 @@ export function AmbientModules({ state, now }: { state: MirrorState; now: number
   }, [stale]);
   if (displays.length === 0) return null;
   return (
-    <aside className="mirror-ambient" aria-label="Informations permanentes">
+    <aside className="mirror-ambient mirror-permanent" aria-label="Informations permanentes">
       {displays.map((display) => {
         const content = display.content;
         const status = statusLabel(display);

@@ -59,7 +59,8 @@ test('le démarrage manuel respecte chaque mode et les blocages communs', async 
       diagnostic: null,
       vision: {
         mode: 'off',
-        modelId: '450m',
+        modelId: '2b',
+        enabled: false,
         device: 'auto',
         model: 'unknown',
         provider: null,

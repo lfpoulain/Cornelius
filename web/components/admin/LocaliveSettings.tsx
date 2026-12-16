@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { secretValueError } from '../../../shared/secrets';
+import type { SecretView } from '../../../shared/types';
 import {
   normalizeLocaliveBaseUrl,
   type LocaliveInfo,
@@ -9,13 +11,14 @@ import { api, errorMessage } from '../../api';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
-import { Field, ResourceState } from './shared';
+import { Field, Fold, ResourceState } from './shared';
 import type { RunAction } from './types';
 import { useAdminResource } from './useAdminResource';
 import { useUnsavedChanges } from './unsaved';
 
 interface Props {
-  accessRevision: number;
+  secret: SecretView;
+  onChanged: (secrets: SecretView[]) => void;
   active: boolean;
   busy: boolean;
   blocked: boolean;
@@ -50,7 +53,8 @@ function voiceLabel(voice: LocaliveVoice, voices: LocaliveInfo['voices']) {
 
 function LocaliveFields({
   initial,
-  accessRevision,
+  secret,
+  onChanged,
   active,
   busy,
   blocked,
@@ -60,6 +64,8 @@ function LocaliveFields({
 }: Props & { initial: LocaliveSettingsView }) {
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
+  // undefined garde le jeton du même serveur, null retire celui de l’administration.
+  const [token, setToken] = useState<string | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(
     () => active && !blocked && !addressError(initial.baseUrl),
@@ -67,24 +73,24 @@ function LocaliveFields({
   const [failure, setFailure] = useState<string | null>(null);
   const baseUrl = draft.baseUrl.trim();
   const invalid = addressError(baseUrl);
-  const dirty = baseUrl !== saved.baseUrl || draft.voice !== saved.voice;
+  const normalized = invalid ? null : normalizeLocaliveBaseUrl(baseUrl);
+  const moved = normalized !== saved.baseUrl;
+  const stored = normalized === secret.boundUrl && secret.source === 'admin';
+  const env = !!normalized && normalized === secret.envUrl;
+  const tokenError = token ? secretValueError(token) : null;
+  const dirty = baseUrl !== saved.baseUrl || draft.voice !== saved.voice || token !== undefined;
   const { info } = draft;
   useUnsavedChanges(dirty);
   useEffect(() => {
     onDirty(dirty || saving);
   }, [dirty, saving, onDirty]);
 
-  // Le résultat dépend du jeton. Garder l’adresse en cours de saisie et attendre
-  // une nouvelle vérification explicite avant d’y envoyer le nouveau jeton.
-  const lastAccess = useRef(accessRevision);
-  useEffect(() => {
-    if (accessRevision === lastAccess.current) return;
-    lastAccess.current = accessRevision;
+  function draftToken(next: string | null | undefined) {
+    setToken(next);
     setChecking(false);
     setFailure(null);
-    setSaved((value) => ({ ...value, info: null }));
     setDraft((value) => ({ ...value, info: null }));
-  }, [accessRevision]);
+  }
 
   // Seul le serveur actif est interrogé à l’ouverture. Une réponse tardive ne doit pas
   // attribuer les voix de l’ancienne adresse à celle que l’utilisateur vient de saisir.
@@ -95,11 +101,12 @@ function LocaliveFields({
       return;
     }
     let current = true;
-    void api.inspectLocalive(baseUrl).then(
+    void api.inspectLocalive(baseUrl, token).then(
       (result) => {
         if (!current) return;
         setDraft((value) => ({ ...value, info: result }));
-        setSaved((value) => (value.baseUrl === baseUrl ? { ...value, info: result } : value));
+        if (token === undefined)
+          setSaved((value) => (value.baseUrl === baseUrl ? { ...value, info: result } : value));
         setChecking(false);
       },
       (error) => {
@@ -112,9 +119,9 @@ function LocaliveFields({
     return () => {
       current = false;
     };
-  }, [checking, blocked, baseUrl]);
+  }, [checking, blocked, baseUrl, token]);
 
-  const canCheck = !blocked && !checking && !saving && !invalid;
+  const canCheck = !blocked && !checking && !saving && !invalid && !tokenError;
   const canSave = canCheck && !busy && (!active || dirty);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -125,9 +132,11 @@ function LocaliveFields({
       const ok = await run(
         'Réglages de Localive enregistrés.',
         async () => {
-          const next = await api.useLocalive(baseUrl, draft.voice);
+          const next = await api.useLocalive(baseUrl, draft.voice, token);
           setSaved(next);
           setDraft(next);
+          setToken(undefined);
+          if (moved || token !== undefined) onChanged((await api.secrets()).secrets);
         },
         { key: 'voice-provider', onError: (error) => setFailure(errorMessage(error)) },
       );
@@ -146,10 +155,11 @@ function LocaliveFields({
           help={
             <>
               Adresse du serveur accessible depuis Cornelius, avec ou sans /v1.
-              {baseUrl !== saved.baseUrl && !invalid && (
+              {moved && !invalid && secret.configured && (
                 <span className="mt-1 block text-warning">
-                  La vérification enverra le jeton Localive à cette adresse si vous en avez
-                  configuré un.
+                  Le jeton du serveur précédent reste associé à son adresse jusqu’à validation.
+                  {secret.source === 'admin' &&
+                    ' Valider la nouvelle adresse remplacera cet accès.'}
                 </span>
               )}
             </>
@@ -166,6 +176,7 @@ function LocaliveFields({
             value={draft.baseUrl}
             onChange={(event) => {
               const next = event.target.value;
+              setToken(undefined);
               setChecking(false);
               setFailure(null);
               setDraft({
@@ -195,6 +206,55 @@ function LocaliveFields({
           </NativeSelect>
         </Field>
       </div>
+      <Fold
+        summary="Jeton Localive"
+        hint={
+          token
+            ? 'À enregistrer'
+            : token === null
+              ? 'À retirer'
+              : stored
+                ? 'Renseigné'
+                : env
+                  ? 'Fichier .env'
+                  : 'Facultatif'
+        }
+      >
+        <Field
+          id="localive-token"
+          label="Jeton Localive"
+          error={tokenError}
+          help={
+            env && (!stored || token === null)
+              ? 'Le jeton du fichier .env est réservé à cette adresse. Saisissez une autre valeur pour le remplacer.'
+              : stored && token !== null
+                ? 'Laissez vide pour garder le jeton actuel, ou saisissez son remplaçant.'
+                : 'Laissez vide si Localive ne demande aucun jeton. Le jeton sera vérifié avant l’enregistrement.'
+          }
+        >
+          <Input
+            id="localive-token"
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={saving || !!invalid}
+            value={token ?? ''}
+            placeholder={stored && token !== null ? 'Jeton déjà renseigné' : 'Jeton facultatif'}
+            onChange={(event) => draftToken(event.target.value || undefined)}
+          />
+        </Field>
+        {stored && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={saving}
+            onClick={() => draftToken(token === null ? undefined : null)}
+          >
+            {token === null ? 'Garder le jeton' : 'Retirer le jeton'}
+          </Button>
+        )}
+      </Fold>
       <div className="flex flex-wrap items-center gap-2">
         {(!active || dirty) && (
           <Button type="submit" disabled={!canSave}>
@@ -220,6 +280,7 @@ function LocaliveFields({
             onClick={() => {
               setChecking(false);
               setFailure(null);
+              setToken(undefined);
               setDraft(saved);
             }}
           >

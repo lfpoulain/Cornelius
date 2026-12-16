@@ -4,6 +4,7 @@ import {
   ANNOUNCE_MAX_LENGTH_MIN,
   type AnnounceView,
 } from '../../../shared/announce';
+import { ServiceKey } from './Secrets';
 import { api } from '../../api';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -67,18 +68,25 @@ export function AnnounceSettings({ run }: { run: RunAction }) {
           }
         />
       </div>
-      {!view.tokenConfigured && (
-        <p
-          className={view.enabled ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}
-          role="status"
-        >
-          {view.enabled ? 'Annonces bloquées. ' : 'Pour utiliser les annonces, '}
-          <a href="#access/annonces" className="underline underline-offset-4">
-            {view.enabled ? 'Ajoutez' : 'ajoutez'} un jeton de déclenchement
-          </a>{' '}
-          puis envoyez-le depuis Home Assistant dans l’en-tête Authorization.
+      <div className="space-y-2 border-t pt-3">
+        <h4 className="text-sm font-medium">Jeton de déclenchement</h4>
+        <p className="text-xs text-muted-foreground">
+          Pour les annonces, envoyez ce jeton dans l’en-tête Authorization de Home Assistant. Une
+          fois défini, il protège aussi le démarrage d’une conversation par le réseau local.
         </p>
-      )}
+        {view.enabled && !view.tokenConfigured && (
+          <p className="text-xs text-destructive" role="status">
+            Annonces bloquées sans jeton.
+          </p>
+        )}
+        <ServiceKey
+          env="CORNELIUS_TRIGGER_TOKEN"
+          run={run}
+          onConfigured={(tokenConfigured) =>
+            setView((current) => current && { ...current, tokenConfigured })
+          }
+        />
+      </div>
       {!view.supported && view.reason && (
         <p className="text-xs text-destructive" role="status">
           {view.reason}

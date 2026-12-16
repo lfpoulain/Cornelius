@@ -71,13 +71,13 @@ Quand la voix n’est pas encore autorisée, la ligne reste vide : c’est le bo
 
 Quand une réponse contient une date, un chiffre, une liste ou une comparaison, Cornelius l’affiche aussi sur une carte en verre, qui semble naître de l’orbe. Le nombre de cartes à l’écran, leur durée d’affichage et leur forme au second plan se règlent dans **Modules → Cartes**.
 
-- Trois cartes au plus : une carte principale, et jusqu’à deux cartes complémentaires plus petites. Une nouvelle carte devient la principale.
+- Par défaut, le miroir présente la réponse la plus récente sur la carte principale et garde jusqu’à deux cartes complémentaires. Vous pouvez choisir de garder entre une et quatre cartes.
 - Le petit titre de la carte dit d’où elle vient : « Réponse » pour une réponse de Cornelius, ou le nom du module (« Heure », « Météo », « Bus »). Il se termine par « · hors ligne » quand la donnée n’a pas pu être rafraîchie.
 - La teinte du verre change selon la famille de la carte : on reconnaît une carte météo ou une carte de transports avant de la lire.
-- Une réponse tirée du web cite ses sources en bas de la carte.
+- Les sources d’une réponse tirée du web apparaissent au bas de la carte si la place le permet.
 - Une image créée par Cornelius s’affiche seule, sans titre ni texte.
 
-Une carte s’efface d’elle-même au bout d’une minute environ, et toutes disparaissent à la fin de la conversation ou quand la personne change. Une carte personnelle ne s’affiche que pour la personne à qui elle est destinée.
+Par défaut, une carte s’efface d’elle-même au bout d’une minute, et toutes disparaissent à la fin de la conversation ou quand la personne change. Une carte personnelle ne s’affiche que pour la personne à qui elle est destinée.
 
 ### Ce qui sonne
 
@@ -95,7 +95,7 @@ Sur le miroir, la radio passe en « Son baissé » quand Cornelius écoute, puis
 
 En haut de l’écran, des informations restent visibles sans rien demander, comme l’heure, la météo et les prochains passages d’une ligne de transport. Elles fonctionnent sans micro ni conversation et ne font jamais parler Cornelius.
 
-- Chaque information porte le nom donné à sa source (par exemple « Météo maison »), puis sa valeur et l’heure du relevé (« Relevé 06/10 08:15 »).
+- Les informations s’alignent par rangée. Chaque source porte le nom que vous lui avez donné (par exemple « Météo maison »). L’heure du relevé apparaît au bas de la rangée quand il y a assez de place.
 - Une valeur qui n’a pas pu être rafraîchie reste affichée avec son ancienneté : « Dernière donnée connue, il y a 12 min ». Les autres états possibles sont « Actualisation… », « Aucune donnée disponible » et « Source indisponible ».
 - Par défaut, les sources du foyer apparaissent quand une personne est devant le miroir. Dans **Modules → Sur le miroir**, activez **Afficher le foyer même sans présence détectée** pour les garder visibles quand la caméra est en veille. Cette option vaut aussi pour le bandeau des alarmes et rappels du foyer.
 - Les sources personnelles exigent que la caméra reconnaisse le visage de leur propriétaire. En mode vie privée, la présence de plusieurs personnes masque toute la zone. L’économiseur d’écran la masque également.
@@ -215,7 +215,7 @@ Sur un écran couché peu haut, comme un téléphone, deux informations au plus 
 - au centre : l’orbe ;
 - la moitié basse : la carte principale, puis les cartes complémentaires côte à côte en format compact, puis les personnes détectées.
 
-Sur un écran debout peu haut, les cartes complémentaires laissent la place au bouton « Activer la voix » quand il est affiché.
+Quand la place manque, le miroir privilégie la valeur principale ou le premier résultat d’une liste. Les lignes supplémentaires, les sources et les cartes au second plan peuvent disparaître. Les informations permanentes se resserrent aussi pour garder de la place aux alarmes, au lecteur et à l’orbe. Sur un écran debout peu haut, le bouton **Activer la voix** a priorité sur les cartes complémentaires.
 
 ## Voir aussi
 

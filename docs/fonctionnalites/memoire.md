@@ -30,7 +30,7 @@ Après la conversation, ce texte et les souvenirs actuels de la personne sont en
 
 ## Qui lit la conversation
 
-Ouvrez **Voix et modèles → Extraction des souvenirs**. Cette étape est facultative pour parler au miroir. L’autorisation se règle séparément pour chaque personne dans **Mémoire**.
+Ouvrez **Modèle de conversation → Extraction des souvenirs**. Cette étape est facultative pour parler au miroir. L’autorisation se règle séparément pour chaque personne dans **Mémoire**.
 
 - Choisissez OpenAI (installation neuve), Mistral ou votre serveur compatible OpenAI. Une mise à jour peut avoir conservé Mistral. Choisir Grok pour la conversation ne change pas cette destination.
 - Pour votre serveur, renseignez son URL de base et sa clé `CUSTOM_OPENAI_API_KEY`. **Détecter les modèles** envoie cette clé à l’adresse affichée pour demander la liste. Vérifiez-la d’abord. Vous pouvez aussi saisir le nom du modèle à la main.

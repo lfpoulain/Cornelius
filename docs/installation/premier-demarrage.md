@@ -10,13 +10,13 @@ Saisissez le mot de passe choisi à l’installation et cliquez sur **Ouvrir cet
 
 ## 2. Choisir qui répond
 
-Dans **Mise en route**, cliquez sur **Choisir le fournisseur**. Si la clé est déjà renseignée, ouvrez directement **Voix et modèles**.
+Dans **Mise en route**, cliquez sur **Choisir le fournisseur**. Si la clé est déjà renseignée, ouvrez directement **Modèle de conversation**.
 
-- **OpenAI, Mistral ou xAI.** Choisissez d’abord votre service. Si la clé manque, collez-la et cliquez sur **Enregistrer**. Validez tout changement avec **Utiliser…**.
-- **Localive.** Choisissez **Localive**, laissez l’adresse proposée si les deux programmes sont sur la même machine et cliquez sur **Vérifier la connexion**. Sélectionnez une voix puis **Utiliser Localive**. Le jeton est facultatif. Aucune clé OpenAI à saisir pour parler.
-- **Autre serveur compatible.** Ouvrez **Serveur Live** sous le choix OpenAI. Il recevra la clé du champ OpenAI. [Détail des choix et des coûts](../fonctionnalites/fournisseur-vocal.md).
+- **Distant** pour OpenAI, Mistral ou xAI. Choisissez votre service dans **Fournisseur de la conversation**. Si la clé manque, collez-la et cliquez sur **Enregistrer**. Validez tout changement avec **Utiliser…**.
+- **Local / personnalisé → Localive** pour votre passerelle. Si les deux programmes sont sur la même machine, gardez l’adresse proposée. Ouvrez **Jeton Localive** seulement si votre serveur exige un jeton. Cliquez sur **Vérifier la connexion**, sélectionnez une voix puis cliquez sur **Utiliser Localive**.
+- **Local / personnalisé → Serveur compatible Live** pour un autre serveur vocal. Vérifiez son adresse, saisissez sa clé dédiée puis cliquez sur **Utiliser ce serveur**. [Configurer un serveur compatible](../fonctionnalites/fournisseur-vocal.md#si-vous-hébergez-un-serveur).
 
-Un seul service vocal suffit. Les souvenirs sont facultatifs. Si vous les autorisez, vérifiez qui reçoit le texte après la conversation dans **Voix et modèles → Extraction des souvenirs**. Changer de voix ou de fournisseur vocal ne modifie pas ce choix.
+Un seul service vocal suffit. Les souvenirs sont facultatifs. Si vous les autorisez, vérifiez qui reçoit le texte après la conversation dans **Modèle de conversation → Extraction des souvenirs**. Changer de voix ou de fournisseur vocal ne modifie pas ce choix.
 
 ## 3. Choisir comment l’appeler
 
@@ -73,7 +73,7 @@ Champs propres à chaque module :
 - **Météo** couvre la France. Collez le jeton gratuit de [Météo Concept](https://api.meteo-concept.com/) dans le module. Dans **Localiser la commune**, choisissez le code INSEE (75056 pour Paris) ou les coordonnées. Ailleurs, cherchez « Météo libre » dans **Installer des modules**.
 - **Transports** couvre l’Île-de-France. Collez le jeton PRIM gratuit d’[Île-de-France Mobilités](https://prim.iledefrance-mobilites.fr/) dans le module. Choisissez un arrêt parmi les résultats, puis une direction si nécessaire.
 
-Un jeton requis débloque **Ajouter une source** dès son enregistrement. **Clés et accès** regroupe les clés déjà configurées. Utilisez **Ajouter une clé** uniquement pour le service dont vous avez besoin. Les fiches [Heure](../../addons/clock/README.md), [Météo](../../addons/weather/README.md) et [Transports](../../addons/transit/README.md) détaillent chaque module.
+Un jeton requis débloque **Ajouter une source** dès son enregistrement. Pour le remplacer ou l’effacer, revenez dans ce module. Pour un module du catalogue, installez-le puis redémarrez Cornelius avant de saisir sa clé. Les fiches [Heure](../../addons/clock/README.md), [Météo](../../addons/weather/README.md) et [Transports](../../addons/transit/README.md) détaillent chaque module.
 
 ## En cas de problème
 

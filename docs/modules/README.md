@@ -118,7 +118,7 @@ Sous **Accès facultatifs**, vous pouvez ajouter une clé pour débloquer des fo
 
 Certains modules comme **Immich** acceptent un jeton par source. Vous pouvez définir une clé commune sous **Accès facultatifs**. Dans le formulaire de la source, choisissez « pour cette source uniquement » pour utiliser une autre clé. Si la clé est obligatoire et qu’il n’existe aucune valeur commune, le champ apparaît directement.
 
-Pour gérer les clés communes, ouvrez **Clés et accès**. Sélectionnez une clé déjà configurée ou cliquez sur **Ajouter une clé**. La saisie prend effet immédiatement. Si vous préférez le fichier `.env`, renseignez les lignes utiles puis redémarrez Cornelius.
+Pour gérer une clé commune, ouvrez la carte du module installé et choisissez **Remplacer** ou **Effacer**. L’enregistrement prend effet immédiatement. Si vous effacez une clé saisie dans l’administration, la valeur du fichier `.env` reprend effet si elle existe. Après une modification de `.env`, redémarrez Cornelius.
 
 ```ini
 CORNELIUS_METEO_CONCEPT_TOKEN=votre-jeton
@@ -167,7 +167,7 @@ Ce qui s’affiche, et quand :
 
 - les sources du foyer s’affichent dès qu’une présence est confirmée devant le miroir ;
 - une source personnelle s’affiche quand la caméra reconnaît le visage de son propriétaire, même si sa voix suffit pour ouvrir la conversation.
-- quatre sources au plus sont visibles, sur le fond noir, à part des cartes de conversation ;
+- le miroir montre jusqu’à quatre sources, en haut de l’écran. Le nombre de sources et le niveau de détail dépendent de la [place disponible](../utilisation/miroir.md#portrait-et-paysage).
 - ni le micro, ni une conversation, ni OpenAI ne sont nécessaires. Finir une conversation en restant devant le miroir garde l’affichage.
 
 Dans **Modules → Sur le miroir**, activez **Afficher le foyer même sans présence détectée** pour garder les sources permanentes et les échéances du foyer visibles quand la caméra est éteinte ou indisponible. Cette option est désactivée par défaut. Elle est utile si la [caméra ne s’allume qu’au mot d’appel](../fonctionnalites/reconnaissance-de-la-voix.md#caméra-seulement-au-mot-dappel).

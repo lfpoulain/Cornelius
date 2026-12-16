@@ -3,7 +3,7 @@ import { login, origin } from './env';
 
 test('Brise et Sillage se sélectionnent et restent après rechargement', async ({ page }) => {
   await login(page, '/admin#voice');
-  await page.getByRole('button', { name: 'Voix et modèles', exact: true }).click();
+  await page.getByRole('button', { name: 'Modèle de conversation', exact: true }).click();
   const select = page.locator('#speech-voice');
   const initial = await select.inputValue();
   try {
