@@ -99,9 +99,9 @@ Avant de mettre à jour la structure de la base, Cornelius en fait une copie dan
 
 Quand on efface une donnée personnelle, elle disparaît aussi de ces copies :
 
-- **supprimer un profil** ;
-- **Oublier le visage** (**Membres du foyer → prénom → Visage → Oublier**) ;
-- **Oublier la voix** (**Membres du foyer → prénom → Voix au mot d’appel → Oublier**) ;
+- **Membres du foyer → Gérer → Supprimer** pour effacer un profil complet,
+- **Membres du foyer → Visage → Oublier** pour retirer le visage,
+- **Membres du foyer → Voix → Oublier** pour retirer la voix,
 - **Oublier** un souvenir ou **Tout oublier** (rubrique **Mémoire**).
 
 La base efface vraiment les données supprimées, au lieu de seulement libérer leur place. Une copie illisible est supprimée plutôt que gardée.

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakeHermes } from '../helpers/hermes.js';
-import { login, screenshots } from './env';
+import { addMember, login, screenshots } from './env';
 
 test('Agents : configuration réelle, découverte, demande, accord, profil et affichage mobile', async ({
   page,
@@ -12,8 +12,7 @@ test('Agents : configuration réelle, découverte, demande, accord, profil et af
     await login(page, '/admin');
     await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
     for (const name of ['Alice Hermes navigateur', 'Bob Hermes navigateur']) {
-      await page.getByLabel('Prénom ou nom d’affichage').fill(name);
-      await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+      await addMember(page, name);
       await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
     }
     const profiles = (await (await page.request.get('/api/admin/profiles')).json()) as {
@@ -136,8 +135,7 @@ test('Agents : jeton conservé et vérification explicite en cours, refusée, pa
     await login(page, '/admin');
     await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
     const name = 'Hermes erreurs navigateur';
-    await page.getByLabel('Prénom ou nom d’affichage').fill(name);
-    await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+    await addMember(page, name);
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
     const profiles = await (await page.request.get('/api/admin/profiles')).json();
     const profile = profiles.find((p: { name: string }) => p.name === name);

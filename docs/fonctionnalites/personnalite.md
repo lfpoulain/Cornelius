@@ -4,7 +4,7 @@ Cette page explique comment régler le caractère de Cornelius pour toute la mai
 
 ## Où se trouve le réglage
 
-Dans l’administration, ouvrez **Personnaliser Cornelius**. Dans **Membres du foyer**, ouvrez la fiche de la personne et cliquez sur **Personnaliser**. Pour le style commun, choisissez **Personnaliser Cornelius pour le foyer**.
+Dans l’administration, ouvrez **Personnaliser Cornelius**. Dans **Membres du foyer**, choisissez **Gérer → Personnaliser** sur la ligne de la personne. Pour le style commun, cliquez sur **Style du foyer** sous la liste.
 
 En haut de la page, sélectionnez **Tout le foyer** pour le style commun ou un **prénom** pour les réglages de cette personne. Une coche indique votre choix. Si vous n’avez pas encore de profil, **Ajouter une personne au foyer** ouvre la rubrique **Membres du foyer**.
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, openMember, origin, screenshots } from './env';
+import { addMember, login, openMember, origin, screenshots } from './env';
 
 test('foyer et profils se choisissent au clavier et restent lisibles sur petit écran', async ({
   page,
@@ -118,8 +118,7 @@ test('personnaliser le foyer et une personne, consulter les prompts et réinitia
 }) => {
   await login(page, '/admin');
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
-  await page.getByLabel('Prénom ou nom d’affichage').fill('Camille personnalité');
-  await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+  await addMember(page, 'Camille personnalité');
   await page
     .getByRole('link', { name: 'Personnaliser Cornelius pour le foyer', exact: true })
     .click();
@@ -154,7 +153,10 @@ test('personnaliser le foyer et une personne, consulter les prompts et réinitia
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   await openMember(page, 'Camille personnalité');
   await page
-    .getByRole('link', { name: 'Personnaliser Cornelius pour Camille personnalité', exact: true })
+    .getByRole('menuitem', {
+      name: 'Personnaliser Cornelius pour Camille personnalité',
+      exact: true,
+    })
     .click();
   // Le style commun reste visible en lecture seule même si le profil le complète.
   await expect(page.getByRole('radio', { name: 'Camille personnalité' })).toBeChecked();
@@ -237,7 +239,7 @@ test('Personnaliser : tutoiement ou vouvoiement, visage manquant et liens vers l
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   await openMember(page, 'Camille liens');
   await page
-    .getByRole('link', { name: 'Personnaliser Cornelius pour Camille liens', exact: true })
+    .getByRole('menuitem', { name: 'Personnaliser Cornelius pour Camille liens', exact: true })
     .click();
   const style = page.getByLabel('Style de Camille liens', { exact: true });
   await page.getByRole('button', { name: 'Ajouter : Tutoie-moi.', exact: true }).click();
@@ -289,11 +291,15 @@ test('Personnaliser : tutoiement ou vouvoiement, visage manquant et liens vers l
   await page
     .getByRole('link', { name: 'Mémoriser le visage de Camille liens', exact: true })
     .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Membres du foyer' })).toBeVisible();
-  const row = page.locator('#face-' + profile.id);
-  await expect(row).toHaveAttribute('data-highlighted', 'true');
-  await expect(row).toBeInViewport();
-  await page.getByRole('link', { name: 'Mémoire de Camille liens' }).click();
+  const face = page.getByRole('dialog', { name: 'Visage de Camille liens' });
+  await expect(face).toBeVisible();
+  await expect(
+    face.getByRole('button', { name: 'Mémoriser le visage de Camille liens' }),
+  ).toBeVisible();
+  await face.getByRole('button', { name: 'Fermer' }).click();
+  await expect(page).toHaveURL(/#profiles$/);
+  await openMember(page, 'Camille liens');
+  await page.getByRole('menuitem', { name: 'Mémoire de Camille liens' }).click();
   await expect(page.getByLabel('Souvenirs de', { exact: true })).toHaveValue(profile.id);
   expect(errors).toEqual([]);
 });

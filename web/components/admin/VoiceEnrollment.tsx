@@ -3,7 +3,7 @@ import { Check, CircleAlert, Mic, RotateCcw, Trash2 } from 'lucide-react';
 import type { DevicesStatus, MirrorState, Profile } from '../../../shared/types';
 import { api } from '../../api';
 import type { RunAction } from './types';
-import { formatWhen, isSessionActive, parseDecimal, plural } from './format';
+import { formatWhen, isSessionActive, parseDecimal } from './format';
 import { CollapsibleSection, ConfirmAction, Fold } from './shared';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -89,14 +89,18 @@ export function VoiceEnrollment({
   const enrolling = voice?.enrollment;
   const blocked = !!reason || !!enrolling || !!status?.perception.enrollingProfileId;
   const entry = voice?.voices.find((item) => item.profileId === profile.id);
-  const result = !enrolling && voice?.result?.profileId === profile.id ? voice.result : null;
+  const [previousAt] = useState(voice?.result?.at);
+  const result =
+    !enrolling && voice?.result?.profileId === profile.id && voice.result.at !== previousAt
+      ? voice.result
+      : null;
   // « Cornelius » encore attendus : la lecture continue après les 20 s de parole sans eux.
   const missingWakes = enrolling
     ? Math.max(0, (enrolling.requiredWakes ?? 0) - (enrolling.wakes ?? 0))
     : 0;
   if (enrolling?.profileId === profile.id)
     return (
-      <div className="space-y-3 rounded-lg border p-4" aria-live="polite">
+      <div className="space-y-3" aria-live="polite">
         <p className="font-medium">
           {profile.name}, lisez ce texte à voix haute, à votre rythme, près du miroir.
         </p>
@@ -136,19 +140,18 @@ export function VoiceEnrollment({
       </div>
     );
   return (
-    <section className="profile-recognition" aria-label={'Voix de ' + profile.name}>
-      <h3>
-        <Mic aria-hidden="true" />
-        Voix au mot d’appel
-      </h3>
-      <p className="text-sm">
-        {entry
-          ? 'Voix mémorisée · ' + formatWhen(entry.enrolledAt)
-          : 'Pour reconnaître qui dit « Cornelius », le miroir vous fera lire un texte d’environ 30 secondes.'}
-      </p>
+    <div className="profile-recognition">
+      {entry ? (
+        <div className="recognition-state">
+          <span>Voix mémorisée</span>
+          <span>{formatWhen(entry.enrolledAt)}</span>
+        </div>
+      ) : (
+        <p className="text-sm">Lisez un texte d’environ 30 secondes près du micro du miroir.</p>
+      )}
       <p className="text-xs text-muted-foreground">
-        L’empreinte reste sur cet ordinateur. Une fois la conversation ouverte, le micro peut aussi
-        capter les autres voix.
+        L’empreinte reste sur cet ordinateur. Elle identifie la personne au mot d’appel. Ensuite, le
+        micro peut aussi capter les autres voix.
       </p>
       {reason && (
         <VoiceHelp
@@ -174,12 +177,12 @@ export function VoiceEnrollment({
         </Alert>
       )}
       {voice && (
-        <div className="mt-auto flex flex-wrap gap-2">
+        <div className="recognition-actions">
           {entry ? (
             <>
               <Button
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 disabled={blocked}
                 aria-describedby={reason ? 'voice-blocked-' + profile.id : undefined}
                 aria-label={'Refaire la voix de ' + profile.name}
@@ -229,7 +232,7 @@ export function VoiceEnrollment({
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
@@ -258,8 +261,9 @@ export function VoiceRecognitionSettings({ state, status, run }: VoiceProps) {
       defaultOpen={false}
       description={
         voice.voices.length
-          ? plural(voice.voices.length, 'voix mémorisée', 'voix mémorisées') +
-            (voice.cameraConfirms ? ' · confirmation par le visage' : ' · voix seule')
+          ? voice.cameraConfirms
+            ? 'Accès au profil après confirmation par le visage'
+            : 'Une voix reconnue suffit pour accéder au profil'
           : 'Confirmation par la caméra et réglages avancés du foyer'
       }
     >

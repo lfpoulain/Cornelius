@@ -278,9 +278,104 @@ test('la mémorisation de la voix attend le mot d’appel et le micro', async ({
   await simulate(page, local, state);
   await login(page, '/admin#profiles');
   await page.getByRole('heading', { name: 'Reconnaissance de la voix', exact: true }).click();
+  await page.getByRole('button', { name: 'Voix de Camille', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Mémoriser la voix de Camille' })).toBeDisabled();
   await expect(page.getByText(/pour que le micro écoute le mot/)).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.getByLabel('Écart avec le second')).toBeHidden();
   await page.locator('#voice-enrollment summary').click();
   await expect(page.getByLabel('Écart avec le second')).toBeVisible();
+});
+
+test('membre déjà reconnu : deux accès alignés, les prérequis restent dans la fenêtre concernée', async ({
+  page,
+}) => {
+  const local = devices('cam');
+  const profileId = 'recorded';
+  const enrolledAt = Date.now();
+  local.enrolledFaces = 1;
+  local.perception.enrolledProfileIds = [profileId];
+  local.perception.faces = [{ profileId, views: 36, enrolledAt }];
+  // Des résultats antérieurs ne doivent pas encombrer une nouvelle ouverture.
+  local.perception.enrollmentResult = {
+    id: 'old-result',
+    profileId,
+    mode: 'replace',
+    outcome: 'expired',
+    message: 'Ancienne tentative expirée.',
+    at: enrolledAt,
+  };
+  local.perception.voice = {
+    ready: true,
+    detail: null,
+    threshold: 0.45,
+    margin: 0.08,
+    cameraConfirms: false,
+    voices: [{ profileId, templates: 5, enrolledAt }],
+    enrollment: null,
+    result: { profileId, ok: true, message: 'Ancienne lecture terminée.', at: enrolledAt },
+    history: [],
+  };
+  const state = {
+    ...ready,
+    profiles: [{ id: profileId, name: 'Camille', createdAt: 1 }],
+    wakeWord: { enabled: true, ready: true, detail: null },
+    browserConnected: false,
+    browserAudioReady: false,
+  };
+  await simulate(page, local, state);
+  await login(page, '/admin#profiles');
+  const face = page.getByRole('button', { name: 'Visage de Camille', exact: true });
+  const voice = page.getByRole('button', { name: 'Voix de Camille', exact: true });
+  await expect(face).toContainText('Mémorisé');
+  await expect(voice).toContainText('Mémorisée');
+  await expect(page.getByText(/pour autoriser son micro/)).toHaveCount(0);
+  await expect(page.getByText(/36 vues/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Oublier|Refaire|Compléter/ })).toHaveCount(0);
+  for (const width of [1348, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    const a = await face.boundingBox(),
+      b = await voice.boundingBox();
+    expect(a?.y).toBe(b?.y);
+    expect(a?.height).toBe(b?.height);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await page.screenshot({ path: screenshots + '/members-ready-' + width + '.png' });
+    await face.click();
+    const modal = page.getByRole('dialog', { name: 'Visage de Camille' });
+    await expect(modal.getByText(/36 vues/)).toBeVisible();
+    await expect(modal.getByText(/Ancienne tentative/)).toHaveCount(0);
+    expect(await modal.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
+    const actions = await modal
+      .locator('.recognition-actions button')
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+    expect(actions).toHaveLength(3);
+    expect(new Set(actions).size).toBe(1);
+    await expect(modal.getByText(/pour autoriser son micro/)).toHaveCount(0);
+    await page.screenshot({ path: screenshots + '/members-face-' + width + '.png' });
+    await page.keyboard.press('Escape');
+    await expect(face).toBeFocused();
+    await voice.click();
+    const voiceModal = page.getByRole('dialog', { name: 'Voix de Camille' });
+    await expect(voiceModal.getByText(/pour autoriser son micro/)).toBeVisible();
+    await expect(voiceModal.getByText(/Ancienne lecture/)).toHaveCount(0);
+    await expect(
+      voiceModal.getByRole('button', { name: 'Refaire la voix de Camille' }),
+    ).toBeDisabled();
+    await expect(
+      voiceModal.getByRole('button', { name: 'Oublier la voix de Camille' }),
+    ).toBeEnabled();
+    await page.screenshot({ path: screenshots + '/members-voice-' + width + '.png' });
+    await voiceModal.getByRole('button', { name: 'Fermer' }).click();
+    await expect(voice).toBeFocused();
+    const manage = page.getByRole('button', { name: 'Gérer Camille' });
+    await manage.click();
+    await expect(page.getByRole('menuitem', { name: 'Mémoire de Camille' })).toBeInViewport();
+    await page.screenshot({ path: screenshots + '/members-manage-' + width + '.png' });
+    await page.keyboard.press('Escape');
+    await expect(manage).toBeFocused();
+  }
 });

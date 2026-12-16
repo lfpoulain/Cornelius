@@ -54,8 +54,7 @@ export const sections = [
     icon: Users,
     group: 'Les personnes',
     label: 'Membres du foyer',
-    description:
-      'Ajoutez un membre ou ouvrez sa fiche pour choisir comment Cornelius le reconnaît.',
+    description: 'Sélectionnez Visage ou Voix pour configurer la reconnaissance d’une personne.',
   },
   {
     id: 'memory',

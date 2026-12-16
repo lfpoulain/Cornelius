@@ -50,10 +50,10 @@ Dites « Cornelius » ou regardez le miroir selon votre choix. Attendez **Je vou
 
 ## 5. Personnaliser si vous le souhaitez
 
-Dans **Membres du foyer → Une nouvelle personne**, ajoutez un prénom. Sa fiche s’ouvre sans démarrer d’enregistrement. La case de mémoire est cochée au départ. Vous pouvez la décocher ou modifier cette autorisation dans **Mémoire**.
+Dans **Membres du foyer**, ajoutez un prénom. Pour les membres suivants, ouvrez le formulaire avec **Ajouter une personne**. La case de mémoire est cochée au départ. Vous pouvez la décocher ou modifier cette autorisation dans **Mémoire**.
 
-- **Par le visage**. Cliquez sur **Mémoriser le visage** et suivez les cinq positions. La caméra s’allume pendant le réglage, même si elle dort en veille. Vous pourrez compléter, refaire ou oublier les vues.
-- **Par la voix**. Si vous avez installé l’option correspondante, cliquez sur **Mémoriser la voix** dans **Voix au mot d’appel**. Lisez le texte près du micro du miroir. Un enregistrement peut imiter une voix. Avec **La voix ouvre, la caméra confirme**, les données personnelles attendent le visage. [Détail de la reconnaissance vocale](../fonctionnalites/reconnaissance-de-la-voix.md).
+- **Par le visage**. Sur la ligne de la personne, cliquez sur **Visage** puis **Mémoriser le visage** et suivez les cinq positions. La caméra s’allume pendant le réglage, même si elle dort en veille. Vous pourrez compléter, refaire ou oublier les vues.
+- **Par la voix**. Si vous avez installé l’option correspondante, cliquez sur **Voix** puis **Mémoriser la voix**. Lisez le texte près du micro du miroir. Un enregistrement peut imiter une voix. Avec **La voix ouvre, la caméra confirme**, les données personnelles attendent le visage. [Détail de la reconnaissance vocale](../fonctionnalites/reconnaissance-de-la-voix.md).
 
 Pour limiter ensuite l’ouverture aux **membres du foyer**, vérifiez d’abord qu’au moins une personne est reconnue. [Ouverture et présence](../fonctionnalites/ouverture-et-presence.md) précise les cas où la caméra reste allumée.
 

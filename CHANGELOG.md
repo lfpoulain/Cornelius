@@ -9,7 +9,7 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 ### V1 en bêta
 
 - **Pochettes Home Assistant.** Le miroir affiche la pochette et les informations du morceau quand un lecteur coché les fournit ([#97](https://github.com/lfpoulain/Cornelius/pull/97), par [cynik37](https://github.com/cynik37)).
-- **Membres du foyer.** Une seule fiche par personne réunit le visage, la voix au mot d’appel et les liens vers le style et la mémoire. L’ouverture de la fiche ne lance aucun enregistrement.
+- **Membres du foyer.** Chaque personne occupe une ligne. **Visage** et **Voix** ouvrent deux fenêtres distinctes, sans démarrer d’enregistrement. Le menu **Gérer** réunit le style personnel, la mémoire, le renommage et la suppression.
 - **Personnalisation.** Choisissez directement **Tout le foyer** ou un prénom. Sur la fiche d’une personne, le style du foyer reste consultable en lecture seule et les repères sont séparés des préférences de style.
 - **Conversation.** Un style personnalisé remplace le ton et la longueur par défaut. Localive reçoit un seul texte et apporte déjà ses règles pour les outils. Une règle supplémentaire est facultative et partagée avec Grok et Mistral. GPT-Live garde deux consignes pour la voix et les tâches déléguées. Les textes personnalisés sont conservés.
 - **Durées.** Cornelius peut calculer l’écart exact entre deux dates et afficher le résultat sur le miroir.

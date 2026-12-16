@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { ChevronDown, Mic, Plus, ScanFace, UserRound } from 'lucide-react';
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Mic,
+  Pencil,
+  Plus,
+  ScanFace,
+  SlidersHorizontal,
+  Trash2,
+  UserRound,
+} from 'lucide-react';
 import type { DevicesStatus, MirrorState, Profile } from '../../../shared/types';
 import { duplicateNameMessage, sameNameProfile } from '../../../shared/profile-names';
 import { api } from '../../api';
@@ -7,8 +18,16 @@ import type { RunAction } from './types';
 import { plural } from './format';
 import { Field } from './shared';
 import { UnsavedChangesContext, usePersonDrafts, useUnsavedChanges } from './unsaved';
-import { FaceAdvice, FaceEnrollment, faceHref } from './FaceEnrollment';
-import { VoiceEnrollment, VoiceRecognitionSettings } from './VoiceEnrollment';
+import { FaceAdvice, faceHref } from './FaceEnrollment';
+import { VoiceRecognitionSettings } from './VoiceEnrollment';
+import { EnrollmentDialog, type EnrollmentTarget } from './EnrollmentDialog';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '../ui/dropdown-menu';
 import { personHref } from './person-links';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
@@ -19,14 +38,20 @@ type ProfilesProps = {
   state: MirrorState;
   status: DevicesStatus | null;
   run: RunAction;
+  replaceHash: (hash: string) => void;
   onOpenCamera: () => void;
 };
 
 function HouseholdLink() {
   return (
-    <Button asChild size="sm" variant="ghost">
-      <a href="#personality">Personnaliser Cornelius pour le foyer</a>
-    </Button>
+    <a
+      className="profile-household"
+      href="#personality"
+      aria-label="Personnaliser Cornelius pour le foyer"
+    >
+      <SlidersHorizontal aria-hidden="true" />
+      Style du foyer
+    </a>
   );
 }
 
@@ -34,12 +59,14 @@ function NewProfile({
   profiles,
   run,
   recording,
+  onCancel,
   confirmChange,
   onCreated,
 }: {
   profiles: Profile[];
   run: RunAction;
   recording: boolean;
+  onCancel?: () => void;
   confirmChange: () => boolean;
   onCreated: (id: string) => void;
 }) {
@@ -70,6 +97,7 @@ function NewProfile({
             <Field id="new-profile" label="Prénom ou nom d’affichage">
               <Input
                 id="new-profile"
+                autoFocus={!!onCancel}
                 autoComplete="off"
                 maxLength={80}
                 required
@@ -89,6 +117,11 @@ function NewProfile({
               <Plus />
               Ajouter au foyer
             </Button>
+            {onCancel && (
+              <Button variant="ghost" type="button" onClick={onCancel}>
+                Annuler
+              </Button>
+            )}
           </div>
           <label className="flex items-start gap-3 text-sm leading-relaxed">
             <input
@@ -116,54 +149,41 @@ function NewProfile({
   );
 }
 
-export function Profiles({ state, status, run, onOpenCamera }: ProfilesProps) {
+export function Profiles({ state, status, run, onOpenCamera, replaceHash }: ProfilesProps) {
   const profiles = state.profiles;
   const perception = status?.perception;
   const faceId = perception?.enrollingProfileId;
   const voiceId = perception?.voice?.enrollment?.profileId;
   const recording = faceId || voiceId;
   const { register, confirmChange } = usePersonDrafts();
-  const [selected, setSelected] = useState<string | null | undefined>(undefined);
-  const [highlighted, setHighlighted] = useState<string | null>(null);
-  const active =
-    recording || (selected === undefined && profiles.length === 1 ? profiles[0]?.id : selected);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; action: 'rename' | 'delete' } | null>(null);
+  const [dialog, setDialog] = useState<EnrollmentTarget | null>(null);
+  const [created, setCreated] = useState<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
 
+  // Le serveur peut avoir commencé une lecture ou une capture avant l’arrivée sur la page.
+  useEffect(() => {
+    if (faceId) setDialog({ id: faceId, kind: 'face' });
+    else if (voiceId) setDialog({ id: voiceId, kind: 'voice' });
+  }, [faceId, voiceId]);
+
+  // Le lien de la rubrique Personnaliser ouvre seulement les informations du visage.
   const [faceTarget, setFaceTarget] = useState(() => location.hash);
   useEffect(() => {
     const follow = () => setFaceTarget(location.hash);
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
-  // Un lien vers un visage ouvre sa fiche, sans activer la caméra.
   useEffect(() => {
-    if (!faceTarget) return;
-    const match = profiles.find((p) => faceHref(p.id) === faceTarget);
-    if (!match) return;
+    if (!faceTarget || recording) return;
+    const profile = profiles.find((p) => faceHref(p.id) === faceTarget);
+    if (!profile) return;
     setFaceTarget('');
-    if (!recording && confirmChange()) {
-      setSelected(match.id);
-      setHighlighted(match.id);
-    }
-  }, [faceTarget, confirmChange, profiles, recording]);
+    setDialog({ id: profile.id, kind: 'face' });
+    replaceHash('#profiles');
+  }, [faceTarget, profiles, recording, replaceHash]);
 
-  useEffect(() => {
-    if (!highlighted) return;
-    const target = document.getElementById('face-' + highlighted);
-    target?.scrollIntoView({ block: 'center' });
-    target
-      ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
-      ?.focus({ preventScroll: true });
-    const timer = setTimeout(() => setHighlighted(null), 4000);
-    return () => clearTimeout(timer);
-  }, [highlighted]);
-
-  useEffect(() => {
-    if (!recording) return;
-    setSelected(recording);
-    document.getElementById('profile-' + recording)?.scrollIntoView({ block: 'start' });
-  }, [recording]);
-
-  const [created, setCreated] = useState<string | null>(null);
   useEffect(() => {
     if (!created) return;
     const row = document.getElementById('profile-' + created);
@@ -173,268 +193,307 @@ export function Profiles({ state, status, run, onOpenCamera }: ProfilesProps) {
       setCreated(null);
     }
   }, [created, profiles]);
+  const person = dialog && profiles.find((p) => p.id === dialog.id);
   return (
     <div className="space-y-5">
-      <NewProfile
-        profiles={profiles}
-        run={run}
-        recording={!!recording}
-        confirmChange={confirmChange}
-        onCreated={(id) => {
-          setSelected(id);
-          setCreated(id);
-          setHighlighted(null);
-        }}
-      />
+      {(!profiles.length || adding) && (
+        <NewProfile
+          profiles={profiles}
+          run={run}
+          recording={!!recording}
+          confirmChange={confirmChange}
+          onCancel={
+            profiles.length
+              ? () => {
+                  setAdding(false);
+                  addButton.current?.focus();
+                }
+              : undefined
+          }
+          onCreated={(id) => {
+            setEditing(null);
+            setAdding(false);
+            setCreated(id);
+          }}
+        />
+      )}
       {profiles.length > 0 && (
-        <Card id="face-enrollment" className="shadow-none">
+        <Card className="profile-list shadow-none">
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle>
                 {plural(profiles.length, 'profil enregistré', 'profils enregistrés')}
               </CardTitle>
-              <HouseholdLink />
+              <Button
+                ref={addButton}
+                id="add-profile"
+                size="sm"
+                disabled={!!recording}
+                aria-expanded={adding}
+                onClick={() => setAdding(!adding)}
+              >
+                <Plus />
+                Ajouter une personne
+              </Button>
             </div>
-            <CardDescription>
-              Ouvrez une fiche pour gérer la reconnaissance, le style et la mémoire.
-            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent>
             <FaceAdvice profiles={profiles} status={status} onOpenCamera={onOpenCamera} />
             <UnsavedChangesContext.Provider value={register}>
-              {profiles.map((profile) => {
-                const { id } = profile;
-                const expanded = active === id;
-                return (
-                  <div
-                    key={id}
-                    id={'profile-' + id}
-                    className="profile-row scroll-mt-24"
-                    data-open={expanded}
-                  >
-                    <ProfileSummary
-                      profile={profile}
-                      perception={perception}
-                      expanded={expanded}
-                      onToggle={() => {
-                        if (!confirmChange()) return;
-                        setSelected(expanded ? null : id);
-                        setHighlighted(null);
-                      }}
-                    />
-                    {expanded && (
-                      <ProfileDetails
-                        state={state}
-                        profile={profile}
-                        status={status}
-                        run={run}
-                        highlighted={highlighted === id}
-                      />
-                    )}
-                  </div>
-                );
-              })}
+              {profiles.map((profile) => (
+                <ProfileRow
+                  key={profile.id}
+                  profile={profile}
+                  profiles={profiles}
+                  perception={perception}
+                  run={run}
+                  edit={editing?.id === profile.id ? editing.action : null}
+                  onEdit={(action) => {
+                    if (action && !confirmChange()) return;
+                    setEditing(action ? { id: profile.id, action } : null);
+                  }}
+                  open={(kind) => setDialog({ id: profile.id, kind })}
+                />
+              ))}
             </UnsavedChangesContext.Provider>
+            <HouseholdLink />
           </CardContent>
         </Card>
       )}
       <VoiceRecognitionSettings state={state} status={status} run={run} />
+      {dialog && person && (
+        <EnrollmentDialog
+          key={dialog.kind + person.id}
+          kind={dialog.kind}
+          profile={person}
+          state={state}
+          status={status}
+          run={run}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }
 
-function ProfileSummary({
+function ProfileRow({
   profile,
+  profiles,
   perception,
-  expanded,
-  onToggle,
+  run,
+  edit,
+  onEdit,
+  open,
 }: {
   profile: Profile;
+  profiles: Profile[];
   perception?: DevicesStatus['perception'];
-  expanded: boolean;
-  onToggle: () => void;
+  run: RunAction;
+  edit: 'rename' | 'delete' | null;
+  onEdit: (action: 'rename' | 'delete' | null) => void;
+  open: (kind: EnrollmentTarget['kind']) => void;
 }) {
-  const { id } = profile;
-  const faceId = perception?.enrollingProfileId;
-  const voiceId = perception?.voice?.enrollment?.profileId;
+  const { id, name } = profile;
   const face = perception?.enrolledProfileIds.includes(id);
   const voice = perception?.voice?.voices.some((v) => v.profileId === id);
+  const menu = useRef<HTMLButtonElement>(null);
+  const choosing = useRef(false);
+  function closeEditor() {
+    onEdit(null);
+    menu.current?.focus({ preventScroll: true });
+  }
+  return (
+    <div id={'profile-' + id} className="profile-row scroll-mt-24">
+      <div className="profile-line">
+        <div className="profile-name">
+          <span className="profile-avatar">
+            <UserRound aria-hidden="true" />
+          </span>
+          <strong>{name}</strong>
+        </div>
+        <RecognitionButton
+          kind="face"
+          name={name}
+          saved={!!face}
+          ready={!!perception?.connected}
+          onOpen={() => open('face')}
+        />
+        <RecognitionButton
+          kind="voice"
+          name={name}
+          saved={!!voice}
+          ready={!!(perception?.connected && perception.voice?.ready)}
+          onOpen={() => open('voice')}
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              className="profile-menu-trigger"
+              ref={menu}
+              size="sm"
+              variant="ghost"
+              aria-label={'Gérer ' + name}
+            >
+              Gérer <ChevronDown aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="admin-shell dark profile-menu"
+            onCloseAutoFocus={(event) => {
+              if (choosing.current) event.preventDefault();
+              choosing.current = false;
+            }}
+          >
+            <DropdownMenuItem asChild>
+              <a
+                href={personHref('personality', id)}
+                aria-label={'Personnaliser Cornelius pour ' + name}
+              >
+                <SlidersHorizontal />
+                Personnaliser
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <a href={personHref('memory', id)} aria-label={'Mémoire de ' + name}>
+                <BookOpen />
+                Mémoire
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              aria-label={'Renommer ' + name}
+              onSelect={() => {
+                choosing.current = true;
+                onEdit('rename');
+              }}
+            >
+              <Pencil />
+              Renommer
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              aria-label={'Supprimer ' + name}
+              onSelect={() => {
+                choosing.current = true;
+                onEdit('delete');
+              }}
+            >
+              <Trash2 />
+              Supprimer
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {edit === 'rename' && (
+        <RenameProfile profile={profile} profiles={profiles} run={run} onClose={closeEditor} />
+      )}
+      {edit === 'delete' && (
+        <DeleteProfile profile={profile} run={run} returnFocusTo={menu} onClose={closeEditor} />
+      )}
+    </div>
+  );
+}
+
+function RecognitionButton({
+  kind,
+  name,
+  saved,
+  ready,
+  onOpen,
+}: {
+  kind: EnrollmentTarget['kind'];
+  name: string;
+  saved: boolean;
+  ready: boolean;
+  onOpen: () => void;
+}) {
+  const face = kind === 'face';
+  const Icon = face ? ScanFace : Mic;
+  const label = face ? 'Visage' : 'Voix';
+  const detail = saved ? (face ? 'Mémorisé' : 'Mémorisée') : ready ? 'Ajouter' : 'Indisponible';
   return (
     <button
-      className="profile-summary"
       type="button"
-      aria-expanded={expanded}
-      aria-label={'Gérer ' + profile.name}
-      aria-describedby={'recognition-' + id}
-      disabled={!!(faceId || voiceId)}
-      onClick={onToggle}
+      className="profile-method"
+      aria-haspopup="dialog"
+      aria-label={label + ' de ' + name}
+      aria-description={detail}
+      onClick={onOpen}
     >
-      <span className="profile-avatar">
-        <UserRound aria-hidden="true" />
+      <Icon aria-hidden="true" />
+      <span>
+        <span>{label}</span>
+        <small data-saved={saved}>{detail}</small>
       </span>
-      <strong>{profile.name}</strong>
-      <span className="profile-states" id={'recognition-' + id}>
-        <span data-ready={!!face}>
-          <ScanFace aria-hidden="true" />
-          {faceId === id
-            ? 'Visage en cours…'
-            : face
-              ? 'Visage mémorisé'
-              : perception?.connected
-                ? 'Aucun visage mémorisé'
-                : 'Caméra indisponible'}
-        </span>
-        <span data-ready={!!voice}>
-          <Mic aria-hidden="true" />
-          {voiceId === id
-            ? 'Voix en cours…'
-            : voice
-              ? 'Voix mémorisée'
-              : perception?.connected && perception.voice?.ready
-                ? 'Aucune voix mémorisée'
-                : 'Voix indisponible'}
-        </span>
-      </span>
-      <ChevronDown className="profile-chevron" aria-hidden="true" />
+      <ChevronRight className="profile-arrow" aria-hidden="true" />
     </button>
   );
 }
 
-function ProfileDetails({
+function RenameProfile({
   profile,
-  state,
-  status,
+  profiles,
   run,
-  highlighted,
-}: Omit<ProfilesProps, 'onOpenCamera'> & {
+  onClose,
+}: {
   profile: Profile;
-  highlighted: boolean;
+  profiles: Profile[];
+  run: RunAction;
+  onClose: () => void;
 }) {
-  const profiles = state.profiles;
-  const faceId = status?.perception.enrollingProfileId;
-  const voiceId = status?.perception.voice?.enrollment?.profileId;
-  const recording = !!(faceId || voiceId);
-  const [editing, setEditing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  // « Supprimer » cède sa place à la confirmation : la ref lui rend le focus à la fermeture.
-  const deleteButton = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState(profile.name);
   const duplicate = sameNameProfile(profiles, name, profile.id);
-  useUnsavedChanges(editing && name.trim() !== profile.name);
+  useUnsavedChanges(name.trim() !== profile.name);
   useEffect(() => {
     setName(profile.name);
   }, [profile.name]);
   async function save(event: FormEvent) {
     event.preventDefault();
     if (duplicate) return;
-    if (await run('Profil renommé.', () => api.renameProfile(profile.id, name.trim())))
-      setEditing(false);
+    if (await run('Profil renommé.', () => api.renameProfile(profile.id, name.trim()))) onClose();
   }
   return (
-    <div className="profile-panel">
-      {(recording || (!editing && !deleting)) && (
-        <div className="profile-methods" data-recording={recording}>
-          {(!voiceId || faceId === profile.id) && (
-            <FaceEnrollment profile={profile} status={status} run={run} highlighted={highlighted} />
-          )}
-          {(!faceId || voiceId === profile.id) && (
-            <VoiceEnrollment profile={profile} state={state} status={status} run={run} />
-          )}
-        </div>
-      )}
-      <div hidden={recording}>
-        {editing ? (
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              void save(event);
-            }}
-          >
-            <Field id={'name-' + profile.id} label={`Nouveau nom de ${profile.name}`}>
-              <Input
-                id={'name-' + profile.id}
-                autoFocus
-                autoComplete="off"
-                value={name}
-                aria-invalid={!!duplicate}
-                aria-describedby={duplicate ? 'name-duplicate-' + profile.id : undefined}
-                onChange={(event) => setName(event.target.value)}
-                maxLength={80}
-                required
-              />
-              {duplicate && (
-                <p
-                  id={'name-duplicate-' + profile.id}
-                  className="text-xs leading-relaxed text-warning"
-                >
-                  {duplicateNameMessage(duplicate.name, name)}
-                </p>
-              )}
-            </Field>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                type="submit"
-                disabled={!name.trim() || name.trim() === profile.name || !!duplicate}
-              >
-                Enregistrer
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
-                onClick={() => {
-                  setEditing(false);
-                  setName(profile.name);
-                }}
-              >
-                Annuler
-              </Button>
-            </div>
-          </form>
-        ) : deleting ? (
-          <DeleteProfile
-            profile={profile}
-            run={run}
-            returnFocusTo={deleteButton}
-            onClose={() => setDeleting(false)}
-          />
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" size="sm">
-              <a
-                href={personHref('personality', profile.id)}
-                aria-label={'Personnaliser Cornelius pour ' + profile.name}
-              >
-                Personnaliser
-              </a>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <a href={personHref('memory', profile.id)} aria-label={'Mémoire de ' + profile.name}>
-                Mémoire
-              </a>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={'Renommer ' + profile.name}
-              onClick={() => setEditing(true)}
-            >
-              Renommer
-            </Button>
-            <Button
-              ref={deleteButton}
-              variant="danger-outline"
-              size="sm"
-              aria-label={'Supprimer ' + profile.name}
-              onClick={() => setDeleting(true)}
-            >
-              Supprimer
-            </Button>
-          </div>
+    <form
+      className="space-y-3 pb-4"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onClose();
+      }}
+      onSubmit={(event) => {
+        void save(event);
+      }}
+    >
+      <Field id={'name-' + profile.id} label={`Nouveau nom de ${profile.name}`}>
+        <Input
+          id={'name-' + profile.id}
+          autoFocus
+          autoComplete="off"
+          value={name}
+          aria-invalid={!!duplicate}
+          aria-describedby={duplicate ? 'name-duplicate-' + profile.id : undefined}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={80}
+          required
+        />
+        {duplicate && (
+          <p id={'name-duplicate-' + profile.id} className="text-xs leading-relaxed text-warning">
+            {duplicateNameMessage(duplicate.name, name)}
+          </p>
         )}
+      </Field>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          type="submit"
+          disabled={!name.trim() || name.trim() === profile.name || !!duplicate}
+        >
+          Enregistrer
+        </Button>
+        <Button variant="ghost" size="sm" type="button" onClick={onClose}>
+          Annuler
+        </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
@@ -452,7 +511,7 @@ function DeleteProfile({
   profile: Profile;
   run: RunAction;
   onClose: () => void;
-  /** Bouton « Supprimer » de la ligne, remonté quand la confirmation se ferme. */
+  /** Menu de la personne, pour rendre le focus à la fermeture. */
   returnFocusTo: RefObject<HTMLElement | null>;
 }) {
   const container = useRef<HTMLDivElement>(null);

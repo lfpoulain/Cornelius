@@ -540,6 +540,7 @@ export function Admin({
                   )}
                   {section === 'profiles' && (
                     <Profiles
+                      replaceHash={replaceHash}
                       state={state}
                       status={devices}
                       run={run}

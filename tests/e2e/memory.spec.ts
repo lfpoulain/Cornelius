@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { MemoryView } from '../../shared/memory';
-import { login, screenshots } from './env';
+import { addMember, login, screenshots } from './env';
 
 test('mémoire : consultation, correction, oubli, désactivation et affichage mobile', async ({
   page,
@@ -9,14 +9,12 @@ test('mémoire : consultation, correction, oubli, désactivation et affichage mo
   page.on('pageerror', (error) => errors.push(error.message));
   await login(page, '/admin');
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
-  await page.getByLabel('Prénom ou nom d’affichage').fill('Camille mémoire');
-  await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+  await addMember(page, 'Camille mémoire');
   await expect(page.getByText('Profil créé.', { exact: true })).toBeVisible();
   const profile = (
     (await (await page.request.get('/api/admin/profiles')).json()) as { id: string; name: string }[]
   ).find((p) => p.name === 'Camille mémoire')!;
-  await page.getByLabel('Prénom ou nom d’affichage').fill('Robin mémoire');
-  await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+  await addMember(page, 'Robin mémoire');
   await expect(page.getByText('Robin mémoire', { exact: true }).first()).toBeVisible();
   const stamp = Date.now();
   const view: MemoryView = {

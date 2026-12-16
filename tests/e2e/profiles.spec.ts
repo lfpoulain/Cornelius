@@ -7,7 +7,7 @@ import type {
   StateEvent,
   VoiceRecognitionStatus,
 } from '../../shared/types';
-import { login, openMember, origin, screenshots } from './env';
+import { addMember, login, newMemberForm, openMember, origin, screenshots } from './env';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
@@ -174,7 +174,7 @@ test('en veille vocale, seul un enregistrement ou un test demandé réveille la 
       });
     });
     await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
-    await openMember(page, 'Lou veille');
+    await page.getByRole('button', { name: 'Visage de Lou veille' }).click();
     const enroll = page.getByRole('button', {
       name: 'Mémoriser le visage de Lou veille',
       exact: true,
@@ -233,9 +233,9 @@ test('un visage n’est annoncé mémorisé que si le serveur l’a enregistré'
   const robin = await createProfile(page, 'Robin visage');
   camera.face(camille.id);
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
-  await openMember(page, 'Camille visage');
-  const camilleFace = page.locator('#face-' + camille.id);
-  const card = page.locator('#face-enrollment');
+  await page.getByRole('button', { name: 'Visage de Camille visage' }).click();
+  const card = page.getByRole('dialog');
+  const camilleFace = card;
   await expect(camilleFace.getByText(/^Visage mémorisé/)).toBeVisible();
 
   // « Compléter » puis Annuler : rien n’est annoncé, surtout pas « Visage … mémorisé ».
@@ -269,10 +269,11 @@ test('un visage n’est annoncé mémorisé que si le serveur l’a enregistré'
     ),
   ).toBeVisible();
 
-  await openMember(page, 'Robin visage');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Visage de Robin visage' }).click();
   // Premier enregistrement refusé : il ne disparaît plus sans un mot.
   await page
-    .locator('#face-' + robin.id)
+    .getByRole('dialog')
     .getByRole('button', { name: /^Mémoriser le visage de / })
     .click();
   await expect(card.getByText(/mémorisé\. Vérifiez/)).toHaveCount(0);
@@ -283,9 +284,10 @@ test('un visage n’est annoncé mémorisé que si le serveur l’a enregistré'
   await expect(card.getByText('Visage de Robin visage non enregistré')).toBeVisible();
   await expect(card.getByText(/ne montraient pas toutes la même personne/)).toBeVisible();
   await expect(card.getByText(/reste actif/)).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(
-    page.locator('#profile-' + robin.id).getByText('Aucun visage mémorisé', { exact: true }),
-  ).toBeVisible();
+    page.locator('#profile-' + robin.id).getByRole('button', { name: 'Visage de Robin visage' }),
+  ).toContainText('Ajouter');
   expect(errors).toEqual([]);
 });
 
@@ -296,6 +298,7 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   page.on('pageerror', (error) => errors.push(error.message));
   await login(page);
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
+  await newMemberForm(page);
   const memoryConsent = page.getByLabel(
     'Laisser Cornelius retenir des souvenirs pour cette personne',
   );
@@ -306,6 +309,7 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   await expect(page.getByText('Profil créé.', { exact: true })).toBeVisible();
   await page.screenshot({ path: screenshots + '/profiles-overview.png', fullPage: true });
+  await newMemberForm(page);
   // Le formulaire revient à son état par défaut : souvenirs autorisés.
   await expect(memoryConsent).toBeChecked();
   const profiles = (await (await page.request.get('/api/admin/profiles')).json()) as Profile[];
@@ -325,12 +329,14 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   const row = page.locator('.profile-row').filter({ hasText: 'Élise foyer M.' });
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: 'Renommer Élise foyer M.', exact: true }).click();
+  await openMember(page, 'Élise foyer M.');
+  await page.getByRole('menuitem', { name: 'Renommer Élise foyer M.', exact: true }).click();
   await row.getByLabel('Nouveau nom de Élise foyer M.').fill('ELISE foyer');
   await expect(row.getByText(/« Élise foyer » fait déjà partie du foyer/)).toBeVisible();
   // Une autre fiche ne doit pas faire perdre le brouillon de renommage.
   page.once('dialog', (dialog) => void dialog.dismiss());
-  await page.getByRole('button', { name: 'Gérer Élise foyer', exact: true }).click();
+  await openMember(page, 'Élise foyer');
+  await page.getByRole('menuitem', { name: 'Renommer Élise foyer', exact: true }).click();
   await expect(row.getByLabel('Nouveau nom de Élise foyer M.')).toHaveValue('ELISE foyer');
   await expect(row.getByRole('button', { name: 'Enregistrer', exact: true })).toBeDisabled();
   // Le serveur refuse aussi, même sans passer par le formulaire.
@@ -367,7 +373,7 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const row = page.locator('.profile-row').filter({ hasText: 'Camille suppression' });
   await openMember(page, 'Camille suppression');
-  await row.getByRole('button', { name: 'Supprimer Camille suppression', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Supprimer Camille suppression', exact: true }).click();
   await expect(
     row.getByText(
       'Supprimer définitivement Camille suppression ? Son visage, sa voix, ses souvenirs, son style et ses repères, ses sources et commandes personnelles et la connexion à son agent seront effacés, copies de sécurité comprises. Cette action ne peut pas être annulée.',
@@ -384,7 +390,7 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
   // Sans visage, seule la suppression complète est proposée.
   const other = page.locator('.profile-row').filter({ hasText: 'Robin suppression' });
   await openMember(page, 'Robin suppression');
-  await other.getByRole('button', { name: 'Supprimer Robin suppression', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Supprimer Robin suppression', exact: true }).click();
   const confirm = other.getByRole('button', {
     name: 'Supprimer Robin suppression définitivement',
     exact: true,
@@ -402,7 +408,7 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
   expect(errors).toEqual([]);
 });
 
-test('le foyer ouvre la fiche ajoutée et ne lance la caméra que sur demande', async ({ page }) => {
+test('la fiche et sa fenêtre ne lancent la caméra que sur demande', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const camera = await fakePerception(page);
@@ -412,14 +418,19 @@ test('le foyer ouvre la fiche ajoutée et ne lance la caméra que sur demande', 
   const titles = page.locator('[data-slot="card-title"]');
   await expect(page.getByText(/reste toujours disponible/)).toHaveCount(0);
 
-  await page.getByLabel('Prénom ou nom d’affichage').fill('Noé foyer');
-  await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
-  await expect(titles.first()).toHaveText('Une nouvelle personne');
-  await expect(titles.nth(1)).toHaveText(/^\d+ profils? enregistrés?$/);
-  await expect(page.getByText(/Aucune photo n’est conservée/)).toHaveCount(1);
-  expect(camera.enrollments).toHaveLength(0);
+  await addMember(page, 'Noé foyer');
+  await expect(titles.first()).toHaveText(/^\d+ profils? enregistrés?$/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   const row = page.locator('.profile-row').filter({ hasText: 'Noé foyer' });
-  const offer = row.getByRole('button', {
+  const open = row.getByRole('button', { name: 'Visage de Noé foyer' });
+  await open.click();
+  const modal = page.getByRole('dialog', { name: 'Visage de Noé foyer' });
+  await expect(modal.getByText(/Aucune photo n’est conservée/)).toBeVisible();
+  expect(camera.enrollments).toHaveLength(0);
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await open.click();
+  const offer = modal.getByRole('button', {
     name: 'Mémoriser le visage de Noé foyer',
     exact: true,
   });
@@ -437,23 +448,22 @@ test('le foyer ouvre la fiche ajoutée et ne lance la caméra que sur demande', 
   await expect(guide).toBeVisible();
   await expect(guide).toBeInViewport();
   await expect(offer).toHaveCount(0);
-  camera.end('cancelled', 'Enregistrement annulé.');
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
+  expect(camera.perception.enrollingProfileId).toBeNull();
 
   // Service caméra arrêté : le bouton est désactivé, la raison écrite juste dessous.
   camera.perception.connected = false;
   camera.send();
   const requests = camera.enrollments.length;
-  await page.getByLabel('Prénom ou nom d’affichage').fill('Lina foyer');
-  await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+  await addMember(page, 'Lina foyer');
+  await page.getByRole('button', { name: 'Visage de Lina foyer' }).click();
   const blocked = page.getByRole('button', {
     name: 'Mémoriser le visage de Lina foyer',
   });
   await expect(blocked).toBeDisabled();
   await expect(blocked).toHaveAccessibleDescription(/^Le service caméra est arrêté/);
-  const reason = page
-    .locator('.profile-row')
-    .filter({ hasText: 'Lina foyer' })
-    .getByText(/^Le service caméra est arrêté/);
+  const reason = page.getByRole('dialog').getByText(/^Le service caméra est arrêté/);
   await expect(reason).toBeInViewport();
   expect(camera.enrollments).toHaveLength(requests);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -546,42 +556,51 @@ test('le visage et la voix sont sur la même fiche et la lecture attend une acti
     await route.fulfill({ json: { ok: true } });
     send();
   });
+  let rejectCancel = true;
   await page.route('**/api/admin/voice-enrollment', async (route) => {
+    if (rejectCancel) {
+      rejectCancel = false;
+      await route.fulfill({ status: 409, json: { error: 'La lecture est toujours en cours.' } });
+      return;
+    }
     voice.enrollment = null;
     await route.fulfill({ json: { ok: true } });
     send();
   });
   await login(page, '/admin#profiles');
+  await newMemberForm(page);
   await page.getByLabel('Prénom ou nom d’affichage').fill('Camille voix');
   const response = page.waitForResponse('**/api/admin/profiles');
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   const profile = (await (await response).json()) as Profile;
   try {
     const row = page.locator('#profile-' + profile.id);
-    await expect(
-      row.getByRole('button', { name: 'Mémoriser le visage de Camille voix' }),
-    ).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Gérer Camille voix' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    await expect(row.getByRole('button', { name: 'Visage de Camille voix' })).toBeVisible();
+    const opener = row.getByRole('button', { name: 'Voix de Camille voix' });
+    await opener.click();
+    const modal = page.getByRole('dialog', { name: 'Voix de Camille voix' });
+    await expect(modal).toBeVisible();
     const button = page.getByRole('button', { name: 'Mémoriser la voix de Camille voix' });
     await expect(button).toBeEnabled();
     await expect(button).toBeInViewport();
     expect(started).toEqual([]);
     await button.click();
     await expect.poll(() => started).toEqual(['POST /api/admin/profiles/' + profile.id + '/voice']);
-    await expect(row.getByText(/Dites encore « Cornelius »/)).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Gérer Camille voix' })).toBeDisabled();
-    await expect(
-      row.getByRole('button', { name: 'Mémoriser le visage de Camille voix' }),
-    ).toHaveCount(0);
-    await expect(row.getByText(/Je m’appelle Camille voix/)).toBeVisible();
-    await row.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(modal.getByText(/Dites encore « Cornelius »/)).toBeVisible();
+    await expect(modal.getByRole('button', { name: /visage/ })).toHaveCount(0);
+    await expect(modal.getByText(/Je m’appelle Camille voix/)).toBeVisible();
+    // Une annulation refusée ne doit pas masquer une capture encore en cours.
+    await page.keyboard.press('Escape');
+    await expect(modal.getByRole('alert')).toHaveText('La lecture est toujours en cours.');
+    await expect(modal.getByRole('progressbar')).toBeVisible();
+    await modal.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(modal.getByRole('alert')).toHaveCount(0);
     await expect(button).toBeEnabled();
-    await expect(row.getByText('Aucune voix mémorisée')).toBeVisible();
+    await expect(opener).toContainText('Ajouter');
     await button.click();
-    await expect(row.getByRole('progressbar', { name: 'Progression de la lecture' })).toBeVisible();
+    await expect(
+      modal.getByRole('progressbar', { name: 'Progression de la lecture' }),
+    ).toBeVisible();
     voice.enrollment = null;
     voice.voices = [{ profileId: profile.id, templates: 5, enrolledAt: Date.now() }];
     voice.result = {
@@ -591,18 +610,24 @@ test('le visage et la voix sont sur la même fiche et la lecture attend une acti
       at: Date.now(),
     };
     send();
-    await expect(row.getByText('Voix mémorisée', { exact: true })).toBeVisible();
-    await expect(row.getByText(/Lecture terminée/)).toBeVisible();
+    await expect(opener).toContainText('Mémorisée');
+    await expect(modal.getByText(/Lecture terminée/)).toBeVisible();
     await page.setViewportSize({ width: 360, height: 800 });
-    await row.screenshot({ path: screenshots + '/profile-voice.png' });
+    await modal.screenshot({ path: screenshots + '/profile-voice.png' });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
-    await row.getByRole('button', { name: 'Oublier la voix de Camille voix' }).click();
-    await row.getByRole('button', { name: 'Oublier la voix', exact: true }).click();
+    await modal.getByRole('button', { name: 'Oublier la voix de Camille voix' }).click();
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeVisible();
+    await expect(modal.getByRole('alertdialog')).toHaveCount(0);
+    await modal.getByRole('button', { name: 'Oublier la voix de Camille voix' }).click();
+    await modal.getByRole('button', { name: 'Oublier la voix', exact: true }).click();
     await expect(button).toBeEnabled();
-    await expect(row.getByText(/Lecture terminée/)).toHaveCount(0);
+    await expect(modal.getByText(/Lecture terminée/)).toHaveCount(0);
     expect(started.at(-1)).toBe('DELETE /api/admin/profiles/' + profile.id + '/voice');
+    await modal.getByRole('button', { name: 'Fermer' }).click();
+    await expect(opener).toBeFocused();
   } finally {
     await page.request.delete('/api/admin/profiles/' + profile.id, { headers: { origin } });
   }

@@ -17,8 +17,19 @@ export async function login(page: Page, path = '/admin') {
   await page.getByRole('button', { name: 'Ouvrir cet espace' }).click();
 }
 
-/** La fiche est déjà ouverte s’il n’y a qu’une personne. */
+/** L’ajout est déjà ouvert pour la première personne. */
+export async function newMemberForm(page: Page) {
+  await page.locator('#new-profile,#add-profile').first().waitFor();
+  if (!(await page.locator('#new-profile').isVisible()))
+    await page.getByRole('button', { name: 'Ajouter une personne', exact: true }).click();
+  await page.locator('#new-profile').waitFor();
+}
+export async function addMember(page: Page, name: string) {
+  await newMemberForm(page);
+  await page.getByLabel('Prénom ou nom d’affichage').fill(name);
+  await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
+  await page.locator('.profile-row').getByText(name, { exact: true }).waitFor();
+}
 export async function openMember(page: Page, name: string) {
-  const button = page.getByRole('button', { name: 'Gérer ' + name, exact: true });
-  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  await page.getByRole('button', { name: 'Gérer ' + name, exact: true }).click();
 }

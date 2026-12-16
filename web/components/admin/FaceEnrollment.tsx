@@ -81,12 +81,10 @@ export function FaceEnrollment({
   profile,
   status,
   run,
-  highlighted,
 }: {
   profile: Profile;
   status: DevicesStatus | null;
   run: RunAction;
-  highlighted: boolean;
 }) {
   const perception = status?.perception;
   const enrolling = perception?.enrollingProfileId ?? null;
@@ -94,7 +92,10 @@ export function FaceEnrollment({
   const enrolled = !!perception?.enrolledProfileIds.includes(profile.id);
   const face = perception?.faces?.find((entry) => entry.profileId === profile.id);
   const result = perception?.enrollmentResult;
-  const ended = !enrolling && result?.profileId === profile.id ? result : null;
+  // Le serveur garde le dernier résultat même après la fermeture de la fenêtre.
+  const [previousId] = useState(result?.id);
+  const ended =
+    !enrolling && result?.profileId === profile.id && result.id !== previousId ? result : null;
   const unavailable = !perception
     ? 'Vérification de la caméra…'
     : !perception.connected
@@ -113,7 +114,7 @@ export function FaceEnrollment({
       },
     );
   const testLink = (
-    <Button asChild size="sm" variant="outline">
+    <Button asChild size="sm" className="w-full">
       <a href="#camera/test">
         <ScanFace />
         Tester la reconnaissance
@@ -131,25 +132,24 @@ export function FaceEnrollment({
       />
     );
   return (
-    <section
-      id={'face-' + profile.id}
-      aria-label={'Visage de ' + profile.name}
-      data-highlighted={highlighted}
-      className="profile-recognition scroll-mt-24 transition-shadow data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary/60"
-    >
-      <h3>
-        <ScanFace aria-hidden="true" />
-        Visage
-      </h3>
-      <p className="text-sm">
-        {enrolled
-          ? 'Visage mémorisé' +
-            (face ? ' · ' + plural(face.views, 'vue') + ' · ' + formatWhen(face.enrolledAt) : '')
-          : 'Pour que la caméra vous reconnaisse, placez-vous seul devant le miroir et suivez les cinq positions.'}
-      </p>
+    <div className="profile-recognition">
+      {enrolled ? (
+        <div className="recognition-state">
+          <span>Visage mémorisé</span>
+          {face && (
+            <span>
+              {plural(face.views, 'vue')} · {formatWhen(face.enrolledAt)}
+            </span>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm">
+          Placez-vous seul devant le miroir. La caméra vous guidera dans cinq positions.
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         {enrolled
-          ? 'Complétez avec des lunettes ou un autre éclairage. « Refaire » remplacera les vues existantes.'
+          ? '« Compléter » ajoute des vues, par exemple avec des lunettes. « Refaire » remplace les vues existantes.'
           : 'Seules les empreintes du visage restent sur cet ordinateur. Aucune photo n’est conservée.'}
       </p>
       {unavailable && (
@@ -165,7 +165,6 @@ export function FaceEnrollment({
               Visage de {profile.name} mémorisé. Vérifiez qu’il est bien reconnu, et pas confondu
               avec quelqu’un d’autre.
             </p>
-            {testLink}
           </AlertDescription>
         </Alert>
       )}
@@ -193,7 +192,8 @@ export function FaceEnrollment({
           </AlertDescription>
         </Alert>
       )}
-      <div className="mt-auto flex flex-wrap gap-2">
+      {enrolled && testLink}
+      <div className="recognition-actions">
         {enrolled ? (
           <>
             <Button
@@ -210,7 +210,7 @@ export function FaceEnrollment({
             </Button>
             <Button
               size="sm"
-              variant="ghost"
+              variant="outline"
               disabled={blocked}
               aria-describedby={unavailable ? 'face-blocked-' + profile.id : undefined}
               aria-label={'Refaire le visage de ' + profile.name}
@@ -241,7 +241,6 @@ export function FaceEnrollment({
             Mémoriser le visage
           </Button>
         )}
-        {enrolled && ended?.outcome !== 'saved' && testLink}
       </div>
       {forgetting && (
         <ConfirmAction
@@ -255,7 +254,7 @@ export function FaceEnrollment({
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 
