@@ -1724,3 +1724,17 @@ body {
   flex-shrink: 0;
   stroke-width: 1.75;
 }
+
+.card-media-picture {
+  display: block;
+  width: min(100%, calc(132 * var(--mirror-scale)));
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: calc(14 * var(--mirror-scale));
+  margin-bottom: calc(12 * var(--mirror-scale));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.display-card[data-dense] .card-media-picture,
+.display-card-secondary .card-media-picture {
+  width: min(100%, calc(68 * var(--mirror-scale)));
+}

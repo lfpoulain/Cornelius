@@ -685,6 +685,17 @@ export const Card = memo(function Card({
         </header>
 
         <div className="card-body">
+          {content.cardType === 'luna' && content.mediaPlayerId && (
+            <img
+              key={card.id}
+              className="card-media-picture"
+              src={`/api/home-assistant/media-picture/${encodeURIComponent(content.mediaPlayerId)}?card=${card.id}`}
+              alt=""
+              onError={(event) => {
+                event.currentTarget.style.display = 'none';
+              }}
+            />
+          )}
           {content.primaryValue && (
             <p
               className="card-value"

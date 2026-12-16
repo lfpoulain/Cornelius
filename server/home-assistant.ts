@@ -1,3 +1,4 @@
+import { fetchImage, imageContentType } from './player-stream.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   AddonCollectError,
@@ -19,7 +20,7 @@ import {
   type HomeAssistantView,
 } from '../shared/home-assistant.js';
 import { compile } from '../shared/validation.js';
-import { safeUrl } from './addons/http.js';
+import { readBounded, safeUrl } from './addons/http.js';
 import { defaultTimeZone } from './addons/runtime.js';
 import type { DiagnosticLog } from './logs.js';
 import type { Player } from './player.js';
@@ -428,6 +429,11 @@ export function normalizeEntity(raw: unknown): HomeAssistantEntity | null {
         }
       : {}),
     ...(sourceList ? { sourceList } : {}),
+    ...(domain === 'media_player' &&
+    typeof attributes.entity_picture === 'string' &&
+    attributes.entity_picture.trim().length > 0
+      ? { hasPicture: true }
+      : {}),
     ...(isControllable({ domain })
       ? {}
       : {
@@ -1174,19 +1180,27 @@ export class HomeAssistant {
       );
     let entity: HomeAssistantEntity | null = null;
     let sources: string[] = [];
+    let picture: string | null = null;
     try {
       const state = record(response.json());
       entity = normalizeEntity(state);
       // Rechercher les doublons sur toute la liste fraîche, y compris au-delà des
       // trente premiers noms rendus à l'interface et à l'outil de lecture.
-      if (entity?.domain === 'media_player')
-        sources = mediaSources(record(state.attributes).source_list);
+      if (entity?.domain === 'media_player') {
+        const attrs = record(state.attributes);
+        sources = mediaSources(attrs.source_list);
+        if (typeof attrs.entity_picture === 'string') picture = attrs.entity_picture.trim();
+      }
     } catch {
       /* Réponse invalide. */
     }
     if (!entity || entity.id !== id)
       throw new HomeAssistantError('malformed', 'État Home Assistant invalide.');
-    return { entity: { ...entity, aliases: this.entities.get(id)?.aliases ?? [] }, sources };
+    return {
+      entity: { ...entity, aliases: this.entities.get(id)?.aliases ?? [] },
+      sources,
+      picture,
+    };
   }
   /** Une source ne peut désigner que des entités déjà choisies par le foyer. */
   checkModuleSelection(ids: string[]): void {
@@ -1843,6 +1857,9 @@ export class HomeAssistant {
         unit: entity.unit ?? null,
         deviceClass: entity.deviceClass ?? null,
         attributes: entity.attributes ?? {},
+        ...(entity.domain === 'media_player'
+          ? { domain: entity.domain, hasPicture: entity.hasPicture === true }
+          : {}),
         ...(entity.sourceList ? { sourceList: entity.sourceList } : {}),
         observedAt: entity.observedAt,
       };
@@ -1868,6 +1885,93 @@ export class HomeAssistant {
       return tool(combined.aborted ? 'cancelled' : 'failed', failure.message, null, failure.code);
     }
   }
+  /** La référence de l’image reste dans le serveur, y compris si elle contient un jeton. */
+  async mediaPicture(entityId: string, signal: AbortSignal, recognized = false) {
+    const config = this.config;
+    if (
+      !config.enabled ||
+      !config.url ||
+      !config.token ||
+      (config.knownPeopleOnly && !recognized) ||
+      !config.selected.includes(entityId) ||
+      this.entities.get(entityId)?.domain !== 'media_player'
+    )
+      return null;
+
+    const combined = AbortSignal.any([signal, this.requests.signal, AbortSignal.timeout(5_000)]);
+    const { picture } = await this.fetchState(config, entityId, combined);
+    if (!picture || combined.aborted) return null;
+    const maxBytes = 2 * 1024 * 1024;
+    try {
+      let target = safeUrl(new URL(picture, config.url).href);
+      if (target.origin === config.url) {
+        const response = await fetch(target, {
+          headers: { Authorization: 'Bearer ' + config.token },
+          redirect: 'manual',
+          signal: combined,
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          await response.body?.cancel();
+          const location = response.headers.get('location');
+          if (!location) return null;
+          target = new URL(location, target);
+        } else {
+          const contentType = imageContentType(response.headers.get('content-type'));
+          if (
+            response.status !== 200 ||
+            !contentType ||
+            Number(response.headers.get('content-length')) > maxBytes
+          ) {
+            await response.body?.cancel();
+            return null;
+          }
+          const { bytes, truncated } = await readBounded(response, maxBytes);
+          return truncated || !bytes.length || combined.aborted
+            ? null
+            : { buffer: Buffer.from(bytes), contentType };
+        }
+      }
+
+      // Une redirection quitte aussi le chemin authentifié. Aucun jeton n'est transmis au CDN.
+      const image = await fetchImage(target.href, { signal: combined, maxBytes });
+      return image.body.length && !combined.aborted
+        ? { buffer: image.body, contentType: image.type }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Après un script, ne montrer qu’une lecture récente et sans ambiguïté. */
+  async activeMediaPlayer(
+    signal: AbortSignal,
+    recognized: boolean,
+    since: number,
+  ): Promise<HomeAssistantEntity | null> {
+    const config = this.config;
+    if (!config.enabled || (config.knownPeopleOnly && !recognized) || !this.mediaPlayers().length)
+      return null;
+    const combined = AbortSignal.any([signal, this.requests.signal]);
+    try {
+      await delay(1500, undefined, { signal: combined });
+      // Les événements Home Assistant remontent la nouvelle piste pendant le lancement.
+      const players = config.selected
+        .map((id) => this.entities.get(id))
+        .filter(
+          (entity): entity is HomeAssistantEntity =>
+            entity?.domain === 'media_player' &&
+            entity.state === 'playing' &&
+            entity.observedAt !== null &&
+            Date.parse(entity.observedAt) >= since,
+        );
+      if (players.length !== 1 || combined.aborted) return null;
+      const fresh = await this.readState(config, players[0]!.id, combined);
+      return !combined.aborted && fresh.state === 'playing' ? this.named(fresh) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Appelée exclusivement par la route protégée de l'administration. */
   runManual(args: unknown, signal: AbortSignal): Promise<ToolResult> {
     return this.execute(args, signal, 'admin');

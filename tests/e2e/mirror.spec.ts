@@ -107,6 +107,49 @@ function converse(state: StateEvent['state']) {
   };
 }
 
+test('pochette Home Assistant sur la carte du miroir et titre lisible si l’image manque', async ({
+  page,
+}) => {
+  const fixture = await mirrorFixture(page, (state) => {
+    converse(state);
+    const card = answerCard(state, 'music', 'Salon');
+    if (card.content.cardType === 'luna') {
+      card.content.mediaPlayerId = 'media_player.salon';
+      card.content.primaryValue = 'Veridis Quo';
+      card.content.subtitle = 'Daft Punk · Discovery';
+      card.content.description = null;
+    }
+    state.cards = [card];
+  });
+  await page.route('**/api/home-assistant/media-picture/**', (route) =>
+    route.request().url().endsWith('?card=music')
+      ? route.fulfill({ contentType: 'image/png', body: solidPng(64, 64, [40, 70, 160]) })
+      : route.fulfill({ status: 404 }),
+  );
+  try {
+    await page.goto('/');
+    const cover = page.locator('.card-media-picture');
+    await expect(cover).toHaveAttribute(
+      'src',
+      '/api/home-assistant/media-picture/media_player.salon?card=music',
+    );
+    await expect(cover).toBeVisible();
+    await expect(page.getByText('Veridis Quo')).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(page.getByText('Veridis Quo')).toBeInViewport();
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await expect(cover).toBeVisible();
+    fixture.publish((state) => {
+      state.cards[0]!.id = 'missing';
+    });
+    await expect(cover).toHaveAttribute('src', /card=missing$/u);
+    await expect(cover).toBeHidden();
+    await expect(page.getByText('Veridis Quo')).toBeVisible();
+  } finally {
+    fixture.close();
+  }
+});
+
 test('Localive montre la pause pendant toute la lecture puis la reprise réelle', async ({
   page,
 }) => {

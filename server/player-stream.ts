@@ -317,20 +317,25 @@ export async function openStream(
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 export const IMAGE_MAX_BYTES = 512 * 1024;
 
+export function imageContentType(headerValue: string | null | undefined): string | null {
+  const type = (headerValue ?? '').split(';')[0]!.trim().toLowerCase();
+  return IMAGE_TYPES.includes(type) ? type : null;
+}
+
 /**
  * Logo d'une lecture, par la même voie gardée que le flux : PNG, JPEG, WebP ou GIF de
- * 512 Kio au plus (SVG refusé), lu en entier avant d'être servi.
+ * 512 Kio par défaut (SVG refusé), lu en entier avant d'être servi.
  */
 export async function fetchImage(
   address: string,
-  options: { signal: AbortSignal; connect?: Connect },
+  options: { signal: AbortSignal; connect?: Connect; maxBytes?: number },
 ): Promise<{ type: string; body: Buffer }> {
   const response = await openGuarded(address, {
     ...options,
     headers: { 'User-Agent': USER_AGENT, Accept: IMAGE_TYPES.join(', ') },
   });
-  const type = (header(response, 'content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-  if (response.status !== 200 || !IMAGE_TYPES.includes(type)) {
+  const type = imageContentType(header(response, 'content-type'));
+  if (response.status !== 200 || !type) {
     closeQuietly(response);
     throw new PlayerStreamError('Logo illisible.', 415);
   }
@@ -338,7 +343,7 @@ export async function fetchImage(
   let size = 0;
   for await (const chunk of response.body) {
     size += (chunk as Buffer).length;
-    if (size > IMAGE_MAX_BYTES) {
+    if (size > (options.maxBytes ?? IMAGE_MAX_BYTES)) {
       closeQuietly(response);
       throw new PlayerStreamError('Logo trop lourd.', 413);
     }

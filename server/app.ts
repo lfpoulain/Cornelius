@@ -1198,11 +1198,18 @@ export async function createApp(
   perception.onVoiceIdentified = (interactionId, profileId) =>
     controller.voiceIdentified(interactionId, profileId);
 
-  registerHomeAssistant(app, homeAssistant, homeSelector, requireAdmin, () => {
-    homeSelector.cancel();
-    ambient.invalidate(addonRuntime.homeAssistantChanged());
-    controller.homeAssistantChanged();
-  });
+  registerHomeAssistant(
+    app,
+    homeAssistant,
+    homeSelector,
+    requireAdmin,
+    { currentKiosk, controller },
+    () => {
+      homeSelector.cancel();
+      ambient.invalidate(addonRuntime.homeAssistantChanged());
+      controller.homeAssistantChanged();
+    },
+  );
   satelliteGestures.register(app, requireAdmin);
   registerAgents(app, agents, requireAdmin);
   registerScreensaver(app, screensaver, controller, requireAdmin, googlePhotos);

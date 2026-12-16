@@ -34,6 +34,12 @@ export async function fakeHomeAssistant() {
   const scriptServices = new Map<string, unknown>();
   const scriptNames = new Map<string, string>();
   const reads: string[] = [];
+  const picture = {
+    requests: [] as string[],
+    type: 'image/jpeg; charset=binary',
+    body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]),
+    redirect: '',
+  };
   // Entrées de registre ajoutées par un test (capteurs, grand catalogue).
   const registry: Record<string, unknown>[] = [];
   const wsCalls: string[] = [];
@@ -71,6 +77,15 @@ export async function fakeHomeAssistant() {
       const entity = states.get(decodeURIComponent(path.slice('/api/states/'.length)));
       res.writeHead(entity ? options.readStatus : 404);
       res.end(options.malformed ? 'bad-json' : JSON.stringify(entity ?? {}));
+    } else if (path.startsWith('/api/media_player_proxy/')) {
+      picture.requests.push(path);
+      if (picture.redirect) res.writeHead(302, { location: picture.redirect });
+      else {
+        res.writeHead(200, { 'content-type': picture.type });
+        // Sans taille annoncée, la limite doit aussi s’appliquer pendant la lecture.
+        res.write(picture.body);
+      }
+      res.end();
     } else if (path.startsWith('/api/services/')) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
@@ -266,6 +281,7 @@ export async function fakeHomeAssistant() {
     scriptServices,
     scriptNames,
     reads,
+    picture,
     aliases,
     registry,
     calls,

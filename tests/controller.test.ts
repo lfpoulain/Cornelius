@@ -174,6 +174,10 @@ test('cartes : fraîcheur, déduplication et portée sont vérifiées', (t) => {
   assert.equal(f.controller.showCard(scope, 'expired', card, f.clock()), false);
   assert.equal(f.controller.showCard(scope, 'invalid-date', card, Number.NaN), false);
   assert.equal(
+    f.controller.showCard(scope, 'url', { ...card, imageUrl: '/api/admin/logs' }, f.clock() + 1000),
+    false,
+  );
+  assert.equal(
     f.controller.showCard(
       { ...scope, profileEpoch: scope.profileEpoch + 1 },
       'other-profile',

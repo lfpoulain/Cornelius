@@ -308,6 +308,71 @@ test('Home Assistant passe par le pont natif, attend le résultat et ignore le r
   assert.equal(f.sent.filter((event) => event.type === 'response.create').length, 1);
 });
 
+test('la carte musicale écarte uniquement les doublons de la même demande', async (t) => {
+  const entity = {
+    id: 'media_player.salon',
+    domain: 'media_player',
+    name: 'Salon',
+    state: 'playing',
+    hasPicture: true,
+    attributes: {
+      media_title: 'Veridis Quo',
+      media_artist: 'Daft Punk',
+      media_album_name: 'Discovery',
+    },
+  };
+  const f = fixture(t, {
+    tools: () => [],
+    handles: (name) => name === 'home_assistant__read',
+    run: async () => ({
+      schemaVersion: 1,
+      status: 'succeeded',
+      summary: 'État lu.',
+      result: { entity },
+      snapshotId: null,
+      actionRunId: null,
+      error: null,
+    }),
+  });
+  await f.ready();
+  f.emit(f.call('lecture', 'home_assistant__read', { entityId: entity.id }));
+  await settle();
+  const music = f.controller.displayedCards()[0]?.content;
+  assert.ok(music?.cardType === 'luna');
+  assert.equal(music.primaryValue, 'Veridis Quo');
+  assert.equal(music.mediaPlayerId, entity.id);
+  assert.equal(music.subtitle, 'Daft Punk · Discovery');
+  const card = {
+    schemaVersion: 1,
+    cardType: 'luna',
+    title: 'Veridis Quo',
+    primaryValue: 'Daft Punk',
+    subtitle: null,
+    description: null,
+    items: [],
+    sources: [],
+  };
+  f.emit(f.call('doublon', 'ui__show_luna_card', card));
+  assert.equal(f.outputs().at(-1)?.duplicate, true);
+  f.emit(f.call('autre', 'ui__show_luna_card', { ...card, title: 'Météo', primaryValue: '12 °C' }));
+  assert.deepEqual(f.outputs().at(-1), { accepted: true });
+  f.emit({ ...f.call('suite', 'ui__show_luna_card', card), delegation_id: 'suivante' });
+  assert.deepEqual(f.outputs().at(-1), { accepted: true });
+  const first = f.controller.displayedCards()[0]!.id;
+  entity.name = 'Salon '.repeat(20);
+  entity.attributes.media_album_name = 'Album '.repeat(13);
+  entity.attributes.media_artist = 'Daft Punk '.repeat(8);
+  f.emit({
+    ...f.call('relire', 'home_assistant__read', { entityId: entity.id }),
+    delegation_id: 'suivante',
+  });
+  await settle();
+  const latest = f.controller.displayedCards()[0]!.content;
+  assert.equal(latest.title.length, 80);
+  assert.equal(latest.subtitle?.length, 120);
+  assert.ok(!f.controller.displayedCards().some((entry) => entry.id === first));
+});
+
 test('la clôture de session annule le signal transmis au contrôle Home Assistant', async (t) => {
   let observedSignal: AbortSignal | undefined;
   const f = fixture(t, {

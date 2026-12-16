@@ -4,7 +4,8 @@ import {
   type VoiceProvider,
 } from '../../shared/voice-provider.js';
 import { randomUUID } from 'node:crypto';
-import type { HomeAssistant } from '../home-assistant.js';
+import { clipped, type HomeAssistant } from '../home-assistant.js';
+import { scriptTool } from '../home-assistant-scripts.js';
 import { sameScope, type Agents } from '../agents.js';
 import { agentTaskLabels, type AgentTaskView } from '../../shared/agents.js';
 import type { DiagnosticLog } from '../logs.js';
@@ -388,7 +389,8 @@ export class LiveTransport implements SessionTransport {
     private readonly integrations: {
       addons?: AddonToolBridge;
       actions?: ActionToolBridge;
-      homeAssistant?: Pick<HomeAssistant, 'tools' | 'handles' | 'run'>;
+      homeAssistant?: Pick<HomeAssistant, 'handles' | 'run' | 'tools'> &
+        Partial<Pick<HomeAssistant, 'activeMediaPlayer'>>;
       agents?: Pick<Agents, 'tools' | 'handles' | 'run' | 'received'>;
       imageGeneration?: ImageGenerationToolBridge;
       mail?: MailToolBridge;
@@ -1522,6 +1524,12 @@ export class LiveTransport implements SessionTransport {
     tokens: Set<string>,
   ) {
     const cards = active.turnCards.get(turn) ?? [];
+    // L’outil peut finir après la carte Luna qui résume déjà le même résultat.
+    if (kind === 'module') {
+      for (const card of cards)
+        if (card.kind === 'luna' && cardOverlap(card.tokens, tokens) >= DUPLICATE_CARD_OVERLAP)
+          this.controller.removeCard(active.scope, card.cardId);
+    }
     cards.push({ kind, cardId, tokens });
     active.turnCards.set(turn, cards);
   }
@@ -1693,7 +1701,7 @@ export class LiveTransport implements SessionTransport {
       }
       if (this.integrations.homeAssistant?.handles(name)) {
         this.beginTool(active, delegation);
-        void this.runHomeAssistant(active, delegation, item.call_id, name, args);
+        void this.runHomeAssistant(active, delegation, countKey, item.call_id, name, args);
         return;
       }
       if (this.integrations.actions?.handles(name)) {
@@ -2121,15 +2129,13 @@ export class LiveTransport implements SessionTransport {
               this.append(active, 'card-displayed', cardDisplayRule);
             const displayed = this.controller.displayedCards()[0];
             if (displayed) {
-              const tokens = cardTokens(invoked.outcome.card);
-              // Une carte Luna déjà posée pour la même demande et qui redit ce résultat part.
-              for (const card of active.turnCards.get(turn) ?? [])
-                if (
-                  card.kind === 'luna' &&
-                  cardOverlap(card.tokens, tokens) >= DUPLICATE_CARD_OVERLAP
-                )
-                  this.controller.removeCard(active.scope, card.cardId);
-              this.rememberTurnCard(active, turn, 'module', displayed.id, tokens);
+              this.rememberTurnCard(
+                active,
+                turn,
+                'module',
+                displayed.id,
+                cardTokens(invoked.outcome.card),
+              );
               this.maybeIllustrateCard(active, displayed);
             }
           }
@@ -2163,6 +2169,7 @@ export class LiveTransport implements SessionTransport {
   private async runHomeAssistant(
     active: ActiveSession,
     delegation: string,
+    turn: string,
     callId: string,
     name: string,
     args: unknown,
@@ -2204,8 +2211,70 @@ export class LiveTransport implements SessionTransport {
         durationMs: this.now() - startedAt,
       },
     );
+    if (
+      result.status === 'succeeded' &&
+      !active.satelliteId &&
+      !active.closing &&
+      !active.finalized
+    ) {
+      const entity = object(result.result?.entity);
+      if (entity.domain === 'media_player') {
+        this.showMediaCard(active, turn, callId, entity);
+      } else if (name === scriptTool || (entity.domain === 'script' && action === 'turn_on')) {
+        // Le script rend la main avant le démarrage du morceau. Ne pas retarder la réponse vocale.
+        void this.integrations.homeAssistant
+          ?.activeMediaPlayer?.(active.abort.signal, recognized, startedAt)
+          .then((player) => {
+            if (player) this.showMediaCard(active, turn, callId, object(player));
+          });
+      }
+    }
     this.sendItem(active, callId, result);
     this.finishTool(active, delegation);
+  }
+
+  private showMediaCard(
+    active: ActiveSession,
+    turn: string,
+    callId: string,
+    entity: Record<string, unknown>,
+  ) {
+    if (
+      active.abort.signal.aborted ||
+      typeof entity.id !== 'string' ||
+      !/^media_player\.[a-z0-9_]+$/u.test(entity.id)
+    )
+      return;
+    const attrs = object(entity.attributes);
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const track = text(attrs.media_title);
+    const picture = entity.hasPicture === true ? entity.id : undefined;
+    if (!track && !picture) return;
+    const subtitle = [text(attrs.media_artist), text(attrs.media_album_name)]
+      .filter(Boolean)
+      .join(' · ');
+    const source = text(attrs.source);
+    const state =
+      entity.state === 'playing' ? 'En lecture' : entity.state === 'paused' ? 'En pause' : null;
+    const card: LunaCardRequest = {
+      schemaVersion: 1,
+      cardType: 'luna',
+      title: clipped(text(entity.name) || 'Lecteur média', 80),
+      primaryValue: track || state,
+      subtitle: clipped(subtitle, 120) || null,
+      description: null,
+      items: [
+        ...(state && track ? [{ label: 'État', value: state }] : []),
+        ...(source ? [{ label: 'Enceinte', value: source }] : []),
+      ],
+      sources: [],
+    };
+    if (!this.controller.showCard(active.scope, callId, card, this.now() + 60_000, false, picture))
+      return;
+    if (usesDelegation(sessionProvider(active)))
+      this.append(active, 'card-displayed', cardDisplayRule);
+    const displayed = this.controller.displayedCards()[0];
+    if (displayed) this.rememberTurnCard(active, turn, 'module', displayed.id, cardTokens(card));
   }
 
   private async runAction(

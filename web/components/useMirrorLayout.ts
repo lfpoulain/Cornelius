@@ -18,6 +18,7 @@ function fitCard(card: HTMLElement) {
     value || rows.length ? body.querySelector('.card-description') : null,
     card.querySelector('.card-source'),
     value ? body.querySelector('.card-items') : null,
+    value ? body.querySelector('.card-media-picture') : null,
     card.querySelector('.card-kicker'),
     value || rows.length ? body.querySelector('.card-subtitle') : null,
   ];

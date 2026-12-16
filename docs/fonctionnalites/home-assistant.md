@@ -89,6 +89,8 @@ Essayez « Mets le lecteur du salon en pause », « Passe au morceau suivant » 
 
 Certaines intégrations ne prennent en charge qu’une partie de ces commandes. Cornelius relit l’état du lecteur avant de confirmer un changement.
 
+Demandez « Qu’est-ce qui joue dans le salon ? ». Si le lecteur fournit ces informations, le miroir affiche le titre, l’artiste, l’album et la pochette. Le serveur de Cornelius récupère l’image pour le miroir. Si elle est indisponible ou dépasse 2 Mo, le titre reste visible.
+
 ### Demander un morceau ou un artiste
 
 Pour « Mets Daft Punk dans le salon », utilisez un [script Home Assistant](https://www.home-assistant.io/integrations/script/) avec un champ de recherche. Le script choisit le service musical et l’enceinte. Cornelius ne demande aucun jeton Spotify.

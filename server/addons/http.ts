@@ -54,7 +54,7 @@ export function charsetOf(contentType: string | null, head: Uint8Array): string 
   }
 }
 
-async function readBounded(
+export async function readBounded(
   response: Response,
   maxBytes: number,
 ): Promise<{ bytes: Uint8Array; truncated: boolean }> {

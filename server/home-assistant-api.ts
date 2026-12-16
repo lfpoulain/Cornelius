@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { compile } from '../shared/validation.js';
+import type { SessionController } from './controller.js';
 import { HomeAssistant, commandSchema, homeAssistantError } from './home-assistant.js';
 import { HomeAssistantSelector, SelectionError } from './home-assistant-selection.js';
 import {
@@ -95,6 +96,10 @@ export function registerHomeAssistant(
   home: HomeAssistant,
   selector: HomeAssistantSelector,
   requireAdmin: (request: FastifyRequest, reply: FastifyReply) => Promise<void>,
+  mirror: {
+    currentKiosk: (request: FastifyRequest) => boolean;
+    controller: Pick<SessionController, 'dataProfile' | 'displayedCards'>;
+  },
   onChanged: () => void,
 ) {
   const admin = { preHandler: requireAdmin };
@@ -173,4 +178,37 @@ export function registerHomeAssistant(
       return view;
     });
   });
+
+  app.get<{ Params: { entityId: string }; Querystring: { card?: string } }>(
+    '/api/home-assistant/media-picture/:entityId',
+    async (request, reply) => {
+      const { entityId } = request.params;
+      const allowed = () =>
+        mirror.currentKiosk(request) &&
+        mirror.controller
+          .displayedCards()
+          .some(
+            (card) =>
+              card.id === request.query.card &&
+              card.content.cardType === 'luna' &&
+              card.content.mediaPlayerId === entityId,
+          );
+      if (!allowed()) return reply.code(404).send();
+      try {
+        const pic = await home.mediaPicture(
+          entityId,
+          request.signal,
+          mirror.controller.dataProfile() !== null,
+        );
+        if (!pic || !allowed()) return reply.code(404).send();
+        return reply
+          .header('Cache-Control', 'no-store')
+          .header('Content-Security-Policy', "default-src 'none'")
+          .type(pic.contentType)
+          .send(pic.buffer);
+      } catch {
+        return reply.code(502).send();
+      }
+    },
+  );
 }

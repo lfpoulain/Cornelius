@@ -8,6 +8,7 @@ import { setImmediate } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import type { WebSocket } from 'ws';
 import { createApp } from '../server/app.js';
+import { fakeHomeAssistant, haState } from './helpers/home-assistant.js';
 import type { AppConfig } from '../server/config.js';
 import type { PerceptionObservation, StateEvent } from '../shared/types.js';
 
@@ -103,6 +104,44 @@ async function fixture(t: TestContext, overrides: Partial<AppConfig> = {}) {
 function closed(socket: WebSocket): Promise<unknown[]> {
   return once(socket, 'close', { signal: AbortSignal.timeout(2000) });
 }
+
+test('la pochette est réservée à la carte affichée par le miroir connecté', async (t) => {
+  const f = await fixture(t);
+  const fake = await fakeHomeAssistant();
+  t.after(() => fake.close());
+  const player = haState('media_player.salon', 'playing');
+  Object.assign(player.attributes, {
+    entity_picture: '/api/media_player_proxy/media_player.salon?token=secret_picture',
+  });
+  fake.states.set(player.entity_id, player);
+  const root = '/api/admin/home-assistant';
+  const admin = { origin, cookie: await f.login() };
+  for (const [method, suffix, payload] of [
+    ['PUT', '', { url: fake.url, token: fake.token, revision: 0 }],
+    ['PUT', '/selection', { selected: [player.entity_id], revision: 1 }],
+    ['PATCH', '/access', { enabled: true, revision: 2 }],
+  ] as const) {
+    const response = await f.app.inject({ method, url: root + suffix, headers: admin, payload });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.ok(!response.body.includes('secret_picture'));
+  }
+  const cookie = await f.kiosk();
+  await f.connect('kiosk', cookie);
+  const url = '/api/home-assistant/media-picture/' + player.entity_id + '?card=music';
+  const headers = { cookie };
+  assert.equal((await f.app.inject({ url, headers })).statusCode, 404);
+  t.mock.method(f.controller, 'displayedCards', () => [
+    { id: 'music', content: { cardType: 'luna', mediaPlayerId: player.entity_id } },
+  ]);
+  assert.equal((await f.app.inject({ url })).statusCode, 404);
+  assert.equal((await f.app.inject({ url: url + '-ancienne', headers })).statusCode, 404);
+  assert.deepEqual(fake.reads, []);
+  const picture = await f.app.inject({ url, headers });
+  assert.equal(picture.statusCode, 200);
+  assert.equal(picture.headers['cache-control'], 'no-store');
+  assert.equal(picture.headers['content-type'], 'image/jpeg');
+  assert.deepEqual(picture.rawPayload, fake.picture.body);
+});
 
 test('le miroir est public et les droits administrateur restent protégés', async (t) => {
   const f = await fixture(t);

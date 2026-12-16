@@ -1036,6 +1036,7 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
       ...base.attributes,
       friendly_name: 'Spotify Salon',
       media_title: 'Harder, Better, Faster, Stronger',
+      entity_picture: '/api/media_player_proxy/media_player.spotify?token=secret_picture',
       media_artist: 'Daft Punk',
       media_album_name: 'Discovery',
       volume_level: 0.35,
@@ -1075,9 +1076,14 @@ test('media_player : lecture de l’état, commandes, volume, source et garde-fo
   );
   assert.equal(read.status, 'succeeded');
   const readEntity = read.result?.entity as {
+    domain?: string;
+    hasPicture?: boolean;
     attributes?: Record<string, unknown>;
     sourceList?: string[];
   };
+  assert.equal(readEntity.domain, 'media_player');
+  assert.equal(readEntity.hasPicture, true);
+  assert.ok(!JSON.stringify([read, f.home.view(), f.home.tools()]).includes('secret_picture'));
   assert.equal(readEntity.attributes?.media_title, 'Harder, Better, Faster, Stronger');
   assert.equal(readEntity.attributes?.media_artist, 'Daft Punk');
   assert.deepEqual(readEntity.sourceList, ['Salon', 'Cuisine', 'Chambre']);
@@ -1298,4 +1304,61 @@ test('media_player : pas de commande libre, de paramètre superflu ni d’envoi 
   fake.releaseRead();
   assert.equal((await running).status, 'cancelled');
   assert.equal(fake.calls.length, 0);
+});
+
+test('pochette du lecteur coché, sans requête pour un autre appareil ou un profil non autorisé', async (t) => {
+  const { home, fake, select, player, attrs } = await mediaFixture(t);
+  const id = player.entity_id;
+  const path = '/api/media_player_proxy/' + id + '?token=secret_picture';
+  attrs.entity_picture = path;
+  select(['light.salon']);
+  assert.equal(await home.mediaPicture(id, signal()), null);
+  assert.equal(await home.mediaPicture('light.salon', signal()), null);
+  select([id]);
+  home.setAccess({ knownPeopleOnly: true, revision: home.view().revision });
+  assert.equal(await home.mediaPicture(id, signal()), null);
+  assert.deepEqual(fake.reads, []);
+  assert.deepEqual(fake.picture.requests, []);
+  const picture = await home.mediaPicture(id, signal(), true);
+  assert.deepEqual(picture, { contentType: 'image/jpeg', buffer: fake.picture.body });
+  assert.deepEqual(fake.picture.requests, [path]);
+});
+
+test('pochette : contrôle des adresses, redirections, formats et taille réelle', async (t) => {
+  const { home, fake, player, attrs } = await mediaFixture(t);
+  const read = () => home.mediaPicture(player.entity_id, signal());
+  for (const address of [
+    'https://127.0.0.1/',
+    'https://localhost/admin.jpg',
+    'http://example.com',
+    '//localhost/cover',
+    '',
+  ]) {
+    attrs.entity_picture = address;
+    assert.equal(await read(), null);
+  }
+  assert.deepEqual(fake.picture.requests, []);
+  attrs.entity_picture = '/api/media_player_proxy/' + player.entity_id;
+  fake.picture.redirect = fake.url + '/api/media_player_proxy/other';
+  assert.equal(await read(), null);
+  assert.deepEqual(fake.picture.requests, [attrs.entity_picture]);
+  fake.picture.redirect = '';
+  for (const type of ['text/html', 'image/svg+xml', 'image/']) {
+    fake.picture.type = type;
+    assert.equal(await read(), null);
+  }
+  fake.picture.type = 'image/png';
+  fake.picture.body = Buffer.alloc(2 * 1024 * 1024 + 1);
+  assert.equal(await read(), null);
+});
+
+test('après un script, seule la nouvelle lecture est affichée et la révocation annule l’attente', async (t) => {
+  const { home, player, select } = await mediaFixture(t);
+  const stale = home.activeMediaPlayer(signal(), true, Date.parse(player.last_updated) + 1);
+  const fresh = home.activeMediaPlayer(signal(), true, Date.parse(player.last_updated));
+  assert.equal(await stale, null);
+  assert.equal((await fresh)?.id, player.entity_id);
+  const pending = home.activeMediaPlayer(signal(), true, Date.parse(player.last_updated));
+  select([], false);
+  assert.equal(await pending, null);
 });

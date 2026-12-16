@@ -1979,13 +1979,21 @@ export class SessionController {
     content: unknown,
     validUntil: number,
     replace = false,
+    mediaPlayerId?: string,
   ): boolean {
     if (!validators.lunaCard(content)) {
       this.diagnostic = refusedResultPrefix + 'périmé, déjà traité ou hors du profil actif.';
       this.publish();
       return false;
     }
-    return this.pushCard(scope, callId, content, validUntil, replace);
+    // Seul le serveur peut associer un lecteur à une carte déjà validée.
+    return this.pushCard(
+      scope,
+      callId,
+      mediaPlayerId ? { ...content, mediaPlayerId } : content,
+      validUntil,
+      replace,
+    );
   }
 
   showImageCard(scope: Scope, callId: string, content: unknown, validUntil: number): boolean {

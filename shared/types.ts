@@ -88,7 +88,8 @@ export interface ImageCard {
   items: [];
   sources: [];
 }
-export type CardContent = LunaCardRequest | ModuleCard | ImageCard;
+/** La pochette est liée au lecteur par le serveur, hors des arguments de l’outil Luna. */
+export type CardContent = (LunaCardRequest & { mediaPlayerId?: string }) | ModuleCard | ImageCard;
 export interface DisplayCard extends Scope {
   id: string;
   profileId: string | null;
