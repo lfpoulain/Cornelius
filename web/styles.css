@@ -1482,3 +1482,13 @@ body {
   flex-shrink: 0;
   stroke-width: 1.75;
 }
+
+.card-media-picture {
+  display: block;
+  width: calc(132 * var(--mirror-scale));
+  height: calc(132 * var(--mirror-scale));
+  object-fit: cover;
+  border-radius: calc(14 * var(--mirror-scale));
+  margin-bottom: calc(12 * var(--mirror-scale));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}

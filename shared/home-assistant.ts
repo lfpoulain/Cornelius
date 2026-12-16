@@ -60,6 +60,8 @@ export interface HomeAssistantEntity {
   maxColorTempKelvin?: number | null;
   /** Lecteurs média, jusqu’à 30 sources ou enceintes proposées par Home Assistant. */
   sourceList?: string[];
+  /** Lecteurs média : une pochette d’album est disponible via le proxy serveur. */
+  hasPicture?: boolean;
   /** État de la déclaration des champs, dans le catalogue administrateur uniquement. */
   scriptMode?: 'simple' | 'fields' | 'unsupported';
 }

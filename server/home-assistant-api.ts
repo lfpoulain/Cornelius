@@ -173,4 +173,17 @@ export function registerHomeAssistant(
       return view;
     });
   });
+
+  app.get('/api/home-assistant/media-picture/:entityId', async (request, reply) => {
+    const entityId = String((request.params as { entityId?: string }).entityId ?? '');
+    if (!new RegExp(HOME_ASSISTANT_ENTITY_PATTERN, 'u').test(entityId))
+      return reply.code(400).send({ error: 'Identifiant invalide.' });
+    try {
+      const pic = await home.mediaPicture(entityId, AbortSignal.timeout(5_000));
+      if (!pic) return reply.code(404).send();
+      return reply.header('Cache-Control', 'no-store').type(pic.contentType).send(pic.buffer);
+    } catch {
+      return reply.code(502).send();
+    }
+  });
 }

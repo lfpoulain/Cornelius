@@ -662,6 +662,18 @@ export const Card = memo(function Card({
         </header>
 
         <div className="card-body">
+          {content.cardType === 'luna' &&
+            typeof content.imageUrl === 'string' &&
+            content.imageUrl.startsWith('/api/') && (
+              <img
+                className="card-media-picture"
+                src={content.imageUrl}
+                alt={content.title}
+                onError={(event) => {
+                  event.currentTarget.style.display = 'none';
+                }}
+              />
+            )}
           {content.primaryValue && (
             <p className="card-value">
               {content.cardType === 'module' && content.icon && (

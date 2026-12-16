@@ -1,3 +1,4 @@
+import { closeQuietly, openGuarded } from './player-stream.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   AddonCollectError,
@@ -428,6 +429,11 @@ export function normalizeEntity(raw: unknown): HomeAssistantEntity | null {
         }
       : {}),
     ...(sourceList ? { sourceList } : {}),
+    ...(domain === 'media_player' &&
+    typeof attributes.entity_picture === 'string' &&
+    attributes.entity_picture.trim().length > 0
+      ? { hasPicture: true }
+      : {}),
     ...(isControllable({ domain })
       ? {}
       : {
@@ -1869,6 +1875,131 @@ export class HomeAssistant {
     }
   }
   /** Appelée exclusivement par la route protégée de l'administration. */
+  /** Télécharge la pochette d’un lecteur média autorisé sans exposer le jeton HA. */
+  async mediaPicture(
+    entityId: string,
+    signal: AbortSignal,
+  ): Promise<{ buffer: Buffer; contentType: string } | null> {
+    const config = this.config;
+    if (!config.enabled || !config.url || !config.token || !config.selected.includes(entityId))
+      return null;
+    const cached = this.entities.get(entityId);
+    if (!cached || cached.domain !== 'media_player') return null;
+    const combined = AbortSignal.any([signal, this.requests.signal]);
+    const baseUrl = config.url.replace(/\/+$/, '');
+    const stateRes = await fetch(baseUrl + '/api/states/' + encodeURIComponent(entityId), {
+      headers: { Authorization: 'Bearer ' + config.token },
+      signal: AbortSignal.any([combined, AbortSignal.timeout(4000)]),
+    });
+    if (!stateRes.ok) return null;
+    const rawState = record(await stateRes.json());
+    const rawPic = record(rawState.attributes).entity_picture;
+    if (typeof rawPic !== 'string' || !rawPic.trim()) return null;
+
+    let base: URL;
+    let target: URL;
+    try {
+      base = new URL(config.url);
+      target = rawPic.startsWith('/') ? new URL(baseUrl + rawPic) : new URL(rawPic, base);
+    } catch {
+      return null;
+    }
+    if (target.username || target.password) return null;
+
+    const maxBytes = 2 * 1024 * 1024;
+    let externalUrl: string | null = target.origin === base.origin ? null : target.toString();
+
+    if (target.origin === base.origin) {
+      const haRes = await fetch(target.toString(), {
+        headers: { Authorization: 'Bearer ' + config.token },
+        redirect: 'manual',
+        signal: AbortSignal.any([combined, AbortSignal.timeout(4000)]),
+      });
+      if (haRes.status >= 300 && haRes.status < 400) {
+        const loc = haRes.headers.get('location');
+        if (!loc) return null;
+        try {
+          externalUrl = new URL(loc, target).toString();
+        } catch {
+          return null;
+        }
+      } else {
+        if (!haRes.ok) return null;
+        const contentType =
+          haRes.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() || '';
+        if (!contentType.startsWith('image/')) return null;
+        const lengthHeader = Number(haRes.headers.get('content-length') ?? '0');
+        if (Number.isFinite(lengthHeader) && lengthHeader > maxBytes) return null;
+        if (!haRes.body) return null;
+        const reader = haRes.body.getReader();
+        const chunks: Buffer[] = [];
+        let total = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            total += value.byteLength;
+            if (total > maxBytes) {
+              await reader.cancel().catch(() => {});
+              return null;
+            }
+            chunks.push(Buffer.from(value));
+          }
+        }
+        return total ? { buffer: Buffer.concat(chunks, total), contentType } : null;
+      }
+    }
+
+    if (!externalUrl) return null;
+    try {
+      const guarded = await openGuarded(externalUrl, {
+        headers: { Accept: 'image/*' },
+        signal: AbortSignal.any([combined, AbortSignal.timeout(4000)]),
+      });
+      try {
+        const rawCt = Array.isArray(guarded.headers['content-type'])
+          ? guarded.headers['content-type'][0]
+          : guarded.headers['content-type'];
+        const contentType = (rawCt ?? '').split(';')[0]?.trim().toLowerCase() || '';
+        if (!contentType.startsWith('image/')) return null;
+        const chunks: Buffer[] = [];
+        let total = 0;
+        for await (const chunk of guarded.body) {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          total += buf.byteLength;
+          if (total > maxBytes) return null;
+          chunks.push(buf);
+        }
+        return total ? { buffer: Buffer.concat(chunks, total), contentType } : null;
+      } finally {
+        closeQuietly(guarded);
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  /** Relit un lecteur média coché (priorité à celui en cours de lecture) pour l’affichage carte. */
+  async activeMediaPlayer(signal: AbortSignal): Promise<HomeAssistantEntity | null> {
+    const config = this.config;
+    if (!config.enabled || !config.url || !config.token) return null;
+    const candidates = config.selected
+      .map((id) => this.entities.get(id))
+      .filter((entity): entity is HomeAssistantEntity =>
+        Boolean(entity && entity.domain === 'media_player'),
+      );
+    const target = candidates.find((e) => e.state === 'playing') ?? candidates[0];
+    if (!target) return null;
+    const combined = AbortSignal.any([signal, this.requests.signal]);
+    try {
+      const fresh = await this.readState(config, target.id, combined);
+      this.entities.set(fresh.id, { ...fresh, aliases: target.aliases ?? [] });
+      return fresh;
+    } catch {
+      return target;
+    }
+  }
+
   runManual(args: unknown, signal: AbortSignal): Promise<ToolResult> {
     return this.execute(args, signal, 'admin');
   }

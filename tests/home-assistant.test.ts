@@ -1299,3 +1299,96 @@ test('media_player : pas de commande libre, de paramètre superflu ni d’envoi 
   assert.equal((await running).status, 'cancelled');
   assert.equal(fake.calls.length, 0);
 });
+
+test('mediaPicture relaie uniquement les pochettes image des lecteurs cochés et bloque SSRF/taille/type', async (t) => {
+  const f = await fixture(t);
+  f.fake.states.set('media_player.spotify', {
+    entity_id: 'media_player.spotify',
+    state: 'playing',
+    last_updated: '2026-12-16T08:00:00Z',
+    attributes: {
+      friendly_name: 'Spotify',
+      media_title: 'Veridis Quo',
+      entity_picture: '/api/media_player_proxy/media_player.spotify?token=secret_ha_token',
+    } as unknown as { friendly_name: string; supported_color_modes: string[] },
+  });
+  await f.home.refresh();
+  const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+
+  const origFetch = globalThis.fetch;
+  let lastFetchUrl = '';
+  let lastFetchHeaders: Record<string, string> = {};
+  let mockPicStatus = 200;
+  let mockPicType = 'image/jpeg; charset=binary';
+  let mockPicBody: Uint8Array = jpegBytes;
+  let mockEntityPicture = '/api/media_player_proxy/media_player.spotify?token=secret_ha_token';
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    lastFetchUrl = url;
+    lastFetchHeaders = (init?.headers as Record<string, string>) ?? {};
+    if (url.includes('/api/states/')) {
+      return new Response(
+        JSON.stringify({
+          entity_id: 'media_player.spotify',
+          state: 'playing',
+          attributes: {
+            friendly_name: 'Spotify',
+            media_title: 'Veridis Quo',
+            entity_picture: mockEntityPicture,
+          },
+          last_changed: '2026-12-16T08:00:00Z',
+          last_updated: '2026-12-16T08:00:00Z',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return new Response(Buffer.from(mockPicBody), {
+      status: mockPicStatus,
+      headers: {
+        'content-type': mockPicType,
+        'content-length': String(mockPicBody.byteLength),
+      },
+    });
+  }) as typeof fetch;
+
+  try {
+    // 1. Lecteur non coché -> refusé (null)
+    assert.equal(await f.home.mediaPicture('media_player.spotify', signal()), null);
+    assert.equal(lastFetchUrl, '');
+
+    // 2. Lecteur coché + proxy interne HA -> OK avec jeton côté serveur uniquement
+    f.select(['media_player.spotify']);
+    await f.home.refresh();
+    const ok = await f.home.mediaPicture('media_player.spotify', signal());
+    assert.ok(ok);
+    assert.equal(ok.contentType, 'image/jpeg');
+    assert.deepEqual(new Uint8Array(ok.buffer), jpegBytes);
+    assert.ok(
+      lastFetchUrl.endsWith('/api/media_player_proxy/media_player.spotify?token=secret_ha_token'),
+    );
+    assert.equal(lastFetchHeaders.Authorization, `Bearer ${f.fake.token}`);
+
+    // 3. SSRF hôte bloqué (127.0.0.1 / localhost) ou HTTP externe -> refusé sans requête image
+    for (const badUrl of ['https://127.0.0', 'https://localhost/admin.jpg', 'http://example.com']) {
+      lastFetchUrl = '';
+      mockEntityPicture = badUrl;
+      const blocked = await f.home.mediaPicture('media_player.spotify', signal());
+      assert.equal(blocked, null);
+      assert.ok(lastFetchUrl.includes('/api/states/'));
+    }
+
+    // 4. Type MIME non image -> refusé
+    mockEntityPicture = '/api/media_player_proxy/media_player.spotify?token=secret_ha_token';
+    mockPicType = 'text/html';
+    assert.equal(await f.home.mediaPicture('media_player.spotify', signal()), null);
+
+    // 5. Taille supérieure à 2 Mo -> refusée
+    mockPicType = 'image/png';
+    mockPicBody = new Uint8Array(2 * 1024 * 1024 + 1);
+    assert.equal(await f.home.mediaPicture('media_player.spotify', signal()), null);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

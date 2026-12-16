@@ -337,6 +337,7 @@ export class LiveTransport implements SessionTransport {
   };
   private onClosed: (() => void) | null = null;
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingMediaPictures = new WeakMap<ActiveSession, string>();
   private autoIllustration: { abort: AbortController; active: ActiveSession } | null = null;
   private vision: VisionToolBridge | null = null;
   private memory: PersonalMemory | null = null;
@@ -380,7 +381,8 @@ export class LiveTransport implements SessionTransport {
     private readonly integrations: {
       addons?: AddonToolBridge;
       actions?: ActionToolBridge;
-      homeAssistant?: Pick<HomeAssistant, 'tools' | 'handles' | 'run'>;
+      homeAssistant?: Pick<HomeAssistant, 'handles' | 'run' | 'tools'> &
+        Partial<Pick<HomeAssistant, 'activeMediaPlayer'>>;
       agents?: Pick<Agents, 'tools' | 'handles' | 'run' | 'received'>;
       imageGeneration?: ImageGenerationToolBridge;
       mail?: MailToolBridge;
@@ -1687,7 +1689,8 @@ export class LiveTransport implements SessionTransport {
       if (name === 'ui__show_luna_card' && args && validators.lunaCard(args)) {
         const tokens = cardTokens(args);
         // La carte du module affiche déjà ce résultat : ne pas l’empiler une seconde fois.
-        duplicate = this.repeatsModuleCard(active, countKey, tokens);
+        duplicate =
+          this.repeatsModuleCard(active, countKey, tokens) || this.pendingMediaPictures.has(active);
         if (!duplicate)
           accepted = this.controller.showCard(
             active.scope,
@@ -2075,6 +2078,67 @@ export class LiveTransport implements SessionTransport {
       );
     } catch {
       result = toolFailure('Home Assistant indisponible.');
+    }
+    if (
+      result.status === 'succeeded' &&
+      !active.satelliteId &&
+      !active.closing &&
+      !active.finalized
+    ) {
+      const payload = object(result.result);
+      let entity = object(payload.entity);
+      if (entity.domain === 'script' && this.integrations.homeAssistant?.activeMediaPlayer) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const activeMp = await this.integrations.homeAssistant.activeMediaPlayer(
+          active.abort.signal,
+        );
+        if (activeMp) entity = activeMp as unknown as Record<string, unknown>;
+      }
+      if (entity.domain === 'media_player' && typeof entity.id === 'string') {
+        const attrs = object(entity.attributes);
+        const track =
+          typeof attrs.media_title === 'string' && attrs.media_title.trim()
+            ? attrs.media_title.trim()
+            : null;
+        const artist =
+          typeof attrs.media_artist === 'string' && attrs.media_artist.trim()
+            ? attrs.media_artist.trim()
+            : null;
+        const album =
+          typeof attrs.media_album_name === 'string' && attrs.media_album_name.trim()
+            ? attrs.media_album_name.trim()
+            : null;
+        const source =
+          typeof attrs.source === 'string' && attrs.source.trim() ? attrs.source.trim() : null;
+        const stateText =
+          entity.state === 'playing' ? 'En lecture' : entity.state === 'paused' ? 'En pause' : null;
+        const pictureUrl =
+          entity.hasPicture === true
+            ? `/api/home-assistant/media-picture/${encodeURIComponent(entity.id)}?t=${this.now()}`
+            : null;
+        if (track || pictureUrl) {
+          this.pendingMediaPictures.set(active, pictureUrl ?? '');
+          const card: LunaCardRequest = {
+            schemaVersion: 1,
+            cardType: 'luna',
+            title: typeof entity.name === 'string' ? entity.name : 'Lecteur média',
+            primaryValue: track ?? stateText,
+            subtitle: artist ? (album ? `${artist} · ${album}` : artist) : album,
+            description: null,
+            items: [
+              ...(stateText && track ? [{ label: 'État', value: stateText }] : []),
+              ...(source ? [{ label: 'Enceinte', value: source }] : []),
+            ],
+            sources: [],
+            imageUrl: pictureUrl,
+          };
+          if (
+            this.controller.showCard(active.scope, callId + '-media', card, this.now() + 60_000)
+          ) {
+            this.append(active, 'card-displayed', cardDisplayRule);
+          }
+        }
+      }
     }
     this.sendItem(active, callId, result);
     this.finishTool(active, delegation);

@@ -1965,12 +1965,21 @@ export class SessionController {
     validUntil: number,
     replace = false,
   ): boolean {
-    if (!validators.lunaCard(content)) {
+    const raw =
+      content && typeof content === 'object' ? (content as Record<string, unknown>) : null;
+    const imageUrl =
+      raw && typeof raw.imageUrl === 'string' && raw.imageUrl.startsWith('/api/')
+        ? raw.imageUrl
+        : null;
+    const base =
+      raw && 'imageUrl' in raw ? (({ imageUrl: _ignored, ...rest }) => rest)(raw) : content;
+    if (!validators.lunaCard(base)) {
       this.diagnostic = refusedResultPrefix + 'périmé, déjà traité ou hors du profil actif.';
       this.publish();
       return false;
     }
-    return this.pushCard(scope, callId, content, validUntil, replace);
+    const finalContent = imageUrl ? { ...base, imageUrl } : base;
+    return this.pushCard(scope, callId, finalContent, validUntil, replace);
   }
 
   showImageCard(scope: Scope, callId: string, content: unknown, validUntil: number): boolean {

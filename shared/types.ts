@@ -72,6 +72,8 @@ export interface LunaCardRequest {
   description: string | null;
   items: { label: string; value: string }[];
   sources: string[];
+  /** URL locale proxy ajoutée par le serveur (ex. pochette media_player). */
+  imageUrl?: string | null;
 }
 export interface ImageCard {
   schemaVersion: 1;
