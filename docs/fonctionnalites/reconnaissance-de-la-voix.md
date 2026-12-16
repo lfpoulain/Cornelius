@@ -46,14 +46,14 @@ Relancez Cornelius. Si un élément manque, ouvrez **Membres du foyer → Reconn
 ## Mémoriser une voix
 
 1. Dans **Quand il écoute**, choisissez le mot d’appel « Cornelius ». Ouvrez le miroir, touchez **Activer la voix** si le bouton apparaît et attendez la fin de toute conversation.
-2. Gardez le miroir ouvert. Dans l’administration, dépliez **Membres du foyer → Reconnaissance de la voix**. Si vous venez d’ajouter la personne, **Configurer la voix** ouvre cette section sans lancer de lecture. Sélectionnez **Mémoriser la voix** à côté de son nom pour commencer.
+2. Gardez le miroir ouvert. Dans **Membres du foyer**, ouvrez la fiche de la personne. Elle s’ouvre automatiquement après l’ajout. Dans **Voix au mot d’appel**, sélectionnez **Mémoriser la voix** pour commencer. Si le bouton est indisponible, la fiche indique ce qui manque.
 3. Lisez le texte à voix haute, seul, près du **micro du miroir**. Le compteur vise 20 secondes de parole et trois « Cornelius ». Continuez à lire si des mots manquent. Après 35 secondes de parole, Cornelius essaie de mémoriser la voix même sans les trois appels. La lecture prend fin au bout de deux minutes au maximum.
 
-Pendant cette étape, le mot d’appel ne déclenche aucune conversation. Les micros des satellites ne participent pas à la lecture. Si le miroir perd son micro ou si un autre onglet prend la main, réactivez le micro sur le miroir voulu et recommencez. Une lecture interrompue garde l’ancienne empreinte.
+Pendant cette étape, le mot d’appel ne déclenche aucune conversation. Les micros des satellites ne participent pas à la lecture. Si le miroir perd son micro ou si un autre onglet prend la main, réactivez le micro sur le miroir voulu et recommencez. Une lecture interrompue garde l’ancienne empreinte. Vous pouvez ensuite **Refaire** ou **Oublier** la voix sur cette même fiche, sans modifier le visage.
 
 ## Les deux modes
 
-Dans **Reconnaissance de la voix**, l’option **La voix ouvre, la caméra confirme** détermine quelles données Cornelius peut utiliser quand il reconnaît votre voix. Modifiez cette option entre deux conversations pour qu’elle s’applique dès la suivante.
+Sous les fiches, dans **Reconnaissance de la voix**, l’option **La voix ouvre, la caméra confirme** détermine quelles données Cornelius peut utiliser quand il reconnaît votre voix. Modifiez cette option entre deux conversations pour qu’elle s’applique dès la suivante.
 
 - **Voix seule** (par défaut). Une voix reconnue peut donner accès aux sources, rappels, courriels et commandes réservées à un membre. Un enregistrement de la voix peut tromper ce mode.
 - **La voix ouvre, la caméra confirme.** Cornelius utilise le prénom et le style de la personne. Seules les données du **foyer** sont disponibles tant que la caméra n’a pas confirmé le visage. Cette vérification allume la caméra pendant la conversation. La reconnaissance du visage donne accès aux données sans avoir à redémarrer la conversation. Sans caméra ou sans visage reconnu, la conversation reste au niveau du foyer.

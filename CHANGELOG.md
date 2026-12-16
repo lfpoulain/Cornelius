@@ -8,9 +8,9 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ### V1 en bêta
 
+- **Membres du foyer.** Une seule fiche par personne réunit le visage, la voix au mot d’appel et les liens vers le style et la mémoire. L’ouverture de la fiche ne lance aucun enregistrement.
 - **Personnalisation.** Choisissez directement **Tout le foyer** ou un prénom. Sur la fiche d’une personne, le style du foyer reste consultable en lecture seule et les repères sont séparés des préférences de style.
-
-- **Conversation.** Dans **Personnaliser Cornelius → Tout le foyer → Ce que Cornelius reçoit**, Localive, Grok et Mistral partagent une consigne unique. GPT-Live garde deux consignes pour la voix et les outils. Les personnalisations existantes sont conservées. Les consignes tiennent compte des outils disponibles et distinguent une nouvelle demande de regard d’une question sur une image passée.
+- **Conversation.** Un style personnalisé remplace le ton et la longueur par défaut. Localive reçoit un seul texte et apporte déjà ses règles pour les outils. Une règle supplémentaire est facultative et partagée avec Grok et Mistral. GPT-Live garde deux consignes pour la voix et les tâches déléguées. Les textes personnalisés sont conservés.
 - **Durées.** Cornelius peut calculer l’écart exact entre deux dates et afficher le résultat sur le miroir.
 - **Informations permanentes.** Les modules ont des en-têtes alignés. L’heure du relevé accompagne le titre et les horaires de transport restent en face de leur destination.
 - **Fournisseurs vocaux.** Dans **Modèle de conversation**, choisissez le fournisseur en cliquant sur son logo ou son nom. Le changement reste à valider avec **Utiliser**.

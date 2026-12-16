@@ -4,7 +4,7 @@ Cette page explique comment régler le caractère de Cornelius pour toute la mai
 
 ## Où se trouve le réglage
 
-Dans l’administration, ouvrez **Personnaliser Cornelius**. Depuis **Membres du foyer**, le lien **Personnaliser** ouvre directement les réglages d’une personne. Pour le style commun, choisissez **Personnaliser Cornelius pour le foyer**.
+Dans l’administration, ouvrez **Personnaliser Cornelius**. Dans **Membres du foyer**, ouvrez la fiche de la personne et cliquez sur **Personnaliser**. Pour le style commun, choisissez **Personnaliser Cornelius pour le foyer**.
 
 En haut de la page, sélectionnez **Tout le foyer** pour le style commun ou un **prénom** pour les réglages de cette personne. Une coche indique votre choix. Si vous n’avez pas encore de profil, **Ajouter une personne au foyer** ouvre la rubrique **Membres du foyer**.
 
@@ -12,7 +12,7 @@ Changer de sélection affiche les réglages enregistrés. Pour éviter de perdre
 
 ## Le caractère par défaut
 
-Par défaut, Cornelius parle français avec chaleur et concision. Il peut ponctuer l’échange d’un « mmh » ou d’un « d’accord ». Si une recherche prend du temps, il peut l’annoncer brièvement puis attendre en silence. Il doit recevoir le résultat avant de donner un chiffre ou de confirmer une action.
+Par défaut, Cornelius parle français avec chaleur et concision. Si vous personnalisez le style du foyer ou celui d’une personne, vos préférences remplacent ce ton par défaut. Il peut ponctuer l’échange d’un « mmh » ou d’un « d’accord ». Si une recherche prend du temps, il peut l’annoncer brièvement puis attendre en silence. Il doit recevoir le résultat avant de donner un chiffre ou de confirmer une action.
 
 Cornelius prononce les heures, les dates et les nombres à la française. Il change de langue si vous le lui demandez clairement. Choisissez sa voix dans **Modèle de conversation → Voix de Cornelius**. Avec OpenAI, la voix par défaut est Cedar. Brise et Sillage sont proposées pour le français.
 
@@ -58,16 +58,15 @@ Si une conversation est en cours avec la personne concernée (ou avec n’import
 
 ## Ce que Cornelius reçoit
 
-Pour régler uniquement le ton ou la longueur des réponses, utilisez le style du foyer ou celui d’une personne. Pour modifier le comportement général, choisissez **Tout le foyer** puis dépliez **Ce que Cornelius reçoit**.
+Pour changer le ton, le tutoiement ou la longueur des réponses, utilisez **Style du foyer** ou le style d’une personne. Vous n’avez rien à recopier dans **Ce que Cornelius reçoit**. Cette section permet de lire le texte envoyé et, avec **Tout le foyer**, d’ajuster l’utilisation des outils.
 
-Cornelius adapte automatiquement les champs au fournisseur actif.
-
-- Avec **Localive, Grok ou Mistral**, la **Consigne unique** guide la conversation, le choix des outils et la présentation des résultats. Les trois fournisseurs partagent ce réglage. Vous pouvez écrire « Pour les transports, donne d’abord le prochain départ. Détaille les suivants seulement si je le demande. »
+- Avec **Localive**, le même modèle dialogue et appelle les outils. Cornelius envoie un seul texte avec le style applicable. Localive apporte ses règles pour clarifier une cible, appeler un outil et en attendre le résultat. Si vous avez une préférence supplémentaire, choisissez **Ajouter une règle pour les outils**. Par exemple, « Pour un trajet, vérifie aussi les perturbations. » Pour revenir au fonctionnement habituel, cliquez sur **Retirer la règle**, puis **Enregistrer**.
+- Avec **Grok et Mistral**, la **Consigne pour les outils** contient des indications par défaut. Une règle personnalisée est partagée avec Localive.
 - Avec **GPT-Live** et les serveurs Live à délégation, la **Consigne de conversation** guide la voix. La **Consigne de recherche et d’action** guide le second modèle, qui consulte les outils et renvoie le résultat à la voix.
 
-Les deux modes gardent leurs propres textes. Lors de la mise à jour, Cornelius reprend vos anciennes consignes personnalisées dans le champ unique, dans l’ordre conversation puis actions. Si vous aviez écrit des instructions pour deux modèles, relisez ce champ pour retirer les éventuels doublons.
+Les deux modes gardent leurs propres textes. Lors de la mise à jour, Cornelius reprend vos anciennes consignes personnalisées dans la consigne pour les outils, dans l’ordre conversation puis actions. Si vous aviez écrit des instructions pour deux modèles, relisez ce champ pour retirer les éventuels doublons.
 
-**Rétablir par défaut** ou vider un champ puis **Enregistrer** réactive le texte fourni par Cornelius et ses futures mises à jour. Le style, les repères personnels et les consignes de l’autre mode restent en place. **Annuler** abandonne les changements en attente.
+Pour les champs avec un texte par défaut, cliquez sur **Rétablir par défaut** puis **Enregistrer** pour retrouver le texte fourni par Cornelius et ses futures mises à jour. Le style, les repères personnels et les consignes de l’autre mode restent en place. **Annuler** abandonne les changements en attente.
 
 L’aperçu montre ce que le miroir envoie pour le profil sélectionné, avec les consignes enregistrées et les outils autorisés. Cornelius garde le contrôle des autorisations et confirmations. [Localive](fournisseur-vocal.md#utiliser-localive) ajoute ses règles et le contexte du moment. La reconnaissance d’une personne et les résultats des outils peuvent ensuite modifier le contexte.
 

@@ -54,7 +54,8 @@ export const sections = [
     icon: Users,
     group: 'Les personnes',
     label: 'Membres du foyer',
-    description: 'Ajoutez une personne, puis choisissez de mémoriser son visage ou sa voix.',
+    description:
+      'Ajoutez un membre ou ouvrez sa fiche pour choisir comment Cornelius le reconnaît.',
   },
   {
     id: 'memory',

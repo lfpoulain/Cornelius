@@ -1,46 +1,54 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { CircleAlert, Mic, Plus, ScanFace, UserRound } from 'lucide-react';
-import type { Profile } from '../../../shared/types';
+import { ChevronDown, Mic, Plus, ScanFace, UserRound } from 'lucide-react';
+import type { DevicesStatus, MirrorState, Profile } from '../../../shared/types';
 import { duplicateNameMessage, sameNameProfile } from '../../../shared/profile-names';
 import { api } from '../../api';
 import type { RunAction } from './types';
 import { plural } from './format';
 import { Field } from './shared';
-import { useUnsavedChanges } from './unsaved';
-import { requestFaceEnrollment, type FaceBlocker } from './FaceEnrollment';
-import { showVoiceEnrollment } from './VoiceEnrollment';
+import { UnsavedChangesContext, usePersonDrafts, useUnsavedChanges } from './unsaved';
+import { FaceAdvice, FaceEnrollment, faceHref } from './FaceEnrollment';
+import { VoiceEnrollment, VoiceRecognitionSettings } from './VoiceEnrollment';
 import { personHref } from './person-links';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
 import { Alert, AlertDescription } from '../ui/alert';
 
-/** Pourquoi « Mémoriser le visage … maintenant » est indisponible, dit à côté du bouton. */
-const faceBlockerReasons: Record<FaceBlocker, string> = {
-  perception:
-    'Impossible pour l’instant : le service caméra (perception) n’est pas lancé. Relancez Cornelius avec scripts/start.sh (scripts/start.ps1 sous Windows), puis mémorisez le visage plus bas, dans « Reconnaissance des visages ».',
+type ProfilesProps = {
+  state: MirrorState;
+  status: DevicesStatus | null;
+  run: RunAction;
+  onOpenCamera: () => void;
 };
 
-export function Profiles({
+function HouseholdLink() {
+  return (
+    <Button asChild size="sm" variant="ghost">
+      <a href="#personality">Personnaliser Cornelius pour le foyer</a>
+    </Button>
+  );
+}
+
+function NewProfile({
   profiles,
   run,
-  showVoice,
-  faceBlocker = null,
+  recording,
+  confirmChange,
+  onCreated,
 }: {
   profiles: Profile[];
   run: RunAction;
-  showVoice: boolean;
-  /** Ce qui empêche de mémoriser un visage tout de suite (service caméra arrêté…). */
-  faceBlocker?: FaceBlocker | null;
+  recording: boolean;
+  confirmChange: () => boolean;
+  onCreated: (id: string) => void;
 }) {
   const [name, setName] = useState('');
   const [memory, setMemory] = useState(true);
-  // La reconnaissance reste facultative à la création du profil.
-  const [created, setCreated] = useState<string | null>(null);
   const duplicate = sameNameProfile(profiles, name);
   async function add(event: FormEvent) {
     event.preventDefault();
-    if (duplicate) return;
+    if (duplicate || recording || !confirmChange()) return;
     const result: { profile?: Profile } = {};
     const ok = await run('Profil créé.', async () => {
       result.profile = await api.addProfile(name.trim(), memory);
@@ -48,53 +56,17 @@ export function Profiles({
     if (!ok) return;
     setName('');
     setMemory(true);
-    setCreated(result.profile?.id ?? null);
+    if (result.profile) onCreated(result.profile.id);
   }
-  const customize = (
-    <Button asChild variant="outline">
-      <a href="#personality">Personnaliser Cornelius pour le foyer</a>
-    </Button>
-  );
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-2">
-      {profiles.length > 0 && (
-        <Card className="shadow-none">
-          <CardHeader>
-            <CardTitle>
-              {plural(profiles.length, 'profil enregistré', 'profils enregistrés')}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="divide-y">
-            <div className="pb-4">{customize}</div>
-            {profiles.map((profile) => (
-              <ProfileRow
-                profile={profile}
-                profiles={profiles}
-                run={run}
-                key={profile.id}
-                fresh={created === profile.id}
-                faceBlocker={faceBlocker}
-                onFreshDone={() => setCreated(null)}
-                showVoice={showVoice}
-              />
-            ))}
-          </CardContent>
-        </Card>
-      )}
-      <Card className={profiles.length ? 'shadow-none' : 'shadow-none xl:col-span-2'}>
-        <CardHeader>
-          <CardTitle>Une nouvelle personne</CardTitle>
-          <CardDescription>
-            Un prénom suffit. Vous pourrez régler la reconnaissance plus tard.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <form
-            className="space-y-4"
-            onSubmit={(event) => {
-              void add(event);
-            }}
-          >
+    <Card className="shadow-none">
+      <CardHeader>
+        <CardTitle>Une nouvelle personne</CardTitle>
+        <CardDescription>Un prénom suffit. Le visage et la voix sont facultatifs.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <form className="space-y-3" onSubmit={(event) => void add(event)}>
+          <div className="profile-add">
             <Field id="new-profile" label="Prénom ou nom d’affichage">
               <Input
                 id="new-profile"
@@ -113,59 +85,235 @@ export function Profiles({
                 </p>
               )}
             </Field>
-            <label className="flex items-start gap-3 text-sm leading-relaxed">
-              <input
-                type="checkbox"
-                className="mt-1 shrink-0"
-                checked={memory}
-                onChange={(event) => setMemory(event.target.checked)}
-              />
-              <span>
-                Laisser Cornelius retenir des souvenirs pour cette personne (extraits par le
-                fournisseur mémoire choisi après la conversation)
-                <span className="block text-xs text-muted-foreground">
-                  Modifiable à tout moment dans la rubrique Mémoire.
-                </span>
-              </span>
-            </label>
-            <Button disabled={!name.trim() || !!duplicate} type="submit">
+            <Button disabled={recording || !name.trim() || !!duplicate} type="submit">
               <Plus />
               Ajouter au foyer
             </Button>
-          </form>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Le prénom est enregistré sur cet ordinateur. Quand Cornelius reconnaît la personne, il
-            le transmet au fournisseur vocal choisi pour l’appeler par son prénom.
-          </p>
-          {!profiles.length && customize}
-        </CardContent>
-      </Card>
+          </div>
+          <label className="flex items-start gap-3 text-sm leading-relaxed">
+            <input
+              type="checkbox"
+              className="mt-1 shrink-0"
+              checked={memory}
+              onChange={(event) => setMemory(event.target.checked)}
+            />
+            <span>
+              Laisser Cornelius retenir des souvenirs pour cette personne
+              <span className="block text-xs text-muted-foreground">
+                Le fournisseur de mémoire choisi les extrait après la conversation. Vous pouvez
+                changer ce choix dans Mémoire.
+              </span>
+            </span>
+          </label>
+        </form>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Le prénom est enregistré sur cet ordinateur. Quand Cornelius reconnaît la personne, il le
+          transmet au fournisseur vocal choisi pour l’appeler par son prénom.
+        </p>
+        {!profiles.length && <HouseholdLink />}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function Profiles({ state, status, run, onOpenCamera }: ProfilesProps) {
+  const profiles = state.profiles;
+  const perception = status?.perception;
+  const faceId = perception?.enrollingProfileId;
+  const voiceId = perception?.voice?.enrollment?.profileId;
+  const recording = faceId || voiceId;
+  const { register, confirmChange } = usePersonDrafts();
+  const [selected, setSelected] = useState<string | null | undefined>(undefined);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const active =
+    recording || (selected === undefined && profiles.length === 1 ? profiles[0]?.id : selected);
+
+  const [faceTarget, setFaceTarget] = useState(() => location.hash);
+  useEffect(() => {
+    const follow = () => setFaceTarget(location.hash);
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  // Un lien vers un visage ouvre sa fiche, sans activer la caméra.
+  useEffect(() => {
+    if (!faceTarget) return;
+    const match = profiles.find((p) => faceHref(p.id) === faceTarget);
+    if (!match) return;
+    setFaceTarget('');
+    if (!recording && confirmChange()) {
+      setSelected(match.id);
+      setHighlighted(match.id);
+    }
+  }, [faceTarget, confirmChange, profiles, recording]);
+
+  useEffect(() => {
+    if (!highlighted) return;
+    const target = document.getElementById('face-' + highlighted);
+    target?.scrollIntoView({ block: 'center' });
+    target
+      ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+      ?.focus({ preventScroll: true });
+    const timer = setTimeout(() => setHighlighted(null), 4000);
+    return () => clearTimeout(timer);
+  }, [highlighted]);
+
+  useEffect(() => {
+    if (!recording) return;
+    setSelected(recording);
+    document.getElementById('profile-' + recording)?.scrollIntoView({ block: 'start' });
+  }, [recording]);
+
+  const [created, setCreated] = useState<string | null>(null);
+  useEffect(() => {
+    if (!created) return;
+    const row = document.getElementById('profile-' + created);
+    if (row) {
+      row.scrollIntoView({ block: 'center' });
+      row.querySelector('button')?.focus({ preventScroll: true });
+      setCreated(null);
+    }
+  }, [created, profiles]);
+  return (
+    <div className="space-y-5">
+      <NewProfile
+        profiles={profiles}
+        run={run}
+        recording={!!recording}
+        confirmChange={confirmChange}
+        onCreated={(id) => {
+          setSelected(id);
+          setCreated(id);
+          setHighlighted(null);
+        }}
+      />
+      {profiles.length > 0 && (
+        <Card id="face-enrollment" className="shadow-none">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>
+                {plural(profiles.length, 'profil enregistré', 'profils enregistrés')}
+              </CardTitle>
+              <HouseholdLink />
+            </div>
+            <CardDescription>
+              Ouvrez une fiche pour gérer la reconnaissance, le style et la mémoire.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <FaceAdvice profiles={profiles} status={status} onOpenCamera={onOpenCamera} />
+            <UnsavedChangesContext.Provider value={register}>
+              {profiles.map((profile) => {
+                const { id } = profile;
+                const expanded = active === id;
+                return (
+                  <div
+                    key={id}
+                    id={'profile-' + id}
+                    className="profile-row scroll-mt-24"
+                    data-open={expanded}
+                  >
+                    <ProfileSummary
+                      profile={profile}
+                      perception={perception}
+                      expanded={expanded}
+                      onToggle={() => {
+                        if (!confirmChange()) return;
+                        setSelected(expanded ? null : id);
+                        setHighlighted(null);
+                      }}
+                    />
+                    {expanded && (
+                      <ProfileDetails
+                        state={state}
+                        profile={profile}
+                        status={status}
+                        run={run}
+                        highlighted={highlighted === id}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </UnsavedChangesContext.Provider>
+          </CardContent>
+        </Card>
+      )}
+      <VoiceRecognitionSettings state={state} status={status} run={run} />
     </div>
   );
 }
 
-function ProfileRow({
+function ProfileSummary({
   profile,
-  profiles,
-  run,
-  fresh,
-  faceBlocker,
-  onFreshDone,
-  showVoice,
+  perception,
+  expanded,
+  onToggle,
 }: {
   profile: Profile;
-  profiles: Profile[];
-  run: RunAction;
-  /** Personne tout juste ajoutée. */
-  fresh: boolean;
-  faceBlocker: FaceBlocker | null;
-  onFreshDone: () => void;
-  showVoice: boolean;
+  perception?: DevicesStatus['perception'];
+  expanded: boolean;
+  onToggle: () => void;
 }) {
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (fresh) row.current?.scrollIntoView({ block: 'center' });
-  }, [fresh]);
+  const { id } = profile;
+  const faceId = perception?.enrollingProfileId;
+  const voiceId = perception?.voice?.enrollment?.profileId;
+  const face = perception?.enrolledProfileIds.includes(id);
+  const voice = perception?.voice?.voices.some((v) => v.profileId === id);
+  return (
+    <button
+      className="profile-summary"
+      type="button"
+      aria-expanded={expanded}
+      aria-label={'Gérer ' + profile.name}
+      aria-describedby={'recognition-' + id}
+      disabled={!!(faceId || voiceId)}
+      onClick={onToggle}
+    >
+      <span className="profile-avatar">
+        <UserRound aria-hidden="true" />
+      </span>
+      <strong>{profile.name}</strong>
+      <span className="profile-states" id={'recognition-' + id}>
+        <span data-ready={!!face}>
+          <ScanFace aria-hidden="true" />
+          {faceId === id
+            ? 'Visage en cours…'
+            : face
+              ? 'Visage mémorisé'
+              : perception?.connected
+                ? 'Aucun visage mémorisé'
+                : 'Caméra indisponible'}
+        </span>
+        <span data-ready={!!voice}>
+          <Mic aria-hidden="true" />
+          {voiceId === id
+            ? 'Voix en cours…'
+            : voice
+              ? 'Voix mémorisée'
+              : perception?.connected && perception.voice?.ready
+                ? 'Aucune voix mémorisée'
+                : 'Voix indisponible'}
+        </span>
+      </span>
+      <ChevronDown className="profile-chevron" aria-hidden="true" />
+    </button>
+  );
+}
+
+function ProfileDetails({
+  profile,
+  state,
+  status,
+  run,
+  highlighted,
+}: Omit<ProfilesProps, 'onOpenCamera'> & {
+  profile: Profile;
+  highlighted: boolean;
+}) {
+  const profiles = state.profiles;
+  const faceId = status?.perception.enrollingProfileId;
+  const voiceId = status?.perception.voice?.enrollment?.profileId;
+  const recording = !!(faceId || voiceId);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   // « Supprimer » cède sa place à la confirmation : la ref lui rend le focus à la fermeture.
@@ -183,154 +331,109 @@ function ProfileRow({
       setEditing(false);
   }
   return (
-    <div
-      ref={row}
-      id={'profile-' + profile.id}
-      className={
-        'profile-row space-y-3 py-5 first:pt-0 last:pb-0' +
-        (fresh ? ' -mx-3 rounded-lg bg-primary/5 px-3 last:pb-5' : '')
-      }
-    >
-      <div className="flex items-center gap-3">
-        <span className="flex size-9 items-center justify-center rounded-full bg-secondary text-primary">
-          <UserRound className="size-4" />
-        </span>
-        <strong className="text-sm font-medium">{profile.name}</strong>
-      </div>
-      {fresh && (
-        <div className="space-y-3 rounded-lg border border-primary/30 p-3">
-          <p className="text-sm leading-relaxed">
-            {profile.name} fait partie du foyer.{' '}
-            {showVoice
-              ? 'Vous pouvez mémoriser son visage ou sa voix au mot d’appel.'
-              : 'Vous pouvez maintenant mémoriser son visage devant le miroir.'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {/* Désactivé avec sa raison plutôt qu’un clic qui ne ferait que défiler. */}
-            <Button
-              size="sm"
-              disabled={!!faceBlocker}
-              aria-label={'Mémoriser le visage de ' + profile.name + ' maintenant'}
-              aria-describedby={faceBlocker ? 'face-blocked-' + profile.id : undefined}
-              onClick={() => {
-                onFreshDone();
-                requestFaceEnrollment(profile.id);
-              }}
-            >
-              <ScanFace />
-              Mémoriser le visage
-            </Button>
-            {showVoice && (
-              <Button size="sm" variant="outline" onClick={() => showVoiceEnrollment(profile.id)}>
-                <Mic />
-                Configurer la voix
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={onFreshDone}>
-              Plus tard
-            </Button>
-          </div>
-          {faceBlocker && (
-            <p
-              id={'face-blocked-' + profile.id}
-              className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"
-            >
-              <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
-              <span>{faceBlockerReasons[faceBlocker]}</span>
-            </p>
+    <div className="profile-panel">
+      {(recording || (!editing && !deleting)) && (
+        <div className="profile-methods" data-recording={recording}>
+          {(!voiceId || faceId === profile.id) && (
+            <FaceEnrollment profile={profile} status={status} run={run} highlighted={highlighted} />
+          )}
+          {(!faceId || voiceId === profile.id) && (
+            <VoiceEnrollment profile={profile} state={state} status={status} run={run} />
           )}
         </div>
       )}
-      {editing ? (
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            void save(event);
-          }}
-        >
-          <Field id={'name-' + profile.id} label={`Nouveau nom de ${profile.name}`}>
-            <Input
-              id={'name-' + profile.id}
-              autoFocus
-              autoComplete="off"
-              value={name}
-              aria-invalid={!!duplicate}
-              aria-describedby={duplicate ? 'name-duplicate-' + profile.id : undefined}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={80}
-              required
-            />
-            {duplicate && (
-              <p
-                id={'name-duplicate-' + profile.id}
-                className="text-xs leading-relaxed text-warning"
+      <div hidden={recording}>
+        {editing ? (
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              void save(event);
+            }}
+          >
+            <Field id={'name-' + profile.id} label={`Nouveau nom de ${profile.name}`}>
+              <Input
+                id={'name-' + profile.id}
+                autoFocus
+                autoComplete="off"
+                value={name}
+                aria-invalid={!!duplicate}
+                aria-describedby={duplicate ? 'name-duplicate-' + profile.id : undefined}
+                onChange={(event) => setName(event.target.value)}
+                maxLength={80}
+                required
+              />
+              {duplicate && (
+                <p
+                  id={'name-duplicate-' + profile.id}
+                  className="text-xs leading-relaxed text-warning"
+                >
+                  {duplicateNameMessage(duplicate.name, name)}
+                </p>
+              )}
+            </Field>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                type="submit"
+                disabled={!name.trim() || name.trim() === profile.name || !!duplicate}
               >
-                {duplicateNameMessage(duplicate.name, name)}
-              </p>
-            )}
-          </Field>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              type="submit"
-              disabled={!name.trim() || name.trim() === profile.name || !!duplicate}
-            >
-              Enregistrer
+                Enregistrer
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setEditing(false);
+                  setName(profile.name);
+                }}
+              >
+                Annuler
+              </Button>
+            </div>
+          </form>
+        ) : deleting ? (
+          <DeleteProfile
+            profile={profile}
+            run={run}
+            returnFocusTo={deleteButton}
+            onClose={() => setDeleting(false)}
+          />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <a
+                href={personHref('personality', profile.id)}
+                aria-label={'Personnaliser Cornelius pour ' + profile.name}
+              >
+                Personnaliser
+              </a>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <a href={personHref('memory', profile.id)} aria-label={'Mémoire de ' + profile.name}>
+                Mémoire
+              </a>
             </Button>
             <Button
               variant="ghost"
               size="sm"
-              type="button"
-              onClick={() => {
-                setEditing(false);
-                setName(profile.name);
-              }}
+              aria-label={'Renommer ' + profile.name}
+              onClick={() => setEditing(true)}
             >
-              Annuler
+              Renommer
+            </Button>
+            <Button
+              ref={deleteButton}
+              variant="danger-outline"
+              size="sm"
+              aria-label={'Supprimer ' + profile.name}
+              onClick={() => setDeleting(true)}
+            >
+              Supprimer
             </Button>
           </div>
-        </form>
-      ) : deleting ? (
-        <DeleteProfile
-          profile={profile}
-          run={run}
-          returnFocusTo={deleteButton}
-          onClose={() => setDeleting(false)}
-        />
-      ) : (
-        <div className="flex flex-wrap gap-1">
-          <Button asChild variant="outline" size="sm">
-            <a
-              href={personHref('personality', profile.id)}
-              aria-label={'Personnaliser Cornelius pour ' + profile.name}
-            >
-              Personnaliser
-            </a>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <a href={personHref('memory', profile.id)} aria-label={'Mémoire de ' + profile.name}>
-              Mémoire
-            </a>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={'Renommer ' + profile.name}
-            onClick={() => setEditing(true)}
-          >
-            Renommer
-          </Button>
-          <Button
-            ref={deleteButton}
-            variant="danger-outline"
-            size="sm"
-            aria-label={'Supprimer ' + profile.name}
-            onClick={() => setDeleting(true)}
-          >
-            Supprimer
-          </Button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

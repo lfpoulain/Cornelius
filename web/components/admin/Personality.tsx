@@ -13,8 +13,9 @@ import {
 } from 'lucide-react';
 import type { Profile } from '../../../shared/types';
 import {
-  DEFAULT_DIRECT_GUIDANCE,
+  defaultDirectGuidance,
   DEFAULT_GUIDANCE,
+  DEFAULT_VOICE_STYLE,
   DIRECT_GUIDANCE_MAX_LENGTH,
   GUIDANCE_MAX_LENGTH,
   type HouseholdGuidance,
@@ -286,9 +287,10 @@ function PersonalityForm({
   const contextDirty = personal && context !== saved.personalContext;
   const changedPrompts = personal
     ? 0
-    : guidanceFields(saved.guidance).filter(
+    : guidanceFields(saved.guidance, saved.provider).filter(
         ({ key, value }) =>
-          value !== guidanceFields(guidance).find((field) => field.key === key)?.value,
+          value !==
+          guidanceFields(guidance, saved.provider).find((field) => field.key === key)?.value,
       ).length;
   const dirty = styleDirty || contextDirty || changedPrompts > 0;
   // La barre d’enregistrement garde la sortie de rubrique ; le choix de la personne se verrouille.
@@ -603,15 +605,16 @@ const delegatedFields = [
   },
 ] as const;
 
-function guidanceFields(guidance: HouseholdGuidance) {
+function guidanceFields(guidance: HouseholdGuidance, provider: PersonalityView['provider']) {
   if ('direct' in guidance)
     return [
       {
         key: 'direct' as const,
-        label: 'Consigne unique',
-        description: 'Comment répondre, utiliser les outils et présenter leurs résultats.',
+        label: 'Consigne pour les outils',
+        description:
+          'Quand demander une précision, consulter un module ou confirmer une action. Le ton et la longueur se règlent dans « Style du foyer ».',
         value: guidance.direct,
-        initial: DEFAULT_DIRECT_GUIDANCE,
+        initial: defaultDirectGuidance(provider),
         max: DIRECT_GUIDANCE_MAX_LENGTH,
       },
     ];
@@ -638,6 +641,8 @@ function PromptPreview({
 }) {
   const { prompts } = saved;
   const direct = 'direct' in guidance;
+  const [addingRule, setAddingRule] = useState(false);
+  useEffect(() => setAddingRule(false), [saved]);
   const household = saved.profileId === null;
   const withPreferences = prompts
     .filter((prompt) => prompt.title.startsWith('Avec vos préférences'))
@@ -647,11 +652,13 @@ function PromptPreview({
           candidate.title ===
           prompt.title.replace('Avec vos préférences enregistrées', 'Sans vos préférences'),
       );
+      const common =
+        saved.household || saved.personal
+          ? base?.content.replace(DEFAULT_VOICE_STYLE + '\n', '')
+          : base?.content;
       const added =
-        base && prompt.content.startsWith(base.content)
-          ? prompt.content.slice(base.content.length)
-          : null;
-      return { ...prompt, base: added === null ? prompt.content : base!.content, added };
+        common && prompt.content.startsWith(common) ? prompt.content.slice(common.length) : null;
+      return { ...prompt, base: added === null ? prompt.content : common!, added };
     });
   const entries = withPreferences.length
     ? withPreferences
@@ -662,7 +669,7 @@ function PromptPreview({
       description={
         household
           ? direct
-            ? 'Modifier la consigne unique ou lire le texte envoyé.'
+            ? 'Consulter le texte envoyé et ajuster l’utilisation des outils.'
             : 'Modifier les consignes de conversation et d’action ou lire les textes envoyés.'
           : 'Lire les consignes enregistrées pour cette personne.'
       }
@@ -675,64 +682,103 @@ function PromptPreview({
             ? voiceProviderLabel(saved.provider) +
               ' utilise un seul modèle pour la conversation et les outils.' +
               (saved.provider === 'localive'
-                ? ' Localive ajoute ses règles et le contexte du moment.'
+                ? ' Le style est déjà inclus. Localive sait quand appeler les outils et attendre leur résultat.'
                 : '')
             : 'Le modèle vocal dialogue avec vous. Un second modèle reçoit les recherches et les actions qui lui sont confiées.'}
         </p>
         {household ? (
           <>
-            <p className="text-sm text-muted-foreground">
-              Les réglages des deux modes sont conservés séparément. Évitez les clés et les
-              informations privées dans les consignes. Cornelius garde le contrôle des
-              autorisations.
-            </p>
-            {guidanceFields(guidance).map(({ key, label, description, value, initial, max }) => {
-              const id = 'guidance-' + key;
-              const update = (value: string) => onChange({ ...guidance, [key]: value });
-              return (
-                <div key={key} className="border-t pt-4">
-                  <TextBlock
-                    id={id}
-                    label={label}
-                    description={description}
-                    action={
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        aria-label={'Rétablir la ' + label.toLowerCase()}
-                        disabled={saving || value === initial}
-                        onClick={() => update(initial)}
-                      >
-                        Rétablir par défaut
-                      </Button>
-                    }
-                    footer={
-                      <Counter
-                        length={value.length}
-                        max={max}
-                        hint={
-                          !value.trim()
-                            ? 'Le texte par défaut sera rétabli à l’enregistrement.'
-                            : value === initial
-                              ? 'Texte par défaut'
-                              : 'Texte personnalisé'
-                        }
-                      />
-                    }
-                  >
-                    <Textarea
+            {saved.provider !== 'localive' && (
+              <p className="text-sm text-muted-foreground">
+                Les réglages des deux modes sont conservés séparément. Évitez les clés et les
+                informations privées dans les consignes. Cornelius garde le contrôle des
+                autorisations.
+              </p>
+            )}
+            {guidanceFields(guidance, saved.provider).map(
+              ({ key, label, description, value, initial, max }) => {
+                if (
+                  key === 'direct' &&
+                  !initial &&
+                  !value &&
+                  !addingRule &&
+                  'direct' in saved.guidance &&
+                  !saved.guidance.direct
+                ) {
+                  return (
+                    <Button
+                      key={key}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setAddingRule(true)}
+                    >
+                      <Plus />
+                      Ajouter une règle pour les outils
+                    </Button>
+                  );
+                }
+                const id = 'guidance-' + key;
+                const update = (value: string) => onChange({ ...guidance, [key]: value });
+                return (
+                  <div key={key} className="border-t pt-4">
+                    <TextBlock
                       id={id}
-                      disabled={saving}
-                      rows={4}
-                      maxLength={max}
-                      value={value}
-                      onChange={(event) => update(event.target.value)}
-                    />
-                  </TextBlock>
-                </div>
-              );
-            })}
+                      label={label}
+                      description={
+                        initial
+                          ? description
+                          : 'Facultatif. Indiquez une préférence pour un module, par exemple « Pour un trajet, vérifie aussi les perturbations ». Cette règle vaut aussi pour Grok et Mistral. N’y mettez aucune clé.'
+                      }
+                      action={
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label={
+                            initial
+                              ? 'Rétablir la ' + label.toLowerCase()
+                              : 'Retirer la règle pour les outils'
+                          }
+                          disabled={saving || (value === initial && !addingRule)}
+                          onClick={() => {
+                            update(initial);
+                            setAddingRule(false);
+                          }}
+                        >
+                          {initial ? 'Rétablir par défaut' : 'Retirer la règle'}
+                        </Button>
+                      }
+                      footer={
+                        <Counter
+                          length={value.length}
+                          max={max}
+                          hint={
+                            !initial && !value.trim()
+                              ? 'Aucune règle ajoutée'
+                              : !value.trim()
+                                ? 'Le texte par défaut sera rétabli à l’enregistrement.'
+                                : value === initial
+                                  ? 'Texte par défaut'
+                                  : 'Texte personnalisé'
+                          }
+                        />
+                      }
+                    >
+                      <Textarea
+                        id={id}
+                        disabled={saving}
+                        autoFocus={addingRule}
+                        rows={4}
+                        maxLength={max}
+                        value={value}
+                        onChange={(event) => update(event.target.value)}
+                      />
+                    </TextBlock>
+                  </div>
+                );
+              },
+            )}
           </>
         ) : (
           <p className="text-sm text-muted-foreground">

@@ -16,3 +16,9 @@ export async function login(page: Page, path = '/admin') {
   await page.getByLabel('Mot de passe administrateur').fill(adminPassword);
   await page.getByRole('button', { name: 'Ouvrir cet espace' }).click();
 }
+
+/** La fiche est déjà ouverte s’il n’y a qu’une personne. */
+export async function openMember(page: Page, name: string) {
+  const button = page.getByRole('button', { name: 'Gérer ' + name, exact: true });
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+}

@@ -1634,27 +1634,128 @@
   visibility: hidden;
 }
 
-/* Enregistrement des visages */
-.admin-faces {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.admin-faces > li {
-  display: flex;
-  flex-direction: column;
+/* Membres du foyer */
+.profile-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: 12px;
-  padding: 14px 16px;
+}
+.profile-add > button {
+  margin-top: 22px;
+}
+.profile-row {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
 }
-.admin-faces-row {
-  display: flex;
-  flex-wrap: wrap;
+.profile-row[data-open='true'] {
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--border));
+}
+.profile-summary {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.8fr) auto;
   align-items: center;
-  justify-content: space-between;
+  text-align: left;
+  border-radius: inherit;
+  padding: 14px 16px;
+  gap: 12px;
+  font-size: 15px;
+}
+.profile-summary:not(:disabled):hover {
+  background: var(--secondary);
+  cursor: pointer;
+}
+.profile-avatar,
+.profile-recognition h3,
+.profile-states > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.profile-avatar {
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  color: var(--primary);
+  background: var(--secondary);
+  border-radius: 50%;
+}
+.profile-summary svg,
+.profile-recognition h3 svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.profile-states {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  color: var(--muted-foreground);
+  font-size: 13px;
+  gap: 8px;
+}
+.profile-states [data-ready='true'],
+.profile-recognition h3 svg {
+  color: var(--primary);
+}
+.profile-summary[aria-expanded='true'] .profile-chevron {
+  transform: rotate(180deg);
+}
+.profile-panel {
+  padding: 0 16px 16px;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile-methods {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.profile-methods[data-recording='true'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile-recognition {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 16px;
+  background: color-mix(in srgb, var(--secondary) 60%, transparent);
+}
+.profile-recognition h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .profile-summary {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px;
+  }
+  .profile-states {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 12px;
+  }
+  .profile-add,
+  .profile-methods {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profile-add > button {
+    margin-top: 0;
+  }
+  .profile-panel {
+    padding: 0 10px 12px;
+  }
+  .profile-recognition {
+    padding: 12px;
+  }
+}
+
+/* Enregistrement des visages */
 .admin-enroll {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);

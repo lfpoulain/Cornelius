@@ -12,11 +12,16 @@ export interface ConversationGuidance {
 export type HouseholdGuidance = ConversationGuidance | { direct: string };
 
 /** Un champ vide suit le texte livré avec la version installée. */
+export const DEFAULT_VOICE_STYLE = 'Parle avec chaleur et concision.';
 export const DEFAULT_DIRECT_GUIDANCE =
-  'Réponds en français de France, avec chaleur. Commence par l’essentiel. Si plusieurs sujets sont possibles, pose une seule question pour préciser la demande. Appelle directement l’outil utile, puis donne le résultat en une ou deux phrases. En cas d’échec, indique ce qui manque.';
+  'Si plusieurs cibles sont possibles, demande laquelle avant d’agir. Utilise le module adapté à la demande. Attends son résultat avant de confirmer une action. En cas d’échec, indique ce qui manque.';
+/** Localive fournit ses propres règles d’appel, de clarification et de confirmation. */
+export function defaultDirectGuidance(provider?: VoiceProvider): string {
+  return provider === 'localive' ? '' : DEFAULT_DIRECT_GUIDANCE;
+}
 export const DEFAULT_GUIDANCE: ConversationGuidance = {
   conversation:
-    'Parle en français de France, avec chaleur et concision. Commence par la réponse utile. Si « ça » ou « en » peut désigner deux sujets, demande une précision avant de déléguer.',
+    'Commence par la réponse utile. Si « ça » ou « en » peut désigner deux sujets, demande une précision avant de déléguer.',
   actions:
     'Appelle directement l’outil utile. Rends à la voix un résumé court, prêt à dire, avec le résultat en premier. En cas d’échec, indique ce qui manque.',
 };

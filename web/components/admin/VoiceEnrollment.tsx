@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, CircleAlert, Mic, RotateCcw, Trash2 } from 'lucide-react';
-import type { DevicesStatus, MirrorState } from '../../../shared/types';
+import type { DevicesStatus, MirrorState, Profile } from '../../../shared/types';
 import { api } from '../../api';
 import type { RunAction } from './types';
 import { formatWhen, isSessionActive, parseDecimal, plural } from './format';
@@ -25,31 +25,218 @@ const READING = [
   'Cornelius, merci.',
 ];
 
-/** Le raccourci de création montre le bouton concerné ou les prérequis, sans lancer la lecture. */
-export function showVoiceEnrollment(profileId: string) {
-  const section = document.getElementById('voice-enrollment')?.closest('details');
-  if (!section) return;
-  section.open = true;
-  const button = document.getElementById('voice-enroll-' + profileId);
-  const target = button?.matches(':enabled') ? button : section.querySelector('summary');
-  target?.focus({ preventScroll: true });
-  target?.scrollIntoView({ block: 'center' });
-}
-
-/** Reconnaissance du locuteur : chaque personne lit le texte devant le miroir. */
-export function VoiceEnrollment({
-  state,
-  status,
-  run,
-}: {
+type VoiceProps = {
   state: MirrorState;
   status: DevicesStatus | null;
   run: RunAction;
-}) {
+};
+
+function voiceBlockReason(state: MirrorState, status: DevicesStatus | null) {
+  const voice = status?.perception.voice;
+  if (!status) return 'Vérification du micro…';
+  if (!voice) return 'La reconnaissance de la voix n’est pas installée sur ce miroir.';
+  if (!status.perception.connected) return 'Relancez Cornelius pour rétablir l’écoute locale.';
+  if (!voice.ready) return voice.detail || 'Chargement de la reconnaissance vocale…';
+  if (!state.wakeWord.enabled)
+    return 'Dans « Quand il écoute », choisissez « Cornelius » pour que le micro écoute le mot d’appel.';
+  if (!state.wakeWord.ready)
+    return state.wakeWord.detail || 'Terminez l’installation du mot d’appel dans Mise en route.';
+  if (state.openaiBlocked) return 'L’écoute est suspendue pendant le blocage des services IA.';
+  if (!state.browserConnected || !state.browserAudioReady)
+    return 'Ouvrez le miroir et touchez « Activer la voix » pour autoriser son micro.';
+  if (isSessionActive(state))
+    return 'Attendez la fin de la conversation avant de mémoriser une voix.';
+  return null;
+}
+
+function VoiceHelp({
+  state,
+  status,
+  reason,
+  id,
+}: Omit<VoiceProps, 'run'> & { reason: string; id?: string }) {
+  const voice = status?.perception.voice;
+  const wake = voice?.ready && status?.perception.connected && !state.wakeWord.enabled;
+  const setup =
+    status &&
+    (!status.perception.connected ||
+      (voice?.ready &&
+        (!state.wakeWord.ready ||
+          state.openaiBlocked ||
+          !state.browserConnected ||
+          !state.browserAudioReady)));
+  return (
+    <div id={id} role="status" className="space-y-1 text-sm wrap-anywhere">
+      <p className="text-warning">{reason}</p>
+      {(wake || setup) && (
+        <a className="underline underline-offset-4" href={wake ? '#voice' : '#start'}>
+          {wake ? 'Quand il écoute' : 'Voir la mise en route'}
+        </a>
+      )}
+    </div>
+  );
+}
+
+export function VoiceEnrollment({
+  profile,
+  state,
+  status,
+  run,
+}: VoiceProps & { profile: Profile }) {
+  const [forgetting, setForgetting] = useState(false);
+  const voice = status?.perception.voice;
+  const reason = voiceBlockReason(state, status);
+  const enrolling = voice?.enrollment;
+  const blocked = !!reason || !!enrolling || !!status?.perception.enrollingProfileId;
+  const entry = voice?.voices.find((item) => item.profileId === profile.id);
+  const result = !enrolling && voice?.result?.profileId === profile.id ? voice.result : null;
+  // « Cornelius » encore attendus : la lecture continue après les 20 s de parole sans eux.
+  const missingWakes = enrolling
+    ? Math.max(0, (enrolling.requiredWakes ?? 0) - (enrolling.wakes ?? 0))
+    : 0;
+  if (enrolling?.profileId === profile.id)
+    return (
+      <div className="space-y-3 rounded-lg border p-4" aria-live="polite">
+        <p className="font-medium">
+          {profile.name}, lisez ce texte à voix haute, à votre rythme, près du miroir.
+        </p>
+        <blockquote className="space-y-1 border-l-4 pl-4 text-lg leading-relaxed">
+          {READING.map((line) => (
+            <p key={line}>{line.replace('{name}', profile.name)}</p>
+          ))}
+        </blockquote>
+        <p className="text-sm text-muted-foreground">
+          Vous avez parlé {Math.min(enrolling.speechSeconds, enrolling.requiredSeconds)} s sur{' '}
+          {enrolling.requiredSeconds} s
+          {enrolling.requiredWakes
+            ? ` · « Cornelius » entendu ${Math.min(enrolling.wakes ?? 0, enrolling.requiredWakes)} sur ${enrolling.requiredWakes}`
+            : ''}
+          .{' '}
+          {missingWakes > 0 && enrolling.speechSeconds >= enrolling.requiredSeconds
+            ? `Dites encore « Cornelius »${missingWakes > 1 ? ` (${missingWakes} fois)` : ''}, seul, près du miroir, ou continuez à relire le texte.`
+            : 'Relisez le texte si la barre n’est pas pleine.'}
+        </p>
+        {/* Pleine seulement quand les deux conditions sont remplies : parole et « Cornelius ». */}
+        <progress
+          aria-label="Progression de la lecture"
+          className="h-2 w-full"
+          max={enrolling.requiredSeconds + (enrolling.requiredWakes ?? 0)}
+          value={
+            Math.min(enrolling.speechSeconds, enrolling.requiredSeconds) +
+            Math.min(enrolling.wakes ?? 0, enrolling.requiredWakes ?? 0)
+          }
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void run('Enregistrement annulé.', () => api.cancelVoiceEnrollment())}
+        >
+          Annuler
+        </Button>
+      </div>
+    );
+  return (
+    <section className="profile-recognition" aria-label={'Voix de ' + profile.name}>
+      <h3>
+        <Mic aria-hidden="true" />
+        Voix au mot d’appel
+      </h3>
+      <p className="text-sm">
+        {entry
+          ? 'Voix mémorisée · ' + formatWhen(entry.enrolledAt)
+          : 'Pour reconnaître qui dit « Cornelius », le miroir vous fera lire un texte d’environ 30 secondes.'}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        L’empreinte reste sur cet ordinateur. Une fois la conversation ouverte, le micro peut aussi
+        capter les autres voix.
+      </p>
+      {reason && (
+        <VoiceHelp
+          id={'voice-blocked-' + profile.id}
+          state={state}
+          status={status}
+          reason={reason}
+        />
+      )}
+      {result && (!result.ok || entry) && (
+        <Alert role="status">
+          <AlertDescription>
+            <p className="flex items-start gap-2">
+              {result.ok ? (
+                <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+              ) : (
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+              )}
+              {result.message}
+              {result.ok && ' Dites « Cornelius » pour vérifier qu’elle est bien reconnue.'}
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+      {voice && (
+        <div className="mt-auto flex flex-wrap gap-2">
+          {entry ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={blocked}
+                aria-describedby={reason ? 'voice-blocked-' + profile.id : undefined}
+                aria-label={'Refaire la voix de ' + profile.name}
+                title="Remplace la voix mémorisée par une nouvelle lecture du texte."
+                onClick={() =>
+                  void run('Lecture du texte lancée.', () => api.enrollVoice(profile.id))
+                }
+              >
+                <RotateCcw />
+                Refaire
+              </Button>
+              <Button
+                size="sm"
+                variant="danger-outline"
+                aria-label={'Oublier la voix de ' + profile.name}
+                onClick={() => setForgetting(true)}
+              >
+                <Trash2 />
+                Oublier
+              </Button>
+            </>
+          ) : (
+            <Button
+              id={'voice-enroll-' + profile.id}
+              size="sm"
+              disabled={blocked}
+              aria-describedby={reason ? 'voice-blocked-' + profile.id : undefined}
+              aria-label={'Mémoriser la voix de ' + profile.name}
+              onClick={() =>
+                void run('Lecture du texte lancée.', () => api.enrollVoice(profile.id))
+              }
+            >
+              Mémoriser la voix
+            </Button>
+          )}
+        </div>
+      )}
+      {forgetting && (
+        <ConfirmAction
+          message={`Oublier la voix de ${profile.name} ? Cornelius ne la reconnaîtra plus avant une nouvelle lecture du texte.`}
+          confirmLabel="Oublier la voix"
+          onCancel={() => setForgetting(false)}
+          onConfirm={() => {
+            void run('Voix oubliée.', () => api.forgetVoice(profile.id)).then(() =>
+              setForgetting(false),
+            );
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+export function VoiceRecognitionSettings({ state, status, run }: VoiceProps) {
   const voice = status?.perception.voice;
   const [threshold, setThreshold] = useState('');
   const [margin, setMargin] = useState('');
-  const [forgetting, setForgetting] = useState<string | null>(null);
   useEffect(() => {
     if (voice) {
       setThreshold(String(voice.threshold));
@@ -57,208 +244,33 @@ export function VoiceEnrollment({
     }
   }, [voice?.threshold, voice?.margin]);
   if (!voice) return null; // Serveur sans la reconnaissance de la voix.
-  const reason = !status?.perception.connected
-    ? 'Relancez Cornelius pour rétablir l’écoute locale.'
-    : !voice.ready
-      ? (voice.detail ?? 'Chargement de la reconnaissance vocale…')
-      : !state.wakeWord.enabled
-        ? 'Dans « Quand il écoute », choisissez « Cornelius » pour que le micro écoute le mot d’appel.'
-        : !state.wakeWord.ready
-          ? state.wakeWord.detail || 'Terminez l’installation du mot d’appel dans Mise en route.'
-          : state.openaiBlocked
-            ? 'L’écoute est suspendue pendant le blocage des services IA.'
-            : !state.browserConnected || !state.browserAudioReady
-              ? 'Ouvrez le miroir et touchez « Activer la voix » pour autoriser son micro.'
-              : isSessionActive(state)
-                ? 'Attendez la fin de la conversation avant de mémoriser une voix.'
-                : !state.profiles.length
-                  ? 'Ajoutez d’abord une personne au foyer.'
-                  : null;
+  const reason = voiceBlockReason(state, status);
   const score = parseDecimal(threshold);
   const gap = parseDecimal(margin);
   const valid =
     score !== null && score >= 0.2 && score <= 0.9 && gap !== null && gap >= 0 && gap <= 0.5;
   const name = (id: string | null) =>
     (id && state.profiles.find((profile) => profile.id === id)?.name) || '—';
-  const enrolling = voice.enrollment;
-  const result = !enrolling ? voice.result : null;
-  // « Cornelius » encore attendus : la lecture continue après les 20 s de parole sans eux.
-  const missingWakes = enrolling
-    ? Math.max(0, (enrolling.requiredWakes ?? 0) - (enrolling.wakes ?? 0))
-    : 0;
-  const enrolled = new Map(voice.voices.map((entry) => [entry.profileId, entry]));
-
   return (
     <CollapsibleSection
       title="Reconnaissance de la voix"
       icon={Mic}
-      defaultOpen={!!enrolling}
+      defaultOpen={false}
       description={
         voice.voices.length
           ? plural(voice.voices.length, 'voix mémorisée', 'voix mémorisées') +
             (voice.cameraConfirms ? ' · confirmation par le visage' : ' · voix seule')
-          : 'Facultatif · pour savoir qui dit « Cornelius »'
+          : 'Confirmation par la caméra et réglages avancés du foyer'
       }
     >
       <div id="voice-enrollment" className="min-w-0 space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Lisez un court texte pour que Cornelius reconnaisse votre voix au réveil. L’empreinte
-          reste sur cet ordinateur. Une fois la conversation ouverte, le micro peut aussi capter les
-          personnes autour de vous.
-        </p>
-        {reason && !enrolling && (
-          <Alert role="status">
-            <AlertDescription className="min-w-0 wrap-anywhere">
-              <p>{reason}</p>
-              {(!status?.perception.connected ||
-                (voice.ready &&
-                  (!state.wakeWord.enabled ||
-                    !state.wakeWord.ready ||
-                    state.openaiBlocked ||
-                    !state.browserConnected ||
-                    !state.browserAudioReady))) && (
-                <a
-                  className="underline underline-offset-4"
-                  href={
-                    status?.perception.connected && !state.wakeWord.enabled ? '#voice' : '#start'
-                  }
-                >
-                  {status?.perception.connected && !state.wakeWord.enabled
-                    ? 'Quand il écoute'
-                    : 'Voir la mise en route'}
-                </a>
-              )}
-            </AlertDescription>
-          </Alert>
+        {!state.profiles.length && reason && (
+          <VoiceHelp state={state} status={status} reason={reason} />
         )}
-        {enrolling && (
-          <div className="space-y-3 rounded-lg border p-4" aria-live="polite">
-            <p className="font-medium">
-              {name(enrolling.profileId)}, lisez ce texte à voix haute, à votre rythme, près du
-              miroir :
-            </p>
-            <blockquote className="space-y-1 border-l-4 pl-4 text-lg leading-relaxed">
-              {READING.map((line) => (
-                <p key={line}>{line.replace('{name}', name(enrolling.profileId))}</p>
-              ))}
-            </blockquote>
-            <p className="text-sm text-muted-foreground">
-              Parole entendue : {Math.min(enrolling.speechSeconds, enrolling.requiredSeconds)} s sur{' '}
-              {enrolling.requiredSeconds} s
-              {enrolling.requiredWakes
-                ? ` · « Cornelius » entendus : ${Math.min(enrolling.wakes ?? 0, enrolling.requiredWakes)} sur ${enrolling.requiredWakes}`
-                : ''}
-              .{' '}
-              {missingWakes > 0 && enrolling.speechSeconds >= enrolling.requiredSeconds
-                ? `Assez de parole : dites encore « Cornelius »${missingWakes > 1 ? ` (${missingWakes} fois)` : ''}, seul, près du miroir, ou continuez à relire le texte.`
-                : 'Relisez le texte si la barre n’est pas pleine.'}
-            </p>
-            {/* Pleine seulement quand les deux conditions sont remplies : parole et « Cornelius ». */}
-            <progress
-              className="h-2 w-full"
-              max={enrolling.requiredSeconds + (enrolling.requiredWakes ?? 0)}
-              value={
-                Math.min(enrolling.speechSeconds, enrolling.requiredSeconds) +
-                Math.min(enrolling.wakes ?? 0, enrolling.requiredWakes ?? 0)
-              }
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void run('Enregistrement annulé.', () => api.cancelVoiceEnrollment())}
-            >
-              Annuler
-            </Button>
-          </div>
+        {state.profiles.length > 0 && !voice.ready && (
+          <p className="text-sm text-muted-foreground">{reason}</p>
         )}
-
-        {result && state.profiles.some((profile) => profile.id === result.profileId) && (
-          <Alert role="status">
-            <AlertDescription>
-              <p className="flex items-start gap-2">
-                {result.ok ? (
-                  <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                ) : (
-                  <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-                )}
-                {name(result.profileId)} : {result.message}
-                {result.ok && ' Dites « Cornelius » pour vérifier qu’elle est bien reconnue.'}
-              </p>
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {(voice.ready || enrolled.size > 0) && state.profiles.length > 0 && (
-          <ul className="divide-y rounded-lg border">
-            {state.profiles.map((profile) => {
-              const entry = enrolled.get(profile.id);
-              return (
-                <li key={profile.id} className="flex flex-wrap items-center gap-3 p-3">
-                  <span className="min-w-32 font-medium">{profile.name}</span>
-                  <span className="flex-1 text-sm text-muted-foreground">
-                    {entry
-                      ? `Voix mémorisée ${formatWhen(entry.enrolledAt)} (${entry.templates} empreintes)`
-                      : 'Aucune voix mémorisée'}
-                  </span>
-                  {entry ? (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={!!reason || !!enrolling}
-                        aria-label={'Refaire la voix de ' + profile.name}
-                        title="Remplace la voix mémorisée par une nouvelle lecture du texte."
-                        onClick={() =>
-                          void run('Lecture du texte lancée.', () => api.enrollVoice(profile.id))
-                        }
-                      >
-                        <RotateCcw />
-                        Refaire
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="danger-outline"
-                        disabled={enrolling?.profileId === profile.id}
-                        aria-label={'Oublier la voix de ' + profile.name}
-                        onClick={() => setForgetting(profile.id)}
-                      >
-                        <Trash2 />
-                        Oublier
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      id={'voice-enroll-' + profile.id}
-                      size="sm"
-                      disabled={!!reason || !!enrolling}
-                      aria-label={'Mémoriser la voix de ' + profile.name}
-                      onClick={() =>
-                        void run('Lecture du texte lancée.', () => api.enrollVoice(profile.id))
-                      }
-                    >
-                      <Mic />
-                      Mémoriser la voix
-                    </Button>
-                  )}
-                  {forgetting === profile.id && (
-                    <ConfirmAction
-                      message={`Oublier la voix de ${profile.name} ? Cornelius ne la reconnaîtra plus avant une nouvelle lecture du texte.`}
-                      confirmLabel="Oublier la voix"
-                      onCancel={() => setForgetting(null)}
-                      onConfirm={() => {
-                        void run('Voix oubliée.', () => api.forgetVoice(profile.id)).then(() =>
-                          setForgetting(null),
-                        );
-                      }}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
-        {(voice.ready || enrolled.size > 0) && (
+        {(voice.ready || voice.voices.length > 0) && (
           <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
             <div className="space-y-1">
               <Label htmlFor="voice-camera-confirms">La voix ouvre, la caméra confirme</Label>

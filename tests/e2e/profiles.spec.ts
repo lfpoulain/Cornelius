@@ -5,8 +5,9 @@ import type {
   EnrollmentResult,
   Profile,
   StateEvent,
+  VoiceRecognitionStatus,
 } from '../../shared/types';
-import { login, origin, screenshots } from './env';
+import { login, openMember, origin, screenshots } from './env';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
@@ -173,6 +174,7 @@ test('en veille vocale, seul un enregistrement ou un test demandé réveille la 
       });
     });
     await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
+    await openMember(page, 'Lou veille');
     const enroll = page.getByRole('button', {
       name: 'Mémoriser le visage de Lou veille',
       exact: true,
@@ -231,6 +233,7 @@ test('un visage n’est annoncé mémorisé que si le serveur l’a enregistré'
   const robin = await createProfile(page, 'Robin visage');
   camera.face(camille.id);
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
+  await openMember(page, 'Camille visage');
   const camilleFace = page.locator('#face-' + camille.id);
   const card = page.locator('#face-enrollment');
   await expect(camilleFace.getByText(/^Visage mémorisé/)).toBeVisible();
@@ -266,6 +269,7 @@ test('un visage n’est annoncé mémorisé que si le serveur l’a enregistré'
     ),
   ).toBeVisible();
 
+  await openMember(page, 'Robin visage');
   // Premier enregistrement refusé : il ne disparaît plus sans un mot.
   await page
     .locator('#face-' + robin.id)
@@ -280,7 +284,7 @@ test('un visage n’est annoncé mémorisé que si le serveur l’a enregistré'
   await expect(card.getByText(/ne montraient pas toutes la même personne/)).toBeVisible();
   await expect(card.getByText(/reste actif/)).toHaveCount(0);
   await expect(
-    page.locator('#face-' + robin.id).getByText('Aucun visage mémorisé', { exact: true }),
+    page.locator('#profile-' + robin.id).getByText('Aucun visage mémorisé', { exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -293,7 +297,7 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   await login(page);
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const memoryConsent = page.getByLabel(
-    'Laisser Cornelius retenir des souvenirs pour cette personne (extraits par le fournisseur mémoire choisi après la conversation)',
+    'Laisser Cornelius retenir des souvenirs pour cette personne',
   );
   await expect(memoryConsent).toBeChecked();
   await expect(page.getByText(/Ni souvenir ni service externe/)).toHaveCount(0);
@@ -301,6 +305,7 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   await memoryConsent.uncheck();
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   await expect(page.getByText('Profil créé.', { exact: true })).toBeVisible();
+  await page.screenshot({ path: screenshots + '/profiles-overview.png', fullPage: true });
   // Le formulaire revient à son état par défaut : souvenirs autorisés.
   await expect(memoryConsent).toBeChecked();
   const profiles = (await (await page.request.get('/api/admin/profiles')).json()) as Profile[];
@@ -323,6 +328,10 @@ test('nouvelle personne : souvenirs autorisés ou non, et nom déjà pris refus�
   await row.getByRole('button', { name: 'Renommer Élise foyer M.', exact: true }).click();
   await row.getByLabel('Nouveau nom de Élise foyer M.').fill('ELISE foyer');
   await expect(row.getByText(/« Élise foyer » fait déjà partie du foyer/)).toBeVisible();
+  // Une autre fiche ne doit pas faire perdre le brouillon de renommage.
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await page.getByRole('button', { name: 'Gérer Élise foyer', exact: true }).click();
+  await expect(row.getByLabel('Nouveau nom de Élise foyer M.')).toHaveValue('ELISE foyer');
   await expect(row.getByRole('button', { name: 'Enregistrer', exact: true })).toBeDisabled();
   // Le serveur refuse aussi, même sans passer par le formulaire.
   const refused = await page.request.patch('/api/admin/profiles/' + elise.id, {
@@ -357,6 +366,7 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
   });
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const row = page.locator('.profile-row').filter({ hasText: 'Camille suppression' });
+  await openMember(page, 'Camille suppression');
   await row.getByRole('button', { name: 'Supprimer Camille suppression', exact: true }).click();
   await expect(
     row.getByText(
@@ -373,6 +383,7 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
 
   // Sans visage, seule la suppression complète est proposée.
   const other = page.locator('.profile-row').filter({ hasText: 'Robin suppression' });
+  await openMember(page, 'Robin suppression');
   await other.getByRole('button', { name: 'Supprimer Robin suppression', exact: true }).click();
   const confirm = other.getByRole('button', {
     name: 'Supprimer Robin suppression définitivement',
@@ -391,9 +402,7 @@ test('supprimer une personne dit tout ce qui sera effacé et propose d’oublier
   expect(errors).toEqual([]);
 });
 
-test('le foyer : membres d’abord, nouvelle personne montrée et visage proposé tout de suite', async ({
-  page,
-}) => {
+test('le foyer ouvre la fiche ajoutée et ne lance la caméra que sur demande', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const camera = await fakePerception(page);
@@ -402,15 +411,16 @@ test('le foyer : membres d’abord, nouvelle personne montrée et visage propos�
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
   const titles = page.locator('[data-slot="card-title"]');
   await expect(page.getByText(/reste toujours disponible/)).toHaveCount(0);
-  await expect(page.getByText(/Aucune photo n’est conservée/)).toHaveCount(1);
 
   await page.getByLabel('Prénom ou nom d’affichage').fill('Noé foyer');
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
-  await expect(titles.first()).toHaveText(/^\d+ profils? enregistrés?$/);
-  await expect(titles.nth(1)).toHaveText('Une nouvelle personne');
+  await expect(titles.first()).toHaveText('Une nouvelle personne');
+  await expect(titles.nth(1)).toHaveText(/^\d+ profils? enregistrés?$/);
+  await expect(page.getByText(/Aucune photo n’est conservée/)).toHaveCount(1);
+  expect(camera.enrollments).toHaveLength(0);
   const row = page.locator('.profile-row').filter({ hasText: 'Noé foyer' });
   const offer = row.getByRole('button', {
-    name: 'Mémoriser le visage de Noé foyer maintenant',
+    name: 'Mémoriser le visage de Noé foyer',
     exact: true,
   });
   await expect(offer).toBeVisible();
@@ -436,16 +446,14 @@ test('le foyer : membres d’abord, nouvelle personne montrée et visage propos�
   await page.getByLabel('Prénom ou nom d’affichage').fill('Lina foyer');
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   const blocked = page.getByRole('button', {
-    name: 'Mémoriser le visage de Lina foyer maintenant',
+    name: 'Mémoriser le visage de Lina foyer',
   });
   await expect(blocked).toBeDisabled();
-  await expect(blocked).toHaveAccessibleDescription(
-    /^Impossible pour l’instant : le service caméra \(perception\) n’est pas lancé/,
-  );
+  await expect(blocked).toHaveAccessibleDescription(/^Le service caméra est arrêté/);
   const reason = page
     .locator('.profile-row')
     .filter({ hasText: 'Lina foyer' })
-    .getByText(/^Impossible pour l’instant : le service caméra \(perception\) n’est pas lancé/);
+    .getByText(/^Le service caméra est arrêté/);
   await expect(reason).toBeInViewport();
   expect(camera.enrollments).toHaveLength(requests);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -487,9 +495,21 @@ test('deux visages qui se ressemblent : un conseil sans score, et l’exigence �
   }
 });
 
-test('après la création, Configurer la voix montre la bonne personne sans lancer la lecture', async ({
+test('le visage et la voix sont sur la même fiche et la lecture attend une action explicite', async ({
   page,
 }) => {
+  const voice: VoiceRecognitionStatus = {
+    ready: true,
+    detail: null,
+    threshold: 0.45,
+    margin: 0.08,
+    cameraConfirms: false,
+    voices: [],
+    history: [],
+    enrollment: null,
+    result: null,
+  };
+  let send = () => {};
   await page.routeWebSocket('**/events?role=admin', (route) => {
     const server = route.connectToServer();
     server.onMessage((message) => {
@@ -500,25 +520,36 @@ test('après la création, Configurer la voix montre la bonne personne sans lanc
         event.state.browserAudioReady = true;
       } else if (event.type === 'devices') {
         event.status.perception.connected = true;
-        event.status.perception.voice = {
-          ready: true,
-          detail: null,
-          threshold: 0.45,
-          margin: 0.08,
-          cameraConfirms: false,
-          voices: [],
-          history: [],
-          enrollment: null,
-          result: null,
-        };
+        event.status.perception.voice = voice;
+        send = () => route.send(JSON.stringify(event));
       }
       route.send(JSON.stringify(event));
     });
   });
-  let started = false;
+  const started: string[] = [];
   await page.route('**/api/admin/profiles/*/voice', async (route) => {
-    started = true;
+    started.push(route.request().method() + ' ' + new URL(route.request().url()).pathname);
+    const profileId = route.request().url().split('/').at(-2)!;
+    voice.result = null;
+    if (route.request().method() === 'POST') {
+      voice.enrollment = {
+        profileId,
+        speechSeconds: 20,
+        requiredSeconds: 20,
+        wakes: 2,
+        requiredWakes: 3,
+        expiresAt: Date.now() + 30000,
+      };
+    } else {
+      voice.voices = [];
+    }
     await route.fulfill({ json: { ok: true } });
+    send();
+  });
+  await page.route('**/api/admin/voice-enrollment', async (route) => {
+    voice.enrollment = null;
+    await route.fulfill({ json: { ok: true } });
+    send();
   });
   await login(page, '/admin#profiles');
   await page.getByLabel('Prénom ou nom d’affichage').fill('Camille voix');
@@ -526,11 +557,52 @@ test('après la création, Configurer la voix montre la bonne personne sans lanc
   await page.getByRole('button', { name: 'Ajouter au foyer', exact: true }).click();
   const profile = (await (await response).json()) as Profile;
   try {
-    await page.getByRole('button', { name: 'Configurer la voix', exact: true }).click();
+    const row = page.locator('#profile-' + profile.id);
+    await expect(
+      row.getByRole('button', { name: 'Mémoriser le visage de Camille voix' }),
+    ).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Gérer Camille voix' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
     const button = page.getByRole('button', { name: 'Mémoriser la voix de Camille voix' });
-    await expect(button).toBeFocused();
+    await expect(button).toBeEnabled();
     await expect(button).toBeInViewport();
-    expect(started).toBe(false);
+    expect(started).toEqual([]);
+    await button.click();
+    await expect.poll(() => started).toEqual(['POST /api/admin/profiles/' + profile.id + '/voice']);
+    await expect(row.getByText(/Dites encore « Cornelius »/)).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Gérer Camille voix' })).toBeDisabled();
+    await expect(
+      row.getByRole('button', { name: 'Mémoriser le visage de Camille voix' }),
+    ).toHaveCount(0);
+    await expect(row.getByText(/Je m’appelle Camille voix/)).toBeVisible();
+    await row.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(button).toBeEnabled();
+    await expect(row.getByText('Aucune voix mémorisée')).toBeVisible();
+    await button.click();
+    await expect(row.getByRole('progressbar', { name: 'Progression de la lecture' })).toBeVisible();
+    voice.enrollment = null;
+    voice.voices = [{ profileId: profile.id, templates: 5, enrolledAt: Date.now() }];
+    voice.result = {
+      profileId: profile.id,
+      ok: true,
+      message: 'Lecture terminée.',
+      at: Date.now(),
+    };
+    send();
+    await expect(row.getByText('Voix mémorisée', { exact: true })).toBeVisible();
+    await expect(row.getByText(/Lecture terminée/)).toBeVisible();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await row.screenshot({ path: screenshots + '/profile-voice.png' });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await row.getByRole('button', { name: 'Oublier la voix de Camille voix' }).click();
+    await row.getByRole('button', { name: 'Oublier la voix', exact: true }).click();
+    await expect(button).toBeEnabled();
+    await expect(row.getByText(/Lecture terminée/)).toHaveCount(0);
+    expect(started.at(-1)).toBe('DELETE /api/admin/profiles/' + profile.id + '/voice');
   } finally {
     await page.request.delete('/api/admin/profiles/' + profile.id, { headers: { origin } });
   }

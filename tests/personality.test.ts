@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { openDatabase, PersonalityRepository, ProfileRepository } from '../server/storage.js';
 import { liveConfiguration } from '../server/live/configuration.js';
-import { DEFAULT_DIRECT_GUIDANCE, DEFAULT_GUIDANCE } from '../shared/personality.js';
+import {
+  DEFAULT_DIRECT_GUIDANCE,
+  DEFAULT_GUIDANCE,
+  DEFAULT_VOICE_STYLE,
+} from '../shared/personality.js';
 
 test('Localive reçoit une seule fois les préférences et distingue une nouvelle capture du suivi', () => {
   const tools = ['vision__look', 'date__difference', 'conversation__end'].map((name) => ({
@@ -72,6 +76,26 @@ test('Localive reçoit une seule fois les préférences et distingue une nouvell
     /vision__look|web_search|ui__show_luna_card|délégation/,
   );
   assert.match(satellite.instructions!, /Réponds en français/);
+});
+
+test('le style remplace le ton par défaut et Localive fournit ses règles pour les outils', () => {
+  const preferences = { household: 'Développe chaque réponse en détail.', personal: '' };
+  for (const provider of ['localive', 'mistral', 'xai', 'openai'] as const) {
+    const build = (household: string, personal = '') =>
+      liveConfiguration([], { household, personal }, undefined, { provider }).instructions!;
+    const base = build('');
+    assert.ok(base.includes(DEFAULT_VOICE_STYLE));
+    for (const text of [build(preferences.household), build('', preferences.household)]) {
+      assert.equal(text.split(preferences.household).length, 2);
+      assert.doesNotMatch(text, /avec chaleur|une ou deux phrases/);
+      assert.equal(
+        text.includes(DEFAULT_DIRECT_GUIDANCE),
+        provider === 'mistral' || provider === 'xai',
+      );
+      assert.match(text, /français de France/);
+    }
+    if (provider === 'localive') assert.ok(!base.includes(DEFAULT_DIRECT_GUIDANCE));
+  }
 });
 
 test('une ancienne personnalisation est réunie une seule fois puis les deux modes évoluent séparément', () => {

@@ -57,7 +57,7 @@ Aucun souvenir n’est donné à Cornelius à l’ouverture de la conversation. 
 
 ## Le consentement à la création du profil
 
-En ajoutant une personne dans **Membres du foyer → Une nouvelle personne**, la case **Laisser Cornelius retenir des souvenirs pour cette personne (extraits par le fournisseur mémoire choisi après la conversation)** est cochée au départ. Décochez-la pour créer le profil sans mémoire. Ce choix reste modifiable à tout moment dans la rubrique **Mémoire**.
+En ajoutant une personne dans **Membres du foyer → Une nouvelle personne**, la case **Laisser Cornelius retenir des souvenirs pour cette personne** est cochée au départ. Le fournisseur de mémoire choisi extrait les souvenirs après la conversation. Décochez cette case pour créer le profil sans mémoire. Ce choix reste modifiable à tout moment dans la rubrique **Mémoire**.
 
 ## Gérer la mémoire
 

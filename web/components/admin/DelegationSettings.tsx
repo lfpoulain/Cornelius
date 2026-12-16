@@ -154,7 +154,7 @@ export function DelegationSettings({
           className="inline-flex text-sm font-medium underline underline-offset-4"
         >
           {kind === 'localive'
-            ? 'Personnaliser la consigne de Cornelius'
+            ? 'Personnaliser le style et les outils'
             : 'Personnaliser les consignes de Cornelius'}
         </a>
         {kind === 'compatible' && (

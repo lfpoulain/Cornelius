@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, origin, screenshots } from './env';
+import { login, openMember, origin, screenshots } from './env';
 
 test('foyer et profils se choisissent au clavier et restent lisibles sur petit écran', async ({
   page,
@@ -152,6 +152,7 @@ test('personnaliser le foyer et une personne, consulter les prompts et réinitia
   await save.click();
   await expect(page.getByText('Style du foyer enregistré.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
+  await openMember(page, 'Camille personnalité');
   await page
     .getByRole('link', { name: 'Personnaliser Cornelius pour Camille personnalité', exact: true })
     .click();
@@ -234,6 +235,7 @@ test('Personnaliser : tutoiement ou vouvoiement, visage manquant et liens vers l
   });
   const profile = (await created.json()) as { id: string };
   await page.getByRole('button', { name: 'Membres du foyer', exact: true }).click();
+  await openMember(page, 'Camille liens');
   await page
     .getByRole('link', { name: 'Personnaliser Cornelius pour Camille liens', exact: true })
     .click();

@@ -120,7 +120,7 @@ import {
 } from '../shared/types.js';
 
 import {
-  DEFAULT_DIRECT_GUIDANCE,
+  defaultDirectGuidance,
   DEFAULT_GUIDANCE,
   DIRECT_GUIDANCE_MAX_LENGTH,
   GUIDANCE_MAX_LENGTH,
@@ -1951,7 +1951,7 @@ export async function createApp(
             conversation: preferences.guidance?.conversation || DEFAULT_GUIDANCE.conversation,
             actions: preferences.guidance?.actions || DEFAULT_GUIDANCE.actions,
           }
-        : { direct: preferences.directGuidance || DEFAULT_DIRECT_GUIDANCE },
+        : { direct: preferences.directGuidance || defaultDirectGuidance(features.provider) },
       prompts: [
         ...preview('Sans vos préférences', base),
         ...preview('Avec vos préférences enregistrées', effective),
@@ -1989,7 +1989,7 @@ export async function createApp(
         });
       if (submitted && 'direct' in submitted) {
         const value = submitted.direct.trim();
-        const direct = value === DEFAULT_DIRECT_GUIDANCE ? '' : value;
+        const direct = value === defaultDirectGuidance(promptProvider()) ? '' : value;
         if (instructions !== previous.household || direct !== (previous.directGuidance ?? '')) {
           personality.setHousehold(instructions, { direct });
           controller.personalityChanged(null);

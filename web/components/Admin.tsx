@@ -1,4 +1,3 @@
-import { VoiceEnrollment } from './admin/VoiceEnrollment';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -37,7 +36,6 @@ import { GettingStarted, remainingSteps } from './admin/GettingStarted';
 import { SessionControls } from './admin/SessionControls';
 import { activateMirror } from './admin/activate-mirror';
 import { Devices } from './admin/Devices';
-import { FaceEnrollment, faceEnrollmentBlocker } from './admin/FaceEnrollment';
 import { Logs } from './admin/Logs';
 import { LoadingCard } from './admin/shared';
 import type { RunAction } from './admin/types';
@@ -541,21 +539,12 @@ export function Admin({
                     />
                   )}
                   {section === 'profiles' && (
-                    <div className="space-y-5">
-                      <Profiles
-                        profiles={state.profiles}
-                        run={run}
-                        faceBlocker={faceEnrollmentBlocker(state, devices)}
-                        showVoice={state.wakeWord.enabled && !!devices?.perception.voice}
-                      />
-                      <FaceEnrollment
-                        state={state}
-                        status={devices}
-                        run={run}
-                        onOpenCamera={() => go('camera')}
-                      />
-                      <VoiceEnrollment state={state} status={devices} run={run} />
-                    </div>
+                    <Profiles
+                      state={state}
+                      status={devices}
+                      run={run}
+                      onOpenCamera={() => go('camera')}
+                    />
                   )}
                   {section === 'personality' && (
                     <Personality replaceHash={replaceHash} profiles={state.profiles} run={run} />

@@ -1,6 +1,7 @@
 import {
-  DEFAULT_DIRECT_GUIDANCE,
+  defaultDirectGuidance,
   DEFAULT_GUIDANCE,
+  DEFAULT_VOICE_STYLE,
   type PersonalityPreferences,
 } from '../../shared/personality.js';
 import { END_CONVERSATION_TOOL } from './conversation-end.js';
@@ -47,11 +48,16 @@ const farewell =
 export const homeDevicesDelegation =
   'une commande ou une question sur un appareil ou un capteur de la maison (« allume le salon », « quand finit le lave-linge ? »).';
 
-function voiceRules(features: LiveFeatures, tools: ReadonlySet<string>) {
+function voiceRules(
+  features: LiveFeatures,
+  tools: ReadonlySet<string>,
+  preferences?: PersonalityPreferences,
+) {
   return lines(
     'Tu es Cornelius, le miroir de la maison. Cornelius est ton nom, jamais celui de la personne.',
     'Ne salue pas, sauf si le serveur te le demande. Ne réponds que si on s’adresse à toi. Ignore le bruit ambiant et les conversations voisines.',
-    'Garde le français sauf demande contraire. Ne récite ni identifiants ni noms d’outils.',
+    !preferences?.household && !preferences?.personal && DEFAULT_VOICE_STYLE,
+    'Réponds en français de France sauf demande contraire. Ne récite ni identifiants ni noms d’outils.',
     features.provider !== 'localive' &&
       'Prononce les nombres, dates, heures et unités à la française. Laisse la personne finir.',
     features.voiceOnly
@@ -159,8 +165,8 @@ export function directInstructions(
 ) {
   return (
     lines(
-      voiceRules(features, tools),
-      preferences?.directGuidance || DEFAULT_DIRECT_GUIDANCE,
+      voiceRules(features, tools, preferences),
+      preferences?.directGuidance || defaultDirectGuidance(features.provider),
       toolRules(tools, features),
       tools.has(END_CONVERSATION_TOOL) &&
         farewell +
@@ -181,7 +187,7 @@ export function delegatedInstructions(
   const style = custom(preferences);
   const conversation =
     lines(
-      voiceRules(features, tools),
+      voiceRules(features, tools, preferences),
       preferences?.guidance?.conversation || DEFAULT_GUIDANCE.conversation,
       'Backchannel policy: Un bref « mmh » peut marquer ton attention. Pour une recherche longue, annonce l’attente une seule fois puis laisse le silence.',
       'Interruption policy: Dès que la personne te coupe, arrête de parler et écoute.',
