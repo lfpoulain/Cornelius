@@ -95,7 +95,7 @@ Sur le miroir, la radio passe en « Son baissé » quand Cornelius écoute, puis
 
 En haut de l’écran, des informations restent visibles sans rien demander, comme l’heure, la météo et les prochains passages d’une ligne de transport. Elles fonctionnent sans micro ni conversation et ne font jamais parler Cornelius.
 
-- Les informations s’alignent par rangée. Chaque source porte le nom que vous lui avez donné (par exemple « Météo maison »). L’heure du relevé apparaît au bas de la rangée quand il y a assez de place.
+- Les informations s’alignent par rangée. L’en-tête de chaque source porte le nom que vous lui avez donné et indique l’heure du relevé quand il y a assez de place. Pour les transports, chaque ligne réunit une destination, le temps d’attente et l’heure du départ. Le symbole « < 1 min » indique un passage imminent.
 - Une valeur qui n’a pas pu être rafraîchie reste affichée avec son ancienneté : « Dernière donnée connue, il y a 12 min ». Les autres états possibles sont « Actualisation… », « Aucune donnée disponible » et « Source indisponible ».
 - Par défaut, les sources du foyer apparaissent quand une personne est devant le miroir. Dans **Modules → Sur le miroir**, activez **Afficher le foyer même sans présence détectée** pour les garder visibles quand la caméra est en veille. Cette option vaut aussi pour le bandeau des alarmes et rappels du foyer.
 - Les sources personnelles exigent que la caméra reconnaisse le visage de leur propriétaire. En mode vie privée, la présence de plusieurs personnes masque toute la zone. L’économiseur d’écran la masque également.

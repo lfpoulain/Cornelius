@@ -110,11 +110,15 @@ export function DelegationSettings({
     <Card>
       <CardHeader>
         {/* Rangée dans « Réglages avancés », dont le résumé porte le h3. */}
-        <CardTitle as="h4">Délégation : recherches et actions</CardTitle>
+        <CardTitle as="h4">
+          {kind === 'localive' ? 'Conversation et outils' : 'Délégation : recherches et actions'}
+        </CardTitle>
         <CardDescription>
-          {kind === 'openai'
-            ? 'Choisissez la vitesse des recherches, des cartes et des commandes confiées par Cornelius.'
-            : `Les recherches, les cartes et les commandes confiées par Cornelius passent par le serveur Live (${liveServerLabel(view)}).`}
+          {kind === 'localive'
+            ? 'Un seul modèle comprend la demande vocale, choisit les outils et prépare la réponse. Cornelius exécute les actions autorisées.'
+            : kind === 'openai'
+              ? 'Choisissez la vitesse des recherches, des cartes et des commandes confiées par Cornelius.'
+              : `Les recherches, les cartes et les commandes confiées par Cornelius passent par le serveur Live (${liveServerLabel(view)}).`}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -132,19 +136,25 @@ export function DelegationSettings({
             <p className="min-w-0 flex-1 basis-64 leading-relaxed">
               {serverModels.length > 0 ? (
                 <>
-                  Localive répond avec son cerveau{' '}
+                  Modèle de Localive{' '}
                   <code className="font-mono font-medium">{serverModels.join(', ')}</code>.
                 </>
               ) : (
-                'Localive répond avec son cerveau.'
+                'Localive gère le modèle.'
               )}{' '}
               <span className="text-muted-foreground">
-                Il se choisit dans l’administration de Localive (Cerveau), pas ici.
+                Vous pouvez le choisir dans la rubrique Cerveau de Localive.
               </span>
             </p>
             {reloadButton}
           </div>
         )}
+        <a
+          href="#personality"
+          className="inline-flex text-sm font-medium underline underline-offset-4"
+        >
+          Personnaliser les consignes de Cornelius
+        </a>
         {kind === 'compatible' && (
           <Field
             id="delegation-model"

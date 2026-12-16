@@ -902,6 +902,40 @@ test('mail__send reçoit l’image affichée et la personne qui parle ; le promp
   );
 });
 
+test('date__difference rend le nombre exact de jours à Localive sans module horloge', async (t) => {
+  const f = fixture(t, { integrations: { isLocalive: () => true } });
+  await f.ready();
+  const delegation = (f.configs[0]!.delegation as MediaSessionConfig.Responses).responses;
+  assert.match(String(delegation.instructions), /date__difference/u);
+  const tool = delegation.tools?.find((item) => 'name' in item && item.name === 'date__difference');
+  assert.ok(tool?.type === 'function' && tool.strict);
+  const valid = compile(tool.parameters!);
+  const args = { from: '2009-06-25', to: '2026-12-16' };
+  assert.ok(valid(args));
+  assert.equal(valid({ from: 'today' }), false);
+  f.emit({
+    type: 'response.event',
+    delegation_id: 'dates',
+    event: {
+      type: 'response.output_item.done',
+      item: {
+        type: 'function_call',
+        call_id: 'duration',
+        name: tool.name,
+        arguments: JSON.stringify(args),
+      },
+    },
+  });
+  const outputs = f.sent.filter((event) => event.type === 'response.item.create');
+  assert.equal(outputs.length, 1);
+  const { item } = outputs[0] as { item: { call_id: string; output: string } };
+  assert.equal(item.call_id, 'duration');
+  assert.equal(JSON.parse(item.output).result.days, 6383);
+  const cards = f.controller.displayedCards();
+  assert.equal(cards.length, 1);
+  assert.match(JSON.stringify(cards[0]), /6383 jours/u);
+});
+
 test('alarms__set règle un minuteur, affiche sa carte et rend l’heure à redire', async (t) => {
   const db = openDatabase(':memory:');
   t.after(() => db.close());
@@ -2239,6 +2273,33 @@ test('la session reçoit le foyer puis les préférences personnelles à la reco
   const update = f.sent.find((event) => event.type === 'session.update');
   assert.ok(update);
   assert.match(JSON.stringify(update), /Vouvoie-moi/);
+});
+
+test('Localive remplace les consignes du profil reconnu sans répéter celles du foyer', async (t) => {
+  const f = fixture(t, {
+    mode: 1,
+    integrations: {
+      isLocalive: () => true,
+      personality: (id) => ({
+        household: 'Humour léger',
+        personal: id ? 'Vouvoie-moi' : '',
+        personalContext: id ? 'Bureau Pivoine' : '',
+      }),
+    },
+  });
+  const alice = f.profiles.create('Alice');
+  await f.ready();
+  assert.doesNotMatch(JSON.stringify(f.configs[0]), /Bureau Pivoine/);
+  f.recognize(alice.id);
+  f.live.identify(f.scope);
+  const updates = JSON.stringify(
+    f.sent.filter(
+      (event) => event.type === 'session.update' || event.type === 'session.instructions.append',
+    ),
+  );
+  for (const token of ['Humour léger', 'Vouvoie-moi', 'Bureau Pivoine']) {
+    assert.equal(updates.split(token).length, 2, token);
+  }
 });
 
 test('un contexte personnel seul arrive après reconnaissance et reste absent en session anonyme', async (t) => {

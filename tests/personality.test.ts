@@ -5,6 +5,73 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { openDatabase, PersonalityRepository, ProfileRepository } from '../server/storage.js';
 import { liveConfiguration } from '../server/live/configuration.js';
+import { DEFAULT_GUIDANCE } from '../shared/personality.js';
+
+test('Localive reçoit une seule fois les préférences et distingue une nouvelle capture du suivi', () => {
+  const tools = ['vision__look', 'date__difference', 'conversation__end'].map((name) => ({
+    name,
+    description: name,
+    parameters: {},
+  }));
+  const preferences = {
+    household: 'Humour charmant',
+    personal: 'Style direct',
+    personalContext: 'Bureau Pivoine',
+    guidance: { conversation: 'Réponds au présent.', actions: 'Présente deux options.' },
+  };
+  const messages = (localive: boolean) => {
+    const config = liveConfiguration(tools, preferences, undefined, {
+      localive,
+      endPhrases: ['À demain'],
+    });
+    if (config.delegation?.type !== 'responses') return assert.fail('délégation absente');
+    return [config.instructions, config.delegation.responses.instructions].join('\n');
+  };
+  const local = messages(true);
+  for (const token of [
+    'Humour charmant',
+    'Style direct',
+    'Bureau Pivoine',
+    ...Object.values(preferences.guidance),
+  ])
+    assert.equal(local.split(token).length, 2, token);
+  assert.ok(local.length < messages(false).length);
+  assert.match(local, /Et là.*nouvelle capture.*vision__look/);
+  assert.match(local, /date__difference/);
+  assert.match(local, /À demain/);
+  assert.doesNotMatch(
+    local,
+    /Backchannel policy|Delegate to the backend|home_assistant__|image__generate/,
+  );
+  assert.ok(!local.includes(DEFAULT_GUIDANCE.conversation));
+  const satellite = liveConfiguration([], undefined, undefined, {
+    localive: true,
+    voiceOnly: true,
+    webSearch: false,
+  });
+  assert.match(satellite.instructions!, /sans écran/);
+  assert.doesNotMatch(JSON.stringify(satellite), /vision__look|web_search/);
+});
+
+test('les consignes du foyer persistent et peuvent suivre de nouveau les valeurs par défaut', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'cornelius-guidance-'));
+  const path = join(directory, 'test.sqlite');
+  let db = openDatabase(path);
+  try {
+    const custom = { conversation: 'Sois concis.', actions: 'Explique le résultat.' };
+    new PersonalityRepository(db).setHousehold('Souriant', custom);
+    db.close();
+    db = openDatabase(path);
+    const repository = new PersonalityRepository(db);
+    assert.deepEqual(repository.get(null).guidance, custom);
+    repository.setHousehold('Souriant', { conversation: '', actions: '' });
+    assert.equal(repository.get(null).guidance, undefined);
+    assert.equal(repository.get(null).household, 'Souriant');
+  } finally {
+    if (db.isOpen) db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 test('la personnalité persiste, hérite du foyer, reste isolée et disparaît avec le profil', () => {
   const directory = mkdtempSync(join(tmpdir(), 'cornelius-personality-'));

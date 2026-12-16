@@ -1,6 +1,40 @@
 import { expect, test } from '@playwright/test';
 import { login, origin, screenshots } from './env';
 
+test('modifier les deux consignes du foyer, annuler puis rétablir les textes par défaut', async ({
+  page,
+}) => {
+  await login(page, '/admin#personality');
+  const panel = page.getByRole('heading', { name: 'Ce que Cornelius reçoit' });
+  await panel.click();
+  const conversation = page.getByLabel('Consigne de conversation', { exact: true });
+  const actions = page.getByLabel('Consigne de recherche et d’action', { exact: true });
+  const defaults = [await conversation.inputValue(), await actions.inputValue()];
+  const bar = page.getByRole('region', { name: /modifications non enregistrées$/ });
+  const save = bar.getByRole('button', { name: 'Enregistrer', exact: true });
+  await conversation.fill('Parle au présent.');
+  await actions.fill('Présente deux résultats.');
+  await expect(page.getByLabel('Personnaliser pour', { exact: true })).toBeDisabled();
+  await save.click();
+  await expect(bar).toHaveCount(0);
+  await page.reload();
+  await panel.click();
+  await expect(conversation).toHaveValue('Parle au présent.');
+  await expect(actions).toHaveValue('Présente deux résultats.');
+  await expect(page.locator('details.admin-prompt')).toHaveCount(2);
+  await expect(page.locator('details.admin-prompt').first()).toContainText('Parle au présent.');
+  await conversation.fill('Modification provisoire.');
+  await bar.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(conversation).toHaveValue('Parle au présent.');
+  await page.getByRole('button', { name: 'Rétablir la consigne de conversation' }).click();
+  await expect(actions).toHaveValue('Présente deux résultats.');
+  await page.getByRole('button', { name: 'Rétablir la consigne de recherche et d’action' }).click();
+  await save.click();
+  await expect(bar).toHaveCount(0);
+  await expect(conversation).toHaveValue(defaults[0]!);
+  await expect(actions).toHaveValue(defaults[1]!);
+});
+
 test('personnaliser le foyer et une personne, consulter les prompts et réinitialiser', async ({
   page,
 }) => {

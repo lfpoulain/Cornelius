@@ -61,7 +61,7 @@ const validateLook = compile<{ question: string }>(lookSchema);
 const toolDescriptor = {
   name: 'vision__look',
   description:
-    'Regarder une nouvelle image devant le miroir pendant la conversation. Transmets une question autonome et précise : objet, couleur, texte ou détail à vérifier ; pour un regard général, demande ce qui est visible. Renvoie la description locale et sa date. La caméra doit être disponible ; regarder le miroir n’est pas nécessaire.',
+    'Regarder une nouvelle image devant le miroir. Appelle cet outil à chaque question sur ce que tu vois maintenant, même après une autre capture (« et là ? », « je tiens quoi ? »). Transmets une question autonome sans supposer que l’objet précédent est toujours là. Précise le détail à vérifier. Renvoie la description locale et sa date. Regarder le miroir n’est pas nécessaire.',
   parameters: lookSchema as Record<string, unknown>,
 };
 

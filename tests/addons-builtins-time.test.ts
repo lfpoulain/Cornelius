@@ -38,6 +38,7 @@ function snapshot<T extends Record<string, unknown>>(
 test('l’horloge permanente se recalcule à la minute suivante, ou à la seconde', async (t) => {
   const f = createTestModule(t, clock, { at: '2026-10-20T08:00:42.500Z' });
   await f.read();
+  assert.equal(f.ambient().moduleIcon, 'clock');
   assert.equal(f.ambient().content?.refreshAt, '2026-10-20T08:01:00.000Z');
   assert.equal(f.ambient().content?.value, '10:00');
   f.configure({ showSeconds: true });
@@ -102,4 +103,39 @@ test('les bus : « aucun passage » dit comme tel, compte à rebours à la minut
   const soon = transit.ambient!.present(snapshot(departing), context('2026-10-20T08:00:20Z'));
   assert.equal(soon.refreshAt, '2026-10-20T08:01:00.000Z');
   assert.equal(validators.ambientPresentation(soon), true);
+});
+
+test('le miroir sépare chaque destination de son horaire sans répéter la commune', () => {
+  const departure = (lineLabel: string, direction: string, minute: string) => ({
+    id: minute,
+    lineLabel,
+    direction,
+    expectedAt: `2026-12-16T16:${minute}:00Z`,
+    scheduledAt: null,
+    realtime: true,
+    cancelled: false,
+  });
+  const data = {
+    stopId: 'stop',
+    lineLabel: 'B',
+    direction: 'Gare',
+    departures: [
+      departure('4618', 'Centre commercial (Villebon-sur-Yvette)', '05'),
+      departure('B', 'Saint-Rémy-lès-Chevreuse (Saint-Rémy-lès-Chevreuse)', '00'),
+      { ...departure('B', 'Saint-Rémy', '02'), cancelled: true },
+      departure('B', 'Mitry – Claye (Mitry-Mory)', '03'),
+    ],
+  };
+  const ctx = context('2026-12-16T16:00:00Z');
+  const ambient = transit.ambient!.present(snapshot(data), ctx);
+  assert.equal(validators.ambientPresentation(ambient), true);
+  assert.equal(ambient.subtitle, null);
+  assert.deepEqual(ambient.items, [
+    { label: 'B → Saint-Rémy-lès-Chevreuse', value: '< 1 min · 17:00' },
+    { label: 'B → Mitry – Claye (Mitry-Mory)', value: '3 min · 17:03' },
+    { label: '4618 → Centre commercial (Villebon-sur-Yvette)', value: '5 min · 17:05' },
+  ]);
+  const card = transit.present(snapshot(data), ctx);
+  assert.equal(card.items[0]?.label, 'Prochain');
+  assert.equal(card.items[1]?.value, '3 min · 17:03 · B → Mitry – Claye (Mitry-Mory)');
 });

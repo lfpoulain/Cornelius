@@ -271,8 +271,8 @@ body {
   /* La tuile sert de repère de largeur à son contenu (unités cqi). */
   container-type: inline-size;
 }
-/* Une largeur commune par rangée, y compris pour les listes d’actualité.
-   L’heure du relevé est alignée au pied de la rangée. */
+/* Une largeur commune par rangée. Le relevé se lit à côté du nom de la source,
+   pour que les titres courts et les horaires démarrent sur la même ligne. */
 .mirror-permanent {
   display: grid;
   grid-auto-flow: column;
@@ -286,26 +286,107 @@ body {
 .mirror-permanent .ambient-module {
   display: flex;
   flex-direction: column;
-  border-inline-start: 2px solid #a6c4b529;
-  padding-inline-start: calc(12 * var(--ambient-scale));
 }
-.mirror-permanent .ambient-time {
-  margin-top: auto;
-  padding-top: calc(8 * var(--ambient-scale));
+.ambient-header {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--ambient-scale));
+  padding-bottom: calc(8 * var(--ambient-scale));
+  border-bottom: 1px solid #b1dbbe38;
+  color: #b7d9c2;
+}
+.ambient-header > svg {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+  stroke-width: 1.7;
 }
 .mirror-page .mirror-permanent .ambient-heading {
+  color: inherit;
+  min-width: 0;
+  letter-spacing: 0.1em;
   white-space: normal;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.mirror-permanent .ambient-items > div {
-  gap: calc(8 * var(--ambient-scale));
+.ambient-time {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-variant-numeric: tabular-nums;
+  font-size: calc(12 * var(--ambient-scale));
+  color: #93aa9c;
+  white-space: nowrap;
 }
-.mirror-permanent[data-room='full'] .ambient-subtitle,
-.mirror-permanent[data-room='full'] .ambient-items > [data-row='text'] dd {
-  -webkit-line-clamp: 4;
+.ambient-time svg {
+  width: 0.95em;
+  height: 0.95em;
+  stroke-width: 1.75;
+}
+.mirror-permanent .ambient-header + :is(.ambient-value, .ambient-items, .ambient-subtitle) {
+  margin-top: calc(10 * var(--ambient-scale));
+}
+.mirror-permanent .ambient-items {
+  gap: calc(7 * var(--ambient-scale));
+}
+.mirror-permanent .ambient-items dt {
+  color: #bdcfc2;
+}
+.mirror-permanent .ambient-items > [data-row='pair'] {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.mirror-permanent .ambient-items > [data-row='pair'] dt {
+  flex-basis: 7em;
+}
+.mirror-permanent .ambient-items > [data-row='pair'] dd {
+  max-width: 100%;
+  font-weight: 500;
+}
+.mirror-permanent .ambient-items > [data-row='pair']:first-child dd {
+  color: #c6edcd;
+}
+.ambient-headlines {
+  padding: 0;
+  list-style: none;
+  text-wrap: pretty;
+}
+.ambient-headlines > li {
+  overflow-wrap: anywhere;
+}
+.ambient-headlines > li + li {
+  padding-top: calc(7 * var(--ambient-scale));
+  border-top: 1px solid #b1dbbe24;
+  color: #bdcfc2;
+}
+/* Laisser d’abord le contenu prendre sa hauteur naturelle. Si l’espace manque,
+   useMirrorLayout retire des lignes entières avant d’abréger le premier résultat. */
+.mirror-permanent:is([data-room='full'], [data-room='short'])
+  :is(
+    .ambient-subtitle,
+    .ambient-items > [data-row='text'] dd,
+    .ambient-items > [data-row='pair'] dt
+  ) {
+  -webkit-line-clamp: unset;
+}
+.mirror-permanent:is([data-room='compact'], [data-room='minimal']) .ambient-headlines > li {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+.mirror-permanent[data-room='minimal'] .ambient-headlines > li {
+  -webkit-line-clamp: 2;
+}
+/* Une donnée périmée garde toujours son ancienneté, sous la valeur. */
+@container (width < 15em) {
+  .ambient-header .ambient-time,
+  .mirror-permanent[data-room='short'] .ambient-headlines > li + li {
+    display: none;
+  }
 }
 /* Trois informations au plus en paysage : pas de défilement interne sur un miroir. */
 .mirror-ambient .ambient-module:nth-child(n + 4) {
@@ -456,12 +537,6 @@ body {
   margin-top: calc(6 * var(--ambient-scale));
   font-size: calc(12 * var(--ambient-scale));
   color: var(--mirror-amber);
-}
-.ambient-time {
-  display: block;
-  margin-top: calc(4 * var(--ambient-scale));
-  font-size: calc(12 * var(--ambient-scale));
-  color: #8a9e91;
 }
 .ambient-module[data-status='stale'] .ambient-value {
   color: var(--mirror-amber);
@@ -1090,10 +1165,15 @@ body {
 }
 
 /* Grand écran paysage : une quatrième information permanente trouve sa place. */
-@media (orientation: landscape) and (min-width: 1700px) {
+@media (orientation: landscape) and (min-width: 1280px) {
   .mirror-ambient .ambient-module:nth-child(4) {
     display: flex;
     flex-direction: column;
+  }
+}
+@media (orientation: landscape) and (min-width: 1700px) {
+  .mirror-permanent {
+    font-size: calc(16 * var(--ambient-scale));
   }
 }
 
@@ -1255,6 +1335,9 @@ body {
 
 /* Portrait haut (écran vertical, tablette) : deux rangées d’informations permanentes. */
 @media (orientation: portrait) and (min-height: 1000px) {
+  .mirror-permanent {
+    --ambient-scale: max(1px, calc(var(--mirror-scale) * 0.95));
+  }
   .mirror-ambient .ambient-module:nth-child(-n + 4) {
     display: flex;
     flex-direction: column;
@@ -1498,14 +1581,18 @@ body {
   .ambient-time,
 .mirror-permanent:is([data-room='short'], [data-room='compact'], [data-room='minimal'])
   .ambient-items
-  > div:nth-child(n + 3),
+  > :nth-child(n + 3),
 .mirror-permanent:is([data-room='compact'], [data-room='minimal'])
-  :is(.ambient-subtitle, .ambient-items > div:nth-child(n + 2)),
+  :is(.ambient-subtitle, .ambient-items > :nth-child(n + 2)),
 .mirror-permanent[data-room='minimal'] .ambient-module:nth-child(n + 3) {
   display: none;
 }
 .mirror-permanent:is([data-room='compact'], [data-room='minimal']) .ambient-value {
   --value-max: calc(26 * var(--ambient-scale));
+}
+.mirror-permanent:is([data-room='compact'], [data-room='minimal']) .ambient-header {
+  padding-bottom: 0;
+  border: 0;
 }
 .mirror-page .card-body .card-value {
   font-size: clamp(

@@ -57,7 +57,7 @@ import type { ToolResult } from '../shared/addons';
 import type { MailRecipient, MailSettings, MailView } from '../shared/mail';
 import type { AlarmRequest, AlarmSettings, AlarmsView } from '../shared/alarms';
 import type { MemoryView, MemoryEdit } from '../shared/memory';
-import type { PersonalityView } from '../shared/personality';
+import type { ConversationGuidance, PersonalityView } from '../shared/personality';
 import type { PendingSatelliteView, SatelliteView } from '../shared/satellites';
 import type { ScreensaverImage, ScreensaverSettings, ScreensaverView } from '../shared/screensaver';
 import type { CoreUpdateView, ModuleStoreView } from '../shared/module-store';
@@ -271,12 +271,16 @@ export const api = {
         body: JSON.stringify({ context }),
       },
     ),
-  savePersonality: (profileId: string | null, instructions: string) =>
+  savePersonality: (
+    profileId: string | null,
+    instructions: string,
+    guidance?: ConversationGuidance,
+  ) =>
     request<PersonalityView>(
       '/api/admin/personality/' + encodeURIComponent(profileId ?? 'household'),
       {
         method: 'PUT',
-        body: JSON.stringify({ instructions }),
+        body: JSON.stringify({ instructions, guidance }),
       },
     ),
   blockOpenAI: (blocked: boolean) => post<StateEvent>('/api/admin/openai', { blocked }),

@@ -317,6 +317,18 @@ function LocaliveFields({
           )}
         </p>
       )}
+      {active && !dirty && (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Un seul modèle comprend la voix et choisit les outils. Vous pouvez le changer dans la
+          rubrique Cerveau de Localive.{' '}
+          <a
+            className="font-medium text-foreground underline underline-offset-4"
+            href="#personality"
+          >
+            Personnaliser les consignes de Cornelius
+          </a>
+        </p>
+      )}
     </form>
   );
 }

@@ -47,7 +47,7 @@ export const sections = [
     icon: SlidersHorizontal,
     group: 'Conversation',
     label: 'Personnaliser Cornelius',
-    description: 'Son caractère pour toute la maison, et sa façon de parler à chacun.',
+    description: 'Le style de chacun et les consignes de conversation et d’action du foyer.',
   },
   {
     id: 'profiles',

@@ -84,11 +84,7 @@ import { Alarms } from './alarms.js';
 import { AlarmTools } from './alarms-tools.js';
 import { setSatelliteVolume } from './satellite-volume.js';
 import { VoiceUsage, voiceUsageMeasure } from './voice-usage.js';
-import {
-  END_PHRASE_MAX_LENGTH,
-  END_PHRASES_MAX,
-  endConversationTool,
-} from './live/conversation-end.js';
+import { END_PHRASE_MAX_LENGTH, END_PHRASES_MAX } from './live/conversation-end.js';
 import { registerAlarms } from './alarms-api.js';
 import { AlarmsRepository } from './alarms-store.js';
 import { Player } from './player.js';
@@ -123,7 +119,13 @@ import {
   type OpenAIImageQuality,
 } from '../shared/types.js';
 
-import { PERSONALITY_MAX_LENGTH, PERSONAL_CONTEXT_MAX_LENGTH } from '../shared/personality.js';
+import {
+  DEFAULT_GUIDANCE,
+  GUIDANCE_MAX_LENGTH,
+  PERSONALITY_MAX_LENGTH,
+  PERSONAL_CONTEXT_MAX_LENGTH,
+  type ConversationGuidance,
+} from '../shared/personality.js';
 import { liveConfiguration } from './live/configuration.js';
 import { Announcer } from './announce.js';
 import { announceTokenGuard, registerAnnounce } from './announce-api.js';
@@ -552,6 +554,7 @@ export async function createApp(
       imageGeneration,
       mail: mailer,
       alarms: alarmTools,
+      timeZone,
       player,
       playerOutputs: playerOutputsBridge,
       personality: (id) => personality.get(id),
@@ -1873,11 +1876,22 @@ export async function createApp(
     );
   });
 
-  const personalitySchema = compile<{ instructions: string }>({
+  const personalitySchema = compile<{ instructions: string; guidance?: ConversationGuidance }>({
     type: 'object',
     additionalProperties: false,
     required: ['instructions'],
-    properties: { instructions: { type: 'string', maxLength: PERSONALITY_MAX_LENGTH } },
+    properties: {
+      instructions: { type: 'string', maxLength: PERSONALITY_MAX_LENGTH },
+      guidance: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['conversation', 'actions'],
+        properties: {
+          conversation: { type: 'string', maxLength: GUIDANCE_MAX_LENGTH },
+          actions: { type: 'string', maxLength: GUIDANCE_MAX_LENGTH },
+        },
+      },
+    },
   });
   const personalContextSchema = compile<{ context: string }>({
     type: 'object',
@@ -1887,20 +1901,10 @@ export async function createApp(
   });
   const personalityView = (profileId: string | null) => {
     const preferences = personality.get(profileId);
-    const tools = [
-      ...addonRuntime.tools(profileId),
-      ...actionExecutor.tools(profileId),
-      ...homeAssistant.tools(profileId !== null),
-      ...agents.tools(profileId),
-      ...imageGeneration.tools(),
-      ...mailer.tools(profileId),
-      ...alarmTools.tools(profileId),
-      ...vision.tools(),
-      ...memory.tools(),
-      ...(controller.isEndWordEnabled() ? [endConversationTool] : []),
-    ];
+    const tools = live.sessionTools(profileId);
     const delegationMode = controller.snapshot().state.delegationMode;
     const features = {
+      localive: live.usesLocalive(),
       webSearch: controller.isWebSearchEnabled(),
       voice: controller.getSpeechVoice(),
       delegationModel: delegationModel(),
@@ -1911,6 +1915,11 @@ export async function createApp(
     return {
       profileId,
       ...preferences,
+      localive: features.localive,
+      guidance: {
+        conversation: preferences.guidance?.conversation || DEFAULT_GUIDANCE.conversation,
+        actions: preferences.guidance?.actions || DEFAULT_GUIDANCE.actions,
+      },
       prompts: [
         { title: 'Sans vos préférences : conversation', content: base.instructions ?? '' },
         {
@@ -1951,11 +1960,28 @@ export async function createApp(
       const id = request.params.scope === 'household' ? null : request.params.scope;
       if (id !== null && !profiles.get(id))
         return reply.code(404).send({ error: 'Profil introuvable.' });
-      if (!personalitySchema(request.body))
-        return reply.code(400).send({ error: 'Consignes invalides (4000 caractères maximum).' });
+      if (!personalitySchema(request.body) || (id !== null && request.body.guidance))
+        return reply.code(400).send({
+          error: 'Consignes invalides. Vérifiez la longueur des champs et le profil sélectionné.',
+        });
       const instructions = request.body.instructions.trim();
       const previous = personality.get(id);
-      if (instructions !== (id === null ? previous.household : previous.personal)) {
+      const submitted = request.body.guidance;
+      if (submitted) {
+        const override = (key: keyof ConversationGuidance) => {
+          const value = submitted[key].trim();
+          return value === DEFAULT_GUIDANCE[key] ? '' : value;
+        };
+        const guidance = { conversation: override('conversation'), actions: override('actions') };
+        if (
+          instructions !== previous.household ||
+          guidance.conversation !== (previous.guidance?.conversation ?? '') ||
+          guidance.actions !== (previous.guidance?.actions ?? '')
+        ) {
+          personality.setHousehold(instructions, guidance);
+          controller.personalityChanged(null);
+        }
+      } else if (instructions !== (id === null ? previous.household : previous.personal)) {
         personality.set(id, instructions);
         controller.personalityChanged(id);
       }

@@ -1,7 +1,9 @@
 import { CardIconView } from './card-icons';
+import { addonIcon } from './admin/addon-icons';
 import { rowKind, valueFit } from './fit';
+import { RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import type { AmbientDisplay, CardIcon } from '../../shared/addons';
+import type { AmbientDisplay, CardIcon, CardItem } from '../../shared/addons';
 import { ambientProfile } from '../../shared/ambient';
 import type { MirrorState } from '../../shared/types';
 
@@ -15,6 +17,8 @@ function statusLabel(display: AmbientDisplay): string | null {
 
 const shortAge = new Intl.RelativeTimeFormat('fr-FR', { style: 'short', numeric: 'always' });
 const longAge = new Intl.RelativeTimeFormat('fr-FR', { numeric: 'always' });
+const collectedTime = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const collectedDate = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit' });
 
 /** Ancienneté lisible d’un coup d’œil : « il y a 12 min », « il y a 2 h », « il y a 3 jours ». */
 function ageLabel(fetchedAt: string, now: number): string {
@@ -24,6 +28,58 @@ function ageLabel(fetchedAt: string, now: number): string {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return shortAge.format(-hours, 'hour');
   return longAge.format(-Math.round(hours / 24), 'day');
+}
+
+function AmbientHeading({ display, now }: { display: AmbientDisplay; now: number }) {
+  const { moduleIcon, label, content, status, fetchedAt } = display;
+  const Icon = addonIcon(moduleIcon);
+  const collected =
+    fetchedAt && status !== 'stale' && content?.showCollectedAt !== false
+      ? new Date(fetchedAt)
+      : null;
+  return (
+    <header className="ambient-header">
+      {moduleIcon && <Icon aria-hidden="true" />}
+      <h2 className="ambient-heading">{label}</h2>
+      {collected && (
+        <time
+          className="ambient-time"
+          dateTime={collected.toISOString()}
+          aria-label={`Relevé le ${collectedDate.format(collected)} à ${collectedTime.format(collected)}`}
+        >
+          <RefreshCw aria-hidden="true" />
+          {collected.toDateString() !== new Date(now).toDateString() &&
+            `${collectedDate.format(collected)} · `}
+          {collectedTime.format(collected)}
+        </time>
+      )}
+    </header>
+  );
+}
+
+function AmbientItems({ items }: { items: CardItem[] }) {
+  // Les titres numérotés d’un flux sont déjà ordonnés. Un titre unique prend toute la largeur.
+  if (items.every((item, index) => !item.icon && item.label === String(index + 1)))
+    return (
+      <ol className="ambient-items ambient-headlines">
+        {items.map((item) => (
+          <li key={item.label}>{item.value}</li>
+        ))}
+      </ol>
+    );
+  return (
+    <dl className="ambient-items">
+      {items.map((item, index) => (
+        <div key={index} data-row={rowKind(item)}>
+          <dt>
+            {item.icon && <CardIconView name={item.icon} />}
+            {item.label}
+          </dt>
+          <dd>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 /** Valeur principale, dont la taille suit la longueur et la largeur de la tuile (fit.ts). */
@@ -68,8 +124,10 @@ export function AmbientModules({ state, now }: { state: MirrorState; now: number
       {displays.map((display) => {
         const content = display.content;
         const status = statusLabel(display);
-        // Une ligne de texte (un titre d’actualité) demande une tuile plus large.
-        const wide = content?.items.some((item) => rowKind(item) === 'text');
+        // Réserver la même largeur aux colonnes dès qu’une destination ou un titre est long.
+        const wide = content?.items.some(
+          (item) => rowKind(item) === 'text' || item.label.length > 20,
+        );
         return (
           <section
             key={display.instanceId}
@@ -79,24 +137,10 @@ export function AmbientModules({ state, now }: { state: MirrorState; now: number
             data-wide={wide || undefined}
             aria-label={display.label}
           >
-            {/* Un seul en-tête : le nom choisi pour cette source (« Météo maison »), plus précis
-                que le titre générique du module (« Météo »). */}
-            <h2 className="ambient-heading">{display.label}</h2>
+            <AmbientHeading display={display} now={now} />
             {content?.value && <AmbientValue value={content.value} icon={content.icon} />}
             {content?.subtitle && <p className="ambient-subtitle">{content.subtitle}</p>}
-            {!!content?.items.length && (
-              <dl className="ambient-items">
-                {content.items.map((item, index) => (
-                  <div key={index} data-row={rowKind(item)}>
-                    <dt>
-                      {item.icon && <CardIconView name={item.icon} />}
-                      {item.label}
-                    </dt>
-                    <dd>{item.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
+            {!!content?.items.length && <AmbientItems items={content.items} />}
             {display.status === 'stale' && display.fetchedAt ? (
               // Valeur périmée : son ancienneté reste visible, même sur un petit écran.
               <p className="ambient-status">
@@ -108,19 +152,6 @@ export function AmbientModules({ state, now }: { state: MirrorState; now: number
             ) : (
               status && <p className="ambient-status">{status}</p>
             )}
-            {display.fetchedAt &&
-              display.status !== 'stale' &&
-              content?.showCollectedAt !== false && (
-                <time className="ambient-time" dateTime={display.fetchedAt}>
-                  Relevé{' '}
-                  {new Intl.DateTimeFormat('fr-FR', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  }).format(new Date(display.fetchedAt))}
-                </time>
-              )}
           </section>
         );
       })}

@@ -5,6 +5,7 @@ import {
   type LocaliveSettings,
 } from '../shared/localive.js';
 import { voiceUsageMigration } from './voice-usage.js';
+import type { ConversationGuidance } from '../shared/personality.js';
 import { satelliteGesturesMigration } from './satellite-gestures.js';
 import { googlePhotosMigration } from './google-photos.js';
 import { customProviderMigration } from './custom-provider.js';
@@ -617,6 +618,11 @@ ${googlePhotosMigration}`,
     id INTEGER PRIMARY KEY CHECK (id = 1),
     base_url TEXT NOT NULL
   ) STRICT;`,
+  `CREATE TABLE IF NOT EXISTS household_guidance (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    conversation TEXT NOT NULL,
+    actions TEXT NOT NULL
+  ) STRICT;`,
 ];
 
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */
@@ -674,7 +680,16 @@ export function openDatabase(path: string): DatabaseSync {
 export class PersonalityRepository {
   constructor(private readonly db: DatabaseSync) {}
   get(profileId: string | null) {
+    const guidance = this.db
+      .prepare('SELECT conversation, actions FROM household_guidance WHERE id = 1')
+      .get();
     return {
+      ...(guidance && {
+        guidance: {
+          conversation: String(guidance.conversation),
+          actions: String(guidance.actions),
+        },
+      }),
       household: String(
         this.db.prepare('SELECT instructions FROM household_personality WHERE id = 1').get()!
           .instructions,
@@ -694,6 +709,25 @@ export class PersonalityRepository {
           )
         : '',
     };
+  }
+  setHousehold(instructions: string, guidance: ConversationGuidance): void {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.set(null, instructions);
+      if (guidance.conversation || guidance.actions) {
+        this.db
+          .prepare(
+            'INSERT OR REPLACE INTO household_guidance (id, conversation, actions) VALUES (1, ?, ?)',
+          )
+          .run(guidance.conversation, guidance.actions);
+      } else {
+        this.db.exec('DELETE FROM household_guidance WHERE id = 1');
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
   setContext(profileId: string, context: string): void {
     this.db

@@ -8,7 +8,7 @@ Dans l’administration, ouvrez **Personnaliser Cornelius**. Depuis **Membres du
 
 En haut de la rubrique, la liste **Personnaliser pour** choisit ce que vous réglez :
 
-- **Tout le foyer** : le style commun, pour tout le monde ;
+- **Tout le foyer** pour le style commun et les consignes de conversation et d’action.
 - le prénom d’une personne : ses préférences et ses repères.
 
 Changer de personne affiche ses réglages, sans rien modifier. Tant que des modifications ne sont pas enregistrées, la liste est verrouillée : enregistrez ou annulez d’abord.
@@ -65,18 +65,22 @@ Si une conversation est en cours avec la personne concernée (ou avec n’import
 
 ## Ce que Cornelius reçoit
 
-Dépliez **Ce que Cornelius reçoit** pour consulter les textes construits à partir des réglages enregistrés.
+Pour régler uniquement le ton ou la longueur des réponses, utilisez le style du foyer ou celui d’une personne. Pour modifier le comportement général, choisissez **Tout le foyer** puis dépliez **Ce que Cornelius reçoit**.
 
-- **Conversation**, pour les réponses orales ;
-- **Recherches et actions**, pour les demandes qui utilisent des outils.
+- **Consigne de conversation** guide la compréhension des demandes et la réponse orale. Vous pouvez demander à Cornelius de poser une question courte quand deux sujets sont possibles.
+- **Consigne de recherche et d’action** précise comment présenter un résultat. Vous pouvez lui demander de commencer par l’horaire du prochain départ et de détailler les suivants sur demande.
 
-Vos réglages y apparaissent surlignés, à la fin. Cornelius ne prononce jamais ces textes. « Luna » y désigne le modèle chargé des recherches et des actions, réglé dans **Modèle de conversation → Réglages avancés**.
+Chaque champ accepte 1 200 caractères. **Rétablir par défaut** ou vider un champ puis **Enregistrer** permet de suivre à nouveau les consignes fournies par Cornelius avec les prochaines mises à jour. Le style et les repères personnels restent en place. **Annuler** abandonne les changements en attente.
+
+**Textes envoyés par le miroir** montre la version enregistrée avec les outils disponibles pour la sélection. Les règles techniques, les autorisations et les confirmations restent gérées par Cornelius. En conversation, la reconnaissance d’une personne et les informations reçues des outils peuvent faire évoluer ce contexte.
+
+Avec [Localive](fournisseur-vocal.md#utiliser-localive), un seul modèle reçoit les deux parties et les préférences du profil. Localive y ajoute ses règles et le contexte du moment. Le modèle choisi dans Localive assure aussi les recherches et les actions. Avec GPT-Live, le modèle vocal peut déléguer ces tâches à un second modèle.
 
 Les fichiers qui construisent ces textes sont décrits dans [Les prompts](../developpement/prompts.md).
 
 ## Conservation
 
-Le style et les repères sont conservés sur l’ordinateur du miroir, dans la base de Cornelius, et transmis au fournisseur vocal choisi pour la conversation. Supprimer une personne dans **Membres du foyer** efface aussi son style et ses repères.
+Les consignes, le style et les repères sont conservés dans la base du miroir et transmis au fournisseur vocal choisi pour la conversation. Localive peut garder les consignes et les définitions des outils de la dernière session dans son cache de démarrage. N’y inscrivez aucune clé ni aucun mot de passe. Supprimer une personne dans **Membres du foyer** efface son style et ses repères de la base de Cornelius.
 
 Les repères sont distincts de la mémoire. Vous les écrivez vous-même et ils restent tels quels. La mémoire, elle, est retenue après les conversations (voir [La mémoire](memoire.md)).
 

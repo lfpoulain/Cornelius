@@ -51,6 +51,7 @@ const idPattern = /^[a-z][a-z0-9_]{0,31}$/;
 export const reservedAddonIds: ReadonlySet<string> = new Set([
   'agents',
   'alarms',
+  'date',
   'home_assistant',
   'http',
   'image',

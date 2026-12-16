@@ -583,10 +583,12 @@ export class AddonRuntime {
 
   ambientDisplay(instance: AddonInstance, recognized = false): AmbientDisplay {
     const snapshot = this.ambientSnapshot(instance, recognized);
+    const addon = this.addons.get(instance.addonId);
     const display: AmbientDisplay = {
       instanceId: instance.id,
       profileId: instance.profileId,
       addonId: instance.addonId,
+      moduleIcon: addon?.display?.icon,
       label: instance.label,
       status: snapshot?.status ?? 'loading',
       fetchedAt: snapshot?.fetchedAt ?? null,
@@ -595,9 +597,7 @@ export class AddonRuntime {
     };
     if (!snapshot?.data) return display;
     try {
-      const content = this.addons
-        .get(instance.addonId)
-        ?.ambient?.present(snapshot, this.presentContext(instance));
+      const content = addon?.ambient?.present(snapshot, this.presentContext(instance));
       if (!validators.ambientPresentation(content))
         return snapshot.status === 'empty' ? display : { ...display, status: 'error' };
       return { ...display, content };

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BookOpen, ChevronDown, CircleDot, Lock, Plus, ScanFace } from 'lucide-react';
 import type { Profile } from '../../../shared/types';
 import {
+  DEFAULT_GUIDANCE,
+  GUIDANCE_MAX_LENGTH,
+  type ConversationGuidance,
   PERSONALITY_MAX_LENGTH,
   PERSONAL_CONTEXT_MAX_LENGTH,
   type PersonalityView,
@@ -185,6 +188,7 @@ function PersonalityForm({
   const savedStyle = personal ? saved.personal : saved.household;
   const [style, setStyle] = useState(savedStyle);
   const [context, setContext] = useState(saved.personalContext);
+  const [guidance, setGuidance] = useState(saved.guidance);
   const styleInput = useRef<HTMLTextAreaElement>(null);
   const contextInput = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -195,7 +199,10 @@ function PersonalityForm({
   const [saving, setSaving] = useState(false);
   const styleDirty = style !== savedStyle;
   const contextDirty = personal && context !== saved.personalContext;
-  const dirty = styleDirty || contextDirty;
+  const changedPrompts = personal
+    ? 0
+    : guidanceFields.filter(({ key }) => guidance[key] !== saved.guidance[key]).length;
+  const dirty = styleDirty || contextDirty || changedPrompts > 0;
   // La barre d’enregistrement garde la sortie de rubrique ; le choix de la personne se verrouille.
   useEffect(() => {
     onDirty(dirty);
@@ -247,12 +254,20 @@ function PersonalityForm({
   const save = () => {
     setSaving(true);
     void run(
-      personal ? `Réglages de ${name} enregistrés.` : 'Style du foyer enregistré.',
+      personal
+        ? `Réglages de ${name} enregistrés.`
+        : changedPrompts
+          ? 'Consignes du foyer enregistrées.'
+          : 'Style du foyer enregistré.',
       async () => {
         const values = { style, context };
         let result = saved;
-        if (styleDirty) {
-          result = await api.savePersonality(saved.profileId, values.style);
+        if (styleDirty || changedPrompts) {
+          result = await api.savePersonality(
+            saved.profileId,
+            values.style,
+            changedPrompts ? guidance : undefined,
+          );
           setSaved(result);
         }
         if (contextDirty && saved.profileId)
@@ -260,6 +275,7 @@ function PersonalityForm({
         setSaved(result);
         setStyle(personal ? result.personal : result.household);
         setContext(result.personalContext);
+        setGuidance(result.guidance);
       },
     ).finally(() => setSaving(false));
   };
@@ -429,30 +445,36 @@ function PersonalityForm({
                 </TextBlock>
               </div>
             )}
-
-            <SaveBar
-              label={personal ? `Réglages de ${name}` : 'Style du foyer'}
-              count={(styleDirty ? 1 : 0) + (contextDirty ? 1 : 0)}
-              saving={saving}
-              onSave={save}
-              onCancel={() => {
-                setStyle(savedStyle);
-                setContext(saved.personalContext);
-              }}
-            >
-              {cleared && (
-                <p className="flex items-start gap-2 text-xs leading-relaxed text-warning">
-                  <CircleDot className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{cleared}</span>
-                </p>
-              )}
-              <p className="text-xs leading-relaxed text-muted-foreground">{note}</p>
-            </SaveBar>
           </div>
         </CardContent>
       </Card>
 
-      <PromptPreview prompts={saved.prompts} />
+      <PromptPreview
+        saved={saved}
+        guidance={guidance}
+        onChange={setGuidance}
+        saving={saving}
+        dirty={dirty}
+      />
+      <SaveBar
+        label={personal ? `Réglages de ${name}` : 'Style du foyer'}
+        count={(styleDirty ? 1 : 0) + (contextDirty ? 1 : 0) + changedPrompts}
+        saving={saving}
+        onSave={save}
+        onCancel={() => {
+          setStyle(savedStyle);
+          setContext(saved.personalContext);
+          setGuidance(saved.guidance);
+        }}
+      >
+        {cleared && (
+          <p className="flex items-start gap-2 text-xs leading-relaxed text-warning">
+            <CircleDot className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span>{cleared}</span>
+          </p>
+        )}
+        <p className="text-xs leading-relaxed text-muted-foreground">{note}</p>
+      </SaveBar>
     </div>
   );
 }
@@ -501,11 +523,34 @@ function Counter({ length, max, hint }: { length: number; max: number; hint: str
   );
 }
 
-/**
- * Les textes complets transmis au modèle. Vos réglages étant ajoutés à la fin des règles
- * de base, on n’affiche que la version «  avec vos préférences  », partie ajoutée surlignée.
- */
-function PromptPreview({ prompts }: { prompts: PersonalityView['prompts'] }) {
+const guidanceFields = [
+  {
+    key: 'conversation',
+    label: 'Consigne de conversation',
+    description: 'Comment comprendre une demande et y répondre à voix haute.',
+  },
+  {
+    key: 'actions',
+    label: 'Consigne de recherche et d’action',
+    description: 'Comment utiliser les outils et présenter leurs résultats.',
+  },
+] as const;
+
+function PromptPreview({
+  saved,
+  guidance,
+  onChange,
+  saving,
+  dirty,
+}: {
+  saved: PersonalityView;
+  guidance: ConversationGuidance;
+  onChange: (value: ConversationGuidance) => void;
+  saving: boolean;
+  dirty: boolean;
+}) {
+  const { prompts } = saved;
+  const household = saved.profileId === null;
   const withPreferences = prompts
     .filter((prompt) => prompt.title.startsWith('Avec vos préférences'))
     .map((prompt) => {
@@ -520,34 +565,93 @@ function PromptPreview({ prompts }: { prompts: PersonalityView['prompts'] }) {
           : null;
       return { ...prompt, base: added === null ? prompt.content : base!.content, added };
     });
-  // Format inattendu : afficher les textes tels quels plutôt que rien.
-  const entries =
-    withPreferences.length && withPreferences.every((entry) => entry.added !== null)
-      ? withPreferences
-      : prompts.map((prompt) => ({ ...prompt, base: prompt.content, added: null }));
+  const entries = withPreferences.length
+    ? withPreferences
+    : prompts.map((prompt) => ({ ...prompt, base: prompt.content, added: null }));
   return (
     <CollapsibleSection
       title="Ce que Cornelius reçoit"
-      description="Voir les consignes envoyées au modèle avec vos réglages enregistrés."
+      description={
+        household
+          ? 'Modifier les consignes de conversation et d’action ou lire les textes envoyés.'
+          : 'Lire les consignes enregistrées pour cette personne.'
+      }
       icon={BookOpen}
       defaultOpen={false}
     >
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Vos réglages apparaissent surlignés à la fin du texte. « Luna » y désigne le modèle chargé
-          des recherches et des actions.
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {saved.localive
+            ? 'Localive réunit les deux textes pour un seul modèle, qui comprend la voix et choisit les outils. Il ajoute ses propres règles, la date et le contexte de la conversation.'
+            : 'Le premier texte guide la réponse orale. Le second décrit les recherches et les actions. Selon le fournisseur, un même modèle peut traiter les deux.'}
         </p>
-        <ul className="admin-knowhow">
-          <li>
-            Vos consignes règlent le style : elles ne changent jamais les règles de silence, de
-            confidentialité ni les confirmations des actions.
-          </li>
-          <li>
-            Elles restent sur ce miroir et sont envoyées au fournisseur vocal pendant la
-            conversation.
-          </li>
-        </ul>
-        <div className="space-y-3">
+        {household ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Ces textes communs sont envoyés au fournisseur vocal. Gardez les informations privées
+              et les clés hors de ces champs. Les autorisations et confirmations restent gérées par
+              Cornelius.
+            </p>
+            {guidanceFields.map(({ key, label, description }) => {
+              const id = 'guidance-' + key;
+              const update = (value: string) => onChange({ ...guidance, [key]: value });
+              return (
+                <div key={key} className="border-t pt-4">
+                  <TextBlock
+                    id={id}
+                    label={label}
+                    description={description}
+                    action={
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={'Rétablir la ' + label.toLowerCase()}
+                        disabled={saving || guidance[key] === DEFAULT_GUIDANCE[key]}
+                        onClick={() => update(DEFAULT_GUIDANCE[key])}
+                      >
+                        Rétablir par défaut
+                      </Button>
+                    }
+                    footer={
+                      <Counter
+                        length={guidance[key].length}
+                        max={GUIDANCE_MAX_LENGTH}
+                        hint={
+                          !guidance[key].trim()
+                            ? 'Le texte par défaut sera rétabli à l’enregistrement.'
+                            : guidance[key] === DEFAULT_GUIDANCE[key]
+                              ? 'Texte par défaut'
+                              : 'Texte personnalisé'
+                        }
+                      />
+                    }
+                  >
+                    <Textarea
+                      id={id}
+                      disabled={saving}
+                      rows={4}
+                      maxLength={GUIDANCE_MAX_LENGTH}
+                      value={guidance[key]}
+                      onChange={(event) => update(event.target.value)}
+                    />
+                  </TextBlock>
+                </div>
+              );
+            })}
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Choisissez « Tout le foyer » pour modifier les consignes communes.
+          </p>
+        )}
+        <div className="space-y-3 border-t pt-4">
+          <h4 className="text-sm font-medium">Textes envoyés par le miroir</h4>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {dirty
+              ? 'Cet aperçu utilise encore la version enregistrée.'
+              : 'Aperçu avec les outils autorisés pour cette sélection, avant les ajouts en cours de conversation.'}
+          </p>
           {entries.map((prompt) => (
             <PromptDetails key={prompt.title} {...prompt} />
           ))}

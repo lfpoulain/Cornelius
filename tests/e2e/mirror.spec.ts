@@ -703,6 +703,98 @@ function ambientDisplays(): AmbientDisplay[] {
   ];
 }
 
+test('les modules permanents alignent les départs et laissent sa largeur au titre unique', async ({
+  page,
+}) => {
+  const fixture = await mirrorFixture(page, (state) => {
+    const source = (
+      moduleIcon: AmbientDisplay['moduleIcon'],
+      label: string,
+      value: string | null,
+      subtitle: string | null,
+      items: { label: string; value: string }[] = [],
+    ): AmbientDisplay => ({
+      instanceId: label,
+      addonId: label,
+      moduleIcon,
+      label,
+      profileId: null,
+      status: 'ready',
+      fetchedAt: new Date(new Date().setHours(16, 56, 0, 0)).toISOString(),
+      validUntil: null,
+      content: {
+        layout: value ? 'metric' : 'list',
+        title: label,
+        value,
+        subtitle,
+        items,
+        showCollectedAt: moduleIcon !== 'clock',
+      },
+    });
+    state.ambientDisplays = [
+      source('clock', 'Atelier', '16:57', 'mercredi 16 décembre'),
+      source('cloud-sun', 'Essonne', '6 / 9 °C', 'Palaiseau · Nuageux'),
+      source('bus', 'RER B', null, null, [
+        { label: 'B → Saint-Rémy-lès-Chevreuse', value: '< 1 min · 16:57' },
+        { label: 'B → Mitry – Claye (Mitry-Mory)', value: '6 min · 17:02' },
+        {
+          label: '4618 → Centre commercial Villebon 2 (Villebon-sur-Yvette)',
+          value: '8 min · 17:05',
+        },
+      ]),
+      source('newspaper', 'Actu', null, null, [
+        {
+          label: '1',
+          value:
+            'Le conseil municipal adopte après six heures de débat le nouveau plan de circulation du centre-ville, notamment la piétonnisation des quais',
+        },
+      ]),
+    ];
+  });
+  try {
+    await page.goto('/');
+    const permanent = page.getByRole('complementary', { name: 'Informations permanentes' });
+    for (const [width, height] of [
+      [1080, 1920],
+      [1920, 1080],
+      [1366, 768],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(permanent.getByRole('region')).toHaveCount(4);
+      await expect(permanent.locator('.ambient-header > svg')).toHaveCount(4);
+      await expect(permanent.locator('.ambient-header time')).toHaveCount(3);
+      await expect(permanent.getByText('1', { exact: true })).toHaveCount(0);
+      await expect(permanent.getByRole('listitem')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const report = await permanent.evaluate((element) => {
+        const rows = [...element.querySelectorAll('dd')].map((node) =>
+          node.getBoundingClientRect(),
+        );
+        const clipped = [...element.querySelectorAll<HTMLElement>('dd, dt, li')].filter(
+          (node) =>
+            !node.clientWidth ||
+            node.scrollWidth > node.clientWidth + 1 ||
+            node.scrollHeight > node.clientHeight + 1,
+        );
+        return {
+          right: rows.map((row) => row.right),
+          clipped: clipped.map((node) => node.innerText),
+          bodySize: parseFloat(getComputedStyle(element.querySelector('li')!).fontSize),
+        };
+      });
+      await permanent.screenshot({
+        path: `${screenshots}/ambient-dashboard-${width}x${height}.png`,
+      });
+      if (width === 1080) expect(report.bodySize).toBeGreaterThanOrEqual(18);
+      expect(report.clipped).toEqual([]);
+      expect(report.right).toHaveLength(3);
+      expect(Math.max(...report.right) - Math.min(...report.right)).toBeLessThan(1);
+    }
+  } finally {
+    fixture.close();
+  }
+});
+
 test('le miroir reste lisible en portrait comme en paysage, sans défilement ni chevauchement', async ({
   page,
 }) => {

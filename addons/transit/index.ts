@@ -154,15 +154,39 @@ function clock(iso: string): string {
   }).format(new Date(iso));
 }
 
+function nextDepartures(data: TransitData, now: number): Departure[] {
+  return data.departures
+    .filter((departure) => !departure.cancelled && timeOf(departure) >= now)
+    .sort((a, b) => timeOf(a) - timeOf(b))
+    .slice(0, 3);
+}
+
+function waitLabel(departure: Departure, now: number, view: 'card' | 'ambient'): string {
+  const at = timeOf(departure);
+  if (view === 'ambient' && at === Number.MAX_SAFE_INTEGER) return 'Horaire inconnu';
+  const minutes = view === 'ambient' && at - now < 60_000 ? '< 1' : minutesOf(departure, now);
+  const time = departure.expectedAt ? ` · ${clock(departure.expectedAt)}` : '';
+  return `${minutes} min${time}`;
+}
+
+/** Navitia ajoute la commune entre parenthèses, même pour un terminus du même nom. */
+function routeLabel(line: string, direction: string): string {
+  const place = direction.match(/^(.+?)\s+\(([^()]+)\)$/u);
+  const destination =
+    place && place[1]!.localeCompare(place[2]!, 'fr', { sensitivity: 'accent' }) === 0
+      ? place[1]
+      : direction;
+  const route = `${line} → ${destination}`;
+  return route.length > 80 ? `${route.slice(0, 79).trimEnd()}…` : route;
+}
+
 function present(
   snapshot: ModuleSnapshot<TransitData>,
   context: { now(): number },
 ): AddonPresentation {
   const data = snapshot.data!;
   const now = context.now();
-  const upcoming = data.departures
-    .filter((departure) => !departure.cancelled && timeOf(departure) >= now)
-    .sort((a, b) => timeOf(a) - timeOf(b));
+  const upcoming = nextDepartures(data, now);
   const next = upcoming[0];
   // La source a répondu sans passage (nuit, ligne interrompue) : ce n'est pas un retard.
   if (!next && snapshot.status === 'empty')
@@ -192,11 +216,9 @@ function present(
     };
   const lineLabel = next.lineLabel ?? data.lineLabel;
   const direction = next.direction ?? data.direction;
-  const items = upcoming.slice(0, 3).map((departure, index) => ({
+  const items = upcoming.map((departure, index) => ({
     label: index === 0 ? 'Prochain' : index === 1 ? 'Suivant' : 'Puis',
-    value: `${minutesOf(departure, now)} min${
-      departure.expectedAt ? ` · ${clock(departure.expectedAt)}` : ''
-    }${
+    value: `${waitLabel(departure, now, 'card')}${
       (departure.lineLabel ?? data.lineLabel) !== lineLabel ||
       (departure.direction ?? data.direction) !== direction
         ? ` · ${departure.lineLabel ?? data.lineLabel} → ${departure.direction ?? data.direction}`
@@ -438,16 +460,26 @@ const addon: AddonDefinition<TransitConfig, TransitData> = {
   },
   ambient: {
     present(snapshot, context) {
-      const card = present(snapshot, context);
+      const data = snapshot.data!;
+      const now = context.now();
+      // Une ligne par passage, toujours dans le même ordre de lecture, même si plusieurs
+      // lignes ou directions desservent l’arrêt. L’horaire garde sa propre colonne.
+      const items = nextDepartures(data, now).map((departure) => ({
+        label: routeLabel(
+          departure.lineLabel ?? data.lineLabel,
+          departure.direction ?? data.direction,
+        ),
+        value: waitLabel(departure, now, 'ambient'),
+      }));
       // Les minutes d'attente changent chaque minute, sans attendre la collecte suivante.
-      const minute = (Math.floor(context.now() / 60_000) + 1) * 60_000;
+      const minute = (Math.floor(now / 60_000) + 1) * 60_000;
       return {
         layout: 'list',
-        title: 'Prochains bus',
-        value: card.items.length ? null : card.primaryValue,
-        subtitle: card.subtitle,
-        items: card.items.slice(0, 3),
-        ...(card.items.length ? { refreshAt: new Date(minute).toISOString() } : {}),
+        title: 'Prochains passages',
+        value: !items.length && snapshot.status === 'empty' ? 'Aucun passage' : null,
+        subtitle: items.length ? null : routeLabel(data.lineLabel, data.direction),
+        items,
+        ...(items.length ? { refreshAt: new Date(minute).toISOString() } : {}),
       };
     },
   },

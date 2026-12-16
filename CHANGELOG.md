@@ -8,6 +8,9 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ### V1 en bêta
 
+- **Conversation.** Dans **Personnaliser Cornelius → Tout le foyer → Ce que Cornelius reçoit**, vous pouvez modifier ou rétablir les consignes de conversation et d’action. Localive reçoit les préférences une seule fois et distingue mieux une nouvelle demande de regard d’une question sur une image passée.
+- **Durées.** Cornelius peut calculer l’écart exact entre deux dates et afficher le résultat sur le miroir.
+- **Informations permanentes.** Les modules ont des en-têtes alignés. L’heure du relevé accompagne le titre et les horaires de transport restent en face de leur destination.
 - **Fournisseurs vocaux.** Dans **Modèle de conversation**, choisissez le fournisseur en cliquant sur son logo ou son nom. Le changement reste à valider avec **Utiliser**.
 - **Administration simplifiée.** La mise en route affiche les étapes restantes. Le catalogue s’ouvre depuis **Modules → Installer**. Le son d’ouverture rejoint **Micro et haut-parleurs** et les délais de présence rejoignent **Caméra et reconnaissance**. Dans **Membres du foyer**, vous pouvez créer un profil sans réveiller la caméra.
 - **Caméra des satellites.** Un satellite compatible peut identifier une personne pendant un échange du foyer. Fonction désactivée par défaut, testée en simulation ([#63](https://github.com/lfpoulain/Cornelius/issues/63)).

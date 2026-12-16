@@ -311,6 +311,8 @@ export interface AmbientDisplay {
   instanceId: string;
   profileId: string | null;
   addonId: string;
+  /** Pictogramme du catalogue, distinct de l’icône éventuelle de la valeur. */
+  moduleIcon?: AddonIcon;
   label: string;
   status: 'loading' | 'ready' | 'empty' | 'stale' | 'error';
   fetchedAt: string | null;

@@ -127,7 +127,7 @@ Dans la carte **Voix de Cornelius**, terminez la conversation en cours avant de 
 Ouvrez **Réglages avancés** pour choisir le modèle des recherches, des cartes et des commandes. Les choix dépendent du serveur Live.
 
 - **OpenAI** : « Normal », « Rapide » (par défaut) ou « Ultra rapide » (GPT-6 Luna, ou GPT-6 Astra en ultra rapide). Changer de mode pendant une conversation la termine, après confirmation. Le mode « Ultra rapide » utilise Astra et exclut la [résidence des données en Europe](https://developers.openai.com/api/docs/guides/ultrafast-mode). Si OpenAI refuse la délégation, vérifiez les droits du projet et essayez « Normal ».
-- **Localive**. Le moteur se règle dans l’administration de Localive. L’ancienne connexion par adresse personnalisée l’affiche dans cette carte.
+- **Localive** utilise le même modèle pour la voix et le choix des outils. Le moteur se règle dans **Cerveau** chez Localive. Les deux consignes se modifient dans [Personnaliser Cornelius → Tout le foyer → Ce que Cornelius reçoit](../fonctionnalites/personnalite.md#ce-que-cornelius-reçoit). L’ancienne connexion par adresse personnalisée indique le modèle dans cette carte.
 - **Autre serveur compatible** : la liste « Modèle de délégation » propose les modèles du serveur, sans ses modèles de conversation (`gpt-live-…`) ; « Non choisi » envoie `gpt-6-luna`. « Relire la liste » la met à jour. Changer de modèle pendant une conversation la termine, après confirmation.
 
 Un modèle choisi pour un serveur personnalisé n’est jamais envoyé à OpenAI : en revenant à OpenAI, le mode reprend la main. Cette carte est masquée avec Mistral, Grok et le choix direct Localive.

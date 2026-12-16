@@ -10,7 +10,8 @@ import type { ConnectClientEvent, ConnectServerEvent } from 'openai/resources/li
 import type { LiveCreateResponse } from 'openai/resources/live/live';
 import type { DisplayCard, ImageCard, LunaCardRequest, Scope } from '../../shared/types.js';
 import { toolFailure, type ToolResult } from '../../shared/addons.js';
-import type { AddonReadOutcome } from '../addons/runtime.js';
+import { defaultTimeZone, type AddonReadOutcome } from '../addons/runtime.js';
+import { calculateDates, dateDifferenceTool } from '../date-difference.js';
 import type { SessionController, SessionTransport } from '../controller.js';
 import { SATELLITE_VOLUME_TOOL, satelliteVolumeTool } from '../satellite-volume.js';
 import {
@@ -388,6 +389,7 @@ export class LiveTransport implements SessionTransport {
       imageGeneration?: ImageGenerationToolBridge;
       mail?: MailToolBridge;
       alarms?: AlarmsToolBridge;
+      timeZone?: string;
       player?: PlayerBridge;
       playerOutputs?: PlayerOutputsBridge;
       personality?: (profileId: string | null) => PersonalityPreferences;
@@ -488,10 +490,7 @@ export class LiveTransport implements SessionTransport {
       continued: new Set(),
       touched: new Set(),
       heardUserTranscript: false,
-      localive:
-        this.gateway?.provider === 'localive' ||
-        ((this.gateway?.provider ?? 'openai') === 'openai' &&
-          this.integrations.isLocalive?.() === true),
+      localive: this.usesLocalive(),
       transcription: false,
       userTurn: '',
       userTurnTimer: null,
@@ -702,15 +701,11 @@ export class LiveTransport implements SessionTransport {
   ) {
     const gateway = this.active && !this.active.finalized ? this.active.gateway : this.gateway;
     return liveConfiguration(
-      this.toolDescriptors(profileId).filter((tool) =>
-        // Le volume n’existe que sur un satellite ; le miroir garde ses propres outils.
-        !voiceOnly
-          ? tool.name !== SATELLITE_VOLUME_TOOL
-          : satelliteAllowsTool(tool.name, profileId),
-      ),
+      this.sessionTools(profileId, voiceOnly),
       this.sessionPreferences(profileId, styleProfileId),
       this.controller.getDelegationMode(),
       {
+        localive: this.active?.localive ?? this.usesLocalive(),
         conversationModel: gateway?.conversationModel,
         webSearch: this.controller.isWebSearchEnabled(),
         voice: gateway?.localiveVoice ?? this.controller.getSpeechVoice(),
@@ -724,6 +719,19 @@ export class LiveTransport implements SessionTransport {
           : undefined,
         metrics: this.active?.localive && this.active.diagnostics.enabled,
       },
+    );
+  }
+  usesLocalive() {
+    return (
+      this.gateway?.provider === 'localive' ||
+      ((this.gateway?.provider ?? 'openai') === 'openai' &&
+        this.integrations.isLocalive?.() === true)
+    );
+  }
+  /** L’aperçu administrateur utilise les mêmes outils que la prochaine session du miroir. */
+  sessionTools(profileId: string | null, voiceOnly = false) {
+    return this.toolDescriptors(profileId).filter((tool) =>
+      voiceOnly ? satelliteAllowsTool(tool.name, profileId) : tool.name !== SATELLITE_VOLUME_TOOL,
     );
   }
   private homeTools(profileId: string | null): boolean {
@@ -754,6 +762,7 @@ export class LiveTransport implements SessionTransport {
       ...(this.integrations.imageGeneration?.tools() ?? []),
       ...(this.integrations.mail?.tools(profileId) ?? []),
       ...(this.integrations.alarms?.tools(profileId) ?? []),
+      dateDifferenceTool,
       // Mode voix compris : la caméra s’allume pendant la conversation pour regarder.
       ...(this.vision?.tools() ?? []),
       ...(this.memory?.tools() ?? []),
@@ -1083,7 +1092,6 @@ export class LiveTransport implements SessionTransport {
     const styleProfileId = this.controller.activeProfile()?.id ?? null;
     if (!profileId) return;
     if (active.toolsProfileId !== profileId) {
-      const preferences = this.sessionPreferences(profileId, styleProfileId);
       const homeBefore = this.homeTools(active.toolsProfileId);
       const config = this.configuration(profileId, !!active.satelliteId, styleProfileId);
       if (config.delegation?.type !== 'responses') return;
@@ -1091,6 +1099,9 @@ export class LiveTransport implements SessionTransport {
         !this.deliver(active, {
           type: 'session.update',
           session: {
+            // Localive remplace les deux textes du même modèle. Les ajouter à nouveau
+            // répéterait le style du foyer et les repères à chaque reconnaissance.
+            ...(active.localive && { instructions: config.instructions }),
             delegation: {
               type: 'responses',
               responses: {
@@ -1102,11 +1113,14 @@ export class LiveTransport implements SessionTransport {
         })
       )
         return;
-      const custom =
-        personalityInstructions(preferences) + personalContextInstructions(preferences);
-      if (custom && !this.append(active, 'personality-profile-' + profileId, custom)) return;
+      if (!active.localive) {
+        const preferences = this.sessionPreferences(profileId, styleProfileId);
+        const custom =
+          personalityInstructions(preferences) + personalContextInstructions(preferences);
+        if (custom && !this.append(active, 'personality-profile-' + profileId, custom)) return;
+      }
       // Home Assistant réservé aux personnes reconnues : la session anonyme n’en parlait pas.
-      if (!homeBefore && this.homeTools(profileId))
+      if (!active.localive && !homeBefore && this.homeTools(profileId))
         this.append(
           active,
           'home-devices',
@@ -1674,6 +1688,28 @@ export class LiveTransport implements SessionTransport {
         this.runAlarms(active, delegation, item.call_id, name, args);
         return;
       }
+      if (name === dateDifferenceTool.name) {
+        this.beginTool(active, delegation);
+        const { tool, card } = calculateDates(
+          args,
+          this.now(),
+          this.integrations.timeZone ?? defaultTimeZone,
+        );
+        if (
+          card &&
+          !active.satelliteId &&
+          !active.closing &&
+          !active.finalized &&
+          this.controller.showCard(active.scope, item.call_id, card, this.now() + 60_000)
+        ) {
+          const displayed = this.controller.displayedCards()[0];
+          if (displayed)
+            this.rememberTurnCard(active, countKey, 'module', displayed.id, cardTokens(card));
+        }
+        this.sendItem(active, item.call_id, tool);
+        this.finishTool(active, delegation);
+        return;
+      }
       if (name === PLAYER_CONTROL_TOOL && this.integrations.player) {
         this.beginTool(active, delegation);
         void this.runPlayerControl(active, delegation, item.call_id, args);
@@ -1752,7 +1788,7 @@ export class LiveTransport implements SessionTransport {
           }
         }
       }
-      if (accepted && name === 'ui__show_luna_card') {
+      if (accepted && name === 'ui__show_luna_card' && !active.localive) {
         this.append(active, 'card-displayed', cardDisplayRule);
         // La délégation livre déjà son résumé à Live ; une commentary le ferait parler deux fois.
       }
@@ -2059,7 +2095,7 @@ export class LiveTransport implements SessionTransport {
             },
           );
           if (shown) {
-            this.append(active, 'card-displayed', cardDisplayRule);
+            if (!active.localive) this.append(active, 'card-displayed', cardDisplayRule);
             const displayed = this.controller.displayedCards()[0];
             if (displayed) {
               const tokens = cardTokens(invoked.outcome.card);
@@ -2236,7 +2272,10 @@ export class LiveTransport implements SessionTransport {
       tool = outcome.tool;
       // Satellite : pas d’écran, le résumé suffit à la réponse parlée.
       if (outcome.card && !active.satelliteId && !active.closing && !active.finalized)
-        if (this.controller.showCard(active.scope, callId, outcome.card, this.now() + 60_000))
+        if (
+          this.controller.showCard(active.scope, callId, outcome.card, this.now() + 60_000) &&
+          !active.localive
+        )
           this.append(active, 'card-displayed', cardDisplayRule);
     } catch (error) {
       this.logs?.write('warn', 'alarms', 'Outil des alarmes interrompu', {

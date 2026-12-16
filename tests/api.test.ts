@@ -1371,6 +1371,45 @@ test('personnalisation : accès administrateur, validation, héritage et isolati
   assert.doesNotMatch(publicState, /Humour léger|Vouvoie-moi/);
 });
 
+test('consignes vocales et actions du foyer : validation, aperçu, ancien client et réinitialisation', async (t) => {
+  const f = await fixture(t);
+  const route = '/api/admin/personality/';
+  const headers = { origin, cookie: await f.login() };
+  const read = async (id: string) => (await f.app.inject({ url: route + id, headers })).json();
+  const save = (id: string, guidance?: unknown) =>
+    f.app.inject({
+      method: 'PUT',
+      url: route + id,
+      headers,
+      payload: { instructions: 'Direct', guidance },
+    });
+  const defaults = await read('household');
+  const person = f.profiles.create('Alix');
+  const custom = { conversation: 'Parle en rimes.', actions: 'Priorise les horaires.' };
+  assert.equal((await save(person.id, custom)).statusCode, 400);
+  for (const invalid of [
+    { ...custom, actions: 'x'.repeat(1201) },
+    { ...custom, extra: true },
+    { actions: 1 },
+    null,
+  ]) {
+    assert.equal((await save('household', invalid)).statusCode, 400);
+  }
+  assert.equal((await save('household', custom)).statusCode, 200);
+  const effective = await read(person.id);
+  assert.deepEqual(effective.guidance, custom);
+  assert.match(effective.prompts[2].content, /Parle en rimes/);
+  assert.match(effective.prompts[3].content, /Priorise les horaires/);
+  assert.doesNotMatch(effective.prompts[0].content, /Parle en rimes/);
+  assert.doesNotMatch(
+    (await f.app.inject({ url: '/api/state' })).body,
+    /Parle en rimes|Priorise les horaires/,
+  );
+  assert.deepEqual((await save('household')).json().guidance, custom);
+  const reset = await save('household', { conversation: ' ', actions: defaults.guidance.actions });
+  assert.deepEqual(reset.json().guidance, defaults.guidance);
+});
+
 test('contexte personnel : accès admin, validation, isolation et effacement indépendant du style', async (t) => {
   const f = await fixture(t);
   const sacha = f.profiles.create('Sacha');
