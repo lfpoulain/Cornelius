@@ -33,16 +33,16 @@ test('Localive se choisit directement, sans clé, avec ses voix et sans remplace
   const baseUrl = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   const headers = { origin };
   const get = async (path: string) => (await page.request.get('/api/admin/' + path)).json();
-  const provider = page.getByLabel('Fournisseur de la conversation');
+  const provider = page.getByRole('radio', { name: 'Localive' });
   const choice = page.getByLabel('Voix de Localive', { exact: true });
   const use = page.getByRole('button', { name: 'Utiliser Localive', exact: true });
   try {
     await login(page, '/admin#assistant');
-    await expect(provider).toHaveValue('openai');
+    await expect(page.getByRole('radio', { name: 'OpenAI · GPT Live' })).toBeChecked();
     const before = await get('live-endpoint');
     const memory = await get('custom-provider');
     await page.getByRole('radio', { name: 'Local / personnalisé' }).check();
-    await expect(provider).toHaveValue('localive');
+    await expect(provider).toBeChecked();
     await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeHidden();
     await expect(page.getByLabel('Jeton Localive', { exact: true })).toBeHidden();
     const url = page.getByLabel('Adresse de Localive');
@@ -62,10 +62,10 @@ test('Localive se choisit directement, sans clé, avec ses voix et sans remplace
     await choice.selectOption('male');
     await use.click();
     await expect(use).toHaveCount(0);
-    await expect(provider).toHaveValue('localive');
+    await expect(provider).toBeChecked();
     await expect(page.getByLabel('Attendre la réponse avant de réécouter')).toBeVisible();
     await page.reload();
-    await expect(provider).toHaveValue('localive');
+    await expect(provider).toBeChecked();
     await expect(url).toHaveValue(baseUrl + '/v1');
     await expect(choice).toHaveValue('male');
     await expect(page.getByText(/Localive est prêt/)).toBeVisible();
@@ -88,7 +88,7 @@ test('Localive se choisit directement, sans clé, avec ses voix et sans remplace
     await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Utiliser OpenAI' })).toBeDisabled();
     await page.getByRole('button', { name: 'Annuler', exact: true }).click();
-    await expect(provider).toHaveValue('localive');
+    await expect(provider).toBeChecked();
   } finally {
     server.closeAllConnections();
     server.close();
@@ -121,9 +121,8 @@ test('le jeton Localive reste dans le brouillon et une nouvelle adresse efface s
     return route.fulfill({ status: 400, json: { error: 'Écriture prématurée.' } });
   });
   await login(page, '/admin#assistant');
-  const provider = page.getByLabel('Fournisseur de la conversation');
   await page.getByRole('radio', { name: 'Local / personnalisé' }).check();
-  await expect(provider).toHaveValue('localive');
+  await expect(page.getByRole('radio', { name: 'Localive' })).toBeChecked();
   const url = page.getByLabel('Adresse de Localive');
   const initialUrl = await url.inputValue();
   await url.fill('http://localive.example:8787');

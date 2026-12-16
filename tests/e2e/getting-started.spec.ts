@@ -193,7 +193,7 @@ test('la voix et sa clé se configurent dès la première étape', async ({ page
     .getByRole('button', { name: 'Choisir le fournisseur' })
     .click();
   await expect(page).toHaveURL(/#assistant$/);
-  await expect(page.getByLabel('Fournisseur de la conversation')).toHaveValue('openai');
+  await expect(page.getByRole('radio', { name: 'OpenAI · GPT Live' })).toBeChecked();
   await expect(page.getByLabel('Clé OpenAI', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Extraction des souvenirs' })).toHaveCount(0);
 });
