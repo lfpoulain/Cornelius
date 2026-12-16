@@ -112,7 +112,7 @@ test('l’ancien lien OpenAI mène à la conversation et permet de remplacer la 
   });
   await login(page, '/admin#access/openai');
   await expect(page).toHaveURL(/#assistant\/openai$/);
-  await expect(page.getByLabel('Fournisseur de la conversation')).toHaveValue('openai');
+  await expect(page.getByRole('radio', { name: 'OpenAI · GPT Live' })).toBeChecked();
   const saved = page.locator('[data-slot="card"]').filter({ hasText: 'Voix de Cornelius' });
   await expect(saved).toContainText('Dans le fichier .env (se termine par u7Qa)');
   await expect(saved.getByRole('button', { name: 'Effacer' })).toHaveCount(0);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
+import { Server, SlidersHorizontal } from 'lucide-react';
 import {
   voiceProviderKey,
   voiceProviderName,
@@ -16,8 +16,12 @@ import type { MirrorState, SecretView } from '../../../shared/types';
 import { DEFAULT_LIVE_VOICE, isLiveVoice } from '../../../shared/voices';
 import { WaitForReplyField, SpeechVoiceField, XaiVoiceField } from './VoiceFields';
 import { api } from '../../api';
+import localive from '../../assets/providers/localive.svg';
+import mistral from '../../assets/providers/mistral.svg';
+import openai from '../../assets/providers/openai.svg';
+import xai from '../../assets/providers/xai.svg';
 import type { RunAction } from './types';
-import { CollapsibleSection, Field, ResourceState } from './shared';
+import { CollapsibleSection, ResourceState } from './shared';
 import { isSessionActive } from './format';
 import { DelegationSettings } from './DelegationSettings';
 import { SecretField, useServiceKeys } from './Secrets';
@@ -26,7 +30,6 @@ import { ChoiceGroup } from '../ui/choice-card';
 import { LocaliveSettings } from './LocaliveSettings';
 import { LiveEndpointSettings, liveServerLabel } from './LiveEndpointSettings';
 import { useLiveEndpoint } from './liveEndpointStore';
-import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui/card';
 
 interface VoiceProps {
@@ -36,6 +39,7 @@ interface VoiceProps {
 
 // Le serveur compatible utilise le protocole Live mais il a sa propre destination et sa clé.
 type Choice = VoiceProvider | 'compatible';
+const logos = { openai, mistral, xai, localive } satisfies Record<VoiceProvider, string>;
 const distant = VOICE_PROVIDERS.filter((id) => id !== 'localive');
 const personal = ['localive', 'compatible'] as const;
 const destinations = [
@@ -114,6 +118,13 @@ function Conversation({
   const busy = isSessionActive(state);
   const locked = busy || saving || editingUrl || editingKey;
   const local = isPersonal(choice);
+  const providerHelp = busy
+    ? 'Terminez la conversation pour changer de fournisseur.'
+    : editingKey
+      ? 'Enregistrez ou effacez votre saisie avant de changer de fournisseur.'
+      : editingUrl
+        ? 'Enregistrez ou annulez le changement de serveur avant de changer de fournisseur.'
+        : undefined;
   const saved = () => {
     setEditingUrl(false);
     setEditingKey(false);
@@ -174,51 +185,55 @@ function Conversation({
               );
             }}
           />
-          <div className="flex flex-wrap gap-4">
-            <Field
-              id="voice-provider"
-              label="Fournisseur de la conversation"
-              className="min-w-0 flex-1 basis-56"
-              help={
-                busy
-                  ? 'Terminez la conversation pour changer de fournisseur.'
-                  : editingKey
-                    ? 'Enregistrez ou effacez votre saisie avant de changer de fournisseur.'
-                    : editingUrl
-                      ? 'Enregistrez ou annulez le changement de serveur avant de changer de fournisseur.'
-                      : undefined
-              }
-            >
-              <NativeSelect
-                id="voice-provider"
-                wrapperClassName="w-full"
-                disabled={locked}
-                value={choice}
-                onChange={(event) => setChoice(event.target.value as Choice)}
+          <fieldset
+            className="@container min-w-0"
+            disabled={locked}
+            aria-describedby={providerHelp ? 'voice-provider-help' : undefined}
+          >
+            <legend className="mb-2 text-sm font-medium">Fournisseur de la conversation</legend>
+            <div className="grid gap-3 @2xl:auto-cols-fr @2xl:grid-flow-col">
+              {(local ? personal : distant).map((provider) => (
+                <label
+                  key={provider}
+                  className="flex cursor-pointer items-center gap-3 rounded-[15px] border bg-muted px-4 py-3 text-sm font-medium transition-colors hover:border-input has-checked:border-ring/50 has-checked:bg-ring/10 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-disabled:cursor-not-allowed has-disabled:opacity-55"
+                >
+                  {provider === 'compatible' ? (
+                    <Server className="size-6 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <img src={logos[provider]} alt="" className="size-6 shrink-0" />
+                  )}
+                  {provider === 'compatible' ? choiceName(provider) : voiceProviderLabel(provider)}
+                  <input
+                    className="ml-auto size-4 shrink-0 cursor-[inherit] appearance-none rounded-full border border-input checked:border-[5px] checked:border-ring checked:bg-background focus-visible:outline-none! forced-colors:appearance-auto"
+                    type="radio"
+                    name="voice-provider"
+                    value={provider}
+                    checked={choice === provider}
+                    onChange={() => setChoice(provider)}
+                  />
+                </label>
+              ))}
+            </div>
+            {providerHelp && (
+              <p
+                id="voice-provider-help"
+                className="mt-2 text-xs leading-relaxed text-muted-foreground"
               >
-                {(local ? personal : distant).map((provider) => (
-                  <NativeSelectOption key={provider} value={provider}>
-                    {provider === 'compatible'
-                      ? choiceName(provider)
-                      : voiceProviderLabel(provider)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </Field>
-            {!pending && choice !== 'localive' && (
-              <div className="min-w-0 flex-1 basis-56">
-                {active === 'mistral' ? (
-                  <p className="text-sm text-muted-foreground">
-                    Voxtral 3 parle français avec la voix Marie.
-                  </p>
-                ) : active === 'xai' ? (
-                  <XaiVoiceField run={run} />
-                ) : (
-                  <SpeechVoiceField voice={voice} run={run} kind={view.kind} />
-                )}
-              </div>
+                {providerHelp}
+              </p>
             )}
-          </div>
+          </fieldset>
+          {!pending &&
+            choice !== 'localive' &&
+            (active === 'mistral' ? (
+              <p className="text-sm text-muted-foreground">
+                Voxtral 3 parle français avec la voix Marie.
+              </p>
+            ) : active === 'xai' ? (
+              <XaiVoiceField run={run} />
+            ) : (
+              <SpeechVoiceField voice={voice} run={run} kind={view.kind} />
+            ))}
           {choice === 'localive' && secret && (
             <>
               <LocaliveSettings

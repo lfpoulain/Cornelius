@@ -8,6 +8,7 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ### V1 en bêta
 
+- **Fournisseurs vocaux.** Dans **Modèle de conversation**, choisissez le fournisseur en cliquant sur son logo ou son nom. Le changement reste à valider avec **Utiliser**.
 - **Administration simplifiée.** La mise en route affiche les étapes restantes. Le catalogue s’ouvre depuis **Modules → Installer**. Le son d’ouverture rejoint **Micro et haut-parleurs** et les délais de présence rejoignent **Caméra et reconnaissance**. Dans **Membres du foyer**, vous pouvez créer un profil sans réveiller la caméra.
 - **Caméra des satellites.** Un satellite compatible peut identifier une personne pendant un échange du foyer. Fonction désactivée par défaut, testée en simulation ([#63](https://github.com/lfpoulain/Cornelius/issues/63)).
 - **Sélection Home Assistant.** Recherche locale, aide IA facultative et noms personnalisables avant validation. Les appareils non cochés restent hors de portée de la voix ([#86](https://github.com/lfpoulain/Cornelius/issues/86)).

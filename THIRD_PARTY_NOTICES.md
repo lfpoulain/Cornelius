@@ -18,6 +18,8 @@ Ces fichiers de tiers sont copiés dans le dépôt. Leur notice doit rester à c
 | Police DM Mono | `web/assets/fonts/` | Copyright 2020 The DM Mono Project Authors (<https://www.github.com/googlefonts/dm-mono>) | SIL Open Font License 1.1 | `web/assets/fonts/dmmono-OFL.txt` |
 | Police Epilogue | `web/assets/fonts/` | Copyright 2020 The Epilogue Project Authors (<https://github.com/Etcetera-Type-Co/Epilogue>) | SIL Open Font License 1.1 | `web/assets/fonts/epilogue-OFL.txt` |
 | Composants shadcn/ui | `web/components/ui/` | Copyright (c) 2023 shadcn (<https://ui.shadcn.com>) | MIT | `web/components/ui/LICENSE.md` |
+| Logos OpenAI, Mistral et xAI adaptés de [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg/icons) | `web/assets/providers/{openai,mistral,xai}.svg` | Copyright (c) 2023 LobeHub | MIT | [Licence](web/assets/providers/LobeHub-LICENSE.txt) |
+| Icône inspirée de la [bannière de Localive](https://github.com/lfpoulain/localive/blob/main/docs/assets/banniere.svg) | `web/assets/providers/localive.svg` | Entremakers SAS, Les Frères Poulain | [PolyForm Noncommercial 1.0.0](LICENSE) | Required Notice: Copyright (c) 2026 Entremakers SAS, Les Frères Poulain (https://github.com/lfpoulain/localive) |
 | Modèle du mot d’appel « Cornelius » | `models/cornelius.onnx` | Entraîné pour Cornelius avec openWakeWord (Apache 2.0, David Scripka), à partir des voix Piper Siwis (CC BY 4.0), UPMC (CC BY-SA 4.0) et Tom (AGPL v3), et des caractéristiques négatives openwakeword_features (CC BY-NC-SA 4.0, David Scripka) | CC BY-NC-SA 4.0, usage non commercial | `models/cornelius.onnx.LICENSE` |
 
 ## Principales bibliothèques
