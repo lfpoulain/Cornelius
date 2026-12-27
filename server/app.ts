@@ -115,6 +115,7 @@ import { GooglePhotosAlbum } from './google-photos.js';
 import { registerScreensaver } from './screensaver-api.js';
 import { ImageGeneration } from './image-generation.js';
 import { createOpenAIImageCreator, type OpenAIImageCreator } from './openai-images.js';
+import { PerceptionProcessManager } from './perception-process.js';
 import {
   ImageGenerationRuntime,
   type ImageInstallerLauncher,
@@ -1543,6 +1544,22 @@ export async function createApp(
     return { ok: true };
   });
   app.get('/api/state', async () => controller.snapshot());
+  const perceptionProcess = new PerceptionProcessManager(resolve(process.cwd()), logs);
+  app.get('/api/admin/perception/service', { preHandler: requireAdmin }, async () =>
+    perceptionProcess.status(),
+  );
+  app.put<{ Body: { enabled?: unknown } }>(
+    '/api/admin/perception/service',
+    { preHandler: requireAdmin },
+    async (request, reply) => {
+      if (typeof request.body?.enabled !== 'boolean')
+        return reply.code(400).send({ error: 'Champ enabled (booléen) requis.' });
+      if (!request.body.enabled) return perceptionProcess.stop();
+      const result = perceptionProcess.start();
+      if (!result.ok) return reply.code(400).send({ error: result.error, ...result.status });
+      return result.status;
+    },
+  );
   app.post<{ Body: MirrorCommand }>(
     '/api/commands',
     { preHandler: requireAdmin },
@@ -2292,6 +2309,7 @@ export async function createApp(
   controllerTimer?.unref();
   app.addHook('onClose', async () => {
     if (updateTimer) clearTimeout(updateTimer);
+    perceptionProcess.stop();
     await googlePhotos.dispose();
     logs.write('info', 'local', 'Arrêt du serveur');
     if (heartbeatTimer) clearInterval(heartbeatTimer);
