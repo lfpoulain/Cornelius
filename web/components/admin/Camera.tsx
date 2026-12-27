@@ -60,6 +60,28 @@ export function Camera({
   const connected = !!status?.perception.connected;
   const [selected, setSelected] = useState(camera?.selectedId ?? '');
   const [open, setOpen] = useState(false);
+  const [service, setService] = useState<{
+    enabled: boolean;
+    running: boolean;
+    venvAvailable: boolean;
+    lastError: string | null;
+  } | null>(null);
+  useEffect(() => {
+    let active = true;
+    request<{
+      enabled: boolean;
+      running: boolean;
+      venvAvailable: boolean;
+      lastError: string | null;
+    }>('/api/admin/perception/service')
+      .then((s) => {
+        if (active) setService(s);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [connected]);
   const standbyOff = !cameraWatchesInStandby(currentOpening(state));
   useCameraHold(connected);
   // Caméra pas encore rallumée par le maintien : on attend, sans vider ni griser la liste.
@@ -84,6 +106,47 @@ export function Camera({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <div className="flex items-start justify-between gap-4 rounded-lg border border-border/60 p-3">
+          <div className="space-y-1">
+            <Label htmlFor="perception-service-toggle">
+              Service caméra / perception (facultatif)
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              OFF par défaut (mode sans caméra). Passez sur ON pour lancer le script Python
+              (caméra et mot d’appel).
+            </p>
+            {service && !service.venvAvailable && (
+              <p className="text-xs text-amber-400">
+                Environnement Python (.venv) non installé sur ce serveur.
+              </p>
+            )}
+            {service?.lastError && (
+              <p className="text-xs text-destructive">{service.lastError}</p>
+            )}
+          </div>
+          <Switch
+            id="perception-service-toggle"
+            checked={connected || !!service?.running || !!service?.enabled}
+            onCheckedChange={(checked) => {
+              void run(
+                checked ? 'Service caméra démarré.' : 'Service caméra arrêté.',
+                async () => {
+                  const next = await request<{
+                    enabled: boolean;
+                    running: boolean;
+                    venvAvailable: boolean;
+                    lastError: string | null;
+                  }>('/api/admin/perception/service', {
+                    method: 'PUT',
+                    body: JSON.stringify({ enabled: checked }),
+                  });
+                  setService(next);
+                  return next;
+                },
+              );
+            }}
+          />
+        </div>
         <Field id="camera-source" label="Emplacement de la caméra">
           <NativeSelect
             id="camera-source"
