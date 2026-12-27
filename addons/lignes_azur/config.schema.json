@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LignesAzurConfig v1",
+  "description": "Configuration des prochains passages Lignes d'Azur (Métropole Nice Côte d'Azur, sans clé API).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["stopGroup", "stopLabel"],
+  "properties": {
+    "stopGroup": {
+      "title": "Arrêt",
+      "type": "string",
+      "maxLength": 64
+    },
+    "stopLabel": {
+      "title": "Nom de l'arrêt",
+      "type": "string",
+      "maxLength": 160
+    },
+    "routeFilter": {
+      "title": "Ligne (optionnelle)",
+      "type": ["string", "null"],
+      "maxLength": 32
+    }
+  }
+}

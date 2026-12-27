@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LignesAzurData v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["stopLabel", "departures"],
+  "properties": {
+    "stopLabel": { "type": "string", "maxLength": 160 },
+    "departures": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "line", "headsign", "expectedAt", "realtime"],
+        "properties": {
+          "id": { "type": "string", "maxLength": 128 },
+          "line": { "type": "string", "maxLength": 32 },
+          "headsign": { "type": "string", "maxLength": 160 },
+          "expectedAt": { "type": "string", "maxLength": 64 },
+          "realtime": { "type": "boolean" }
+        }
+      }
+    },
+    "alerts": {
+      "type": "array",
+      "maxItems": 5,
+      "items": { "type": "string", "maxLength": 160 }
+    },
+    "scheduleStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lastCheckedAt", "updateAvailable"],
+      "properties": {
+        "lastCheckedAt": { "type": "string", "maxLength": 64 },
+        "lastModified": { "type": ["string", "null"], "maxLength": 64 },
+        "updateAvailable": { "type": "boolean" }
+      }
+    }
+  }
+}
