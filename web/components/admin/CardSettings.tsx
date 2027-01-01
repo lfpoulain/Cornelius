@@ -12,6 +12,7 @@ import { api } from '../../api';
 import { plural } from './format';
 import { Field, ModulePanel } from './shared';
 import type { RunAction } from './types';
+import { useRequested } from './useRequested';
 import { Badge } from '../ui/badge';
 import { Label } from '../ui/label';
 import { Switch } from '../ui/switch';
@@ -34,10 +35,12 @@ export function CardSettings({
   hidden?: boolean;
   action?: ReactNode;
 }) {
-  const settings = state.cardSettings ?? DEFAULT_CARD_SETTINGS;
+  const [settings, request] = useRequested(state.cardSettings ?? DEFAULT_CARD_SETTINGS);
   const save = (patch: Partial<Settings>) => {
     const next = { ...settings, ...patch };
-    void run('Cartes enregistrées.', () => api.cards(next), { key: 'cards', payload: next });
+    void request(next, () =>
+      run('Cartes enregistrées.', () => api.cards(next), { key: 'cards', payload: next }),
+    );
   };
   const lifetimes = CARD_LIFETIME_PRESETS_MS.includes(
     settings.lifetimeMs as (typeof CARD_LIFETIME_PRESETS_MS)[number],

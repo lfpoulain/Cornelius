@@ -66,7 +66,7 @@ export function SatelliteGestureSettings({ id, run }: { id: string; run: RunActi
               ? 'Capteur annoncé par le satellite.'
               : 'Capteur non annoncé ou satellite hors ligne.') +
               (value.last
-                ? ` Dernier geste : ${GESTURE_LABELS[value.last.gesture]} (${new Date(value.last.at).toLocaleTimeString()}) — ${value.last.result}.`
+                ? ` Dernier geste : ${GESTURE_LABELS[value.last.gesture]} (${new Date(value.last.at).toLocaleTimeString('fr-FR')}) : ${value.last.result}.`
                 : ' Aucun geste reçu.'),
           );
         })

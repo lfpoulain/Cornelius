@@ -6,13 +6,16 @@ GPU provider, otherwise q4. --device cpu|gpu forces either variant.
 The face/VAD models are downloaded unless --vision-only is used.
 """
 import argparse
+import errno
 import hashlib
 import json
 import os
 import sys
 import time
+from http.client import HTTPException
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 GPU_PROVIDERS = {
@@ -21,6 +24,11 @@ GPU_PROVIDERS = {
     "ROCMExecutionProvider",
     "DmlExecutionProvider",
 }
+
+
+# Attentes entre deux reprises d’un téléchargement coupé, en secondes : environ une minute de
+# coupure. Le compte repart de zéro dès que des octets arrivent de nouveau.
+RETRY_DELAYS = (1, 3, 10, 20, 30)
 
 
 def digest(path):
@@ -32,23 +40,58 @@ def digest(path):
     return hasher.hexdigest()
 
 
-def fetch(url, path, sha256=None, progress=None):
-    """Stream one file next to its target, then verify before publishing it."""
-    partial = path.with_name(path.name + ".part")
-    try:
-        with urlopen(url, timeout=60) as response, open(partial, "wb") as target:
-            total = int(response.headers.get("Content-Length", "0")) or None
-            received, last_report = 0, 0
+def transfer(url, partial, name, progress):
+    """Reçoit le fichier, à la suite de ce qu’une tentative précédente a déjà gardé."""
+    received = partial.stat().st_size if partial.exists() else 0
+    source = Request(url, headers={"Range": "bytes=" + str(received) + "-"}) if received else url
+    with urlopen(source, timeout=60) as response:
+        if received and response.status != 206:
+            # Le serveur renvoie le fichier entier : la suite serait collée au mauvais endroit.
+            received = 0
+        expected = int(response.headers.get("Content-Length", "0"))
+        total = received + expected if expected else None
+        last_report = 0
+        with open(partial, "ab" if received else "wb") as target:
             while chunk := response.read(1024 * 1024):
                 target.write(chunk)
                 received += len(chunk)
                 if progress and time.monotonic() - last_report >= 0.25:
                     progress("downloading", received, total)
                     last_report = time.monotonic()
-            if total is not None and received != total:
-                raise OSError("Téléchargement incomplet : " + path.name)
-            if progress:
-                progress("checking", received, total)
+    if total is not None and received != total:
+        raise OSError("Téléchargement incomplet : " + name)
+    if progress:
+        progress("checking", received, total)
+
+
+def hopeless(error):
+    """Réessayer n’y changera rien : adresse refusée par le serveur, ou disque plein ou protégé."""
+    if isinstance(error, HTTPError):
+        return error.code < 500 and error.code not in (408, 429)
+    return getattr(error, "errno", None) in (errno.ENOSPC, errno.EACCES, errno.EROFS)
+
+
+def fetch(url, path, sha256=None, progress=None):
+    """Télécharge à côté de la cible, puis vérifie avant de publier.
+
+    Une coupure reprend là où elle s’est produite : le modèle de vision pèse deux gigaoctets, et
+    une box qui redémarre ne doit pas tout faire recommencer.
+    """
+    partial = path.with_name(path.name + ".part")
+    partial.unlink(missing_ok=True)
+    failures = 0
+    try:
+        while True:
+            before = partial.stat().st_size if partial.exists() else 0
+            try:
+                transfer(url, partial, path.name, progress)
+                break
+            except (OSError, HTTPException) as error:
+                advanced = partial.exists() and partial.stat().st_size > before
+                failures = 1 if advanced else failures + 1
+                if hopeless(error) or failures > len(RETRY_DELAYS):
+                    raise
+                time.sleep(RETRY_DELAYS[failures - 1])
         if sha256 and digest(partial) != sha256:
             raise ValueError("Empreinte du modèle incorrecte : " + path.name)
         partial.replace(path)
@@ -115,17 +158,11 @@ def resolve_variant(device, available=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    device = parser.add_mutually_exclusive_group()
-    device.add_argument(
+    parser.add_argument(
         "--device",
         choices=("auto", "gpu", "cpu"),
-        default=os.getenv("CORNELIUS_VISION_DEVICE", "auto"),
+        default=os.getenv("CORNELIUS_VISION_DEVICE") or "auto",
         help="Variante à installer : auto choisit le GPU s’il est pris en charge.",
-    )
-    device.add_argument(
-        "--gpu",
-        action="store_true",
-        help="Alias historique de --device gpu.",
     )
     parser.add_argument(
         "--model",
@@ -141,7 +178,7 @@ def main():
                         help="Installe le seul modèle de reconnaissance de la voix (avec requirements-voice.txt).")
     parser.add_argument("--json", action="store_true", help="Progression JSON ligne par ligne pour l’administration.")
     args = parser.parse_args()
-    selected_variant = resolve_variant("gpu" if args.gpu else args.device)
+    selected_variant = resolve_variant(args.device)
     def emit(**event):
         if args.json:
             print(json.dumps(event, ensure_ascii=True), flush=True)
@@ -199,6 +236,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, HTTPException) as error:
         print(str(error), file=sys.stderr, flush=True)
         raise SystemExit(1)

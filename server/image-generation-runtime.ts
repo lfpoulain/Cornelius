@@ -13,6 +13,11 @@ import type { ImageGeneration } from './image-generation.js';
 export type ImageInstallerLauncher = (model: ImageGenerationModel) => ChildProcess;
 export type ImageWorkerLauncher = (token: string, origin: string) => ChildProcess;
 
+/** Attente la plus longue entre deux relances du générateur. */
+const RESTART_MAX_MS = 5 * 60_000;
+/** Un générateur resté en route au moins ce temps démarrait bien : sa panne est nouvelle. */
+const STABLE_MS = 10 * 60_000;
+
 /** Installe les modèles et garde le worker Diffusers vivant sans commande manuelle. */
 export class ImageGenerationRuntime {
   private installer: ChildProcess | null = null;
@@ -20,6 +25,8 @@ export class ImageGenerationRuntime {
   private active: ImageGenerationModel | null = null;
   private restartTimer: NodeJS.Timeout | null = null;
   private stopped = false;
+  /** Arrêts imprévus de suite. */
+  private crashes = 0;
   private readonly states: Record<ImageGenerationModel, ModelDownload>;
 
   constructor(
@@ -41,16 +48,26 @@ export class ImageGenerationRuntime {
       ),
     private readonly launchWorker: ImageWorkerLauncher = (workerToken, workerOrigin) => {
       const python = venvPython(root, '.venv-image');
-      return spawn(python, [join(root, 'image_generation/worker.py'), '--origin', workerOrigin], {
-        cwd: root,
-        windowsHide: true,
-        stdio: ['ignore', 'ignore', 'pipe'],
-        env: {
-          ...process.env,
-          PYTHONUTF8: '1',
-          CORNELIUS_IMAGE_GENERATION_TOKEN: workerToken,
+      return spawn(
+        python,
+        [
+          join(root, 'image_generation/worker.py'),
+          '--origin',
+          workerOrigin,
+          '--output',
+          generation.outputDirectory,
+        ],
+        {
+          cwd: root,
+          windowsHide: true,
+          stdio: ['ignore', 'ignore', 'pipe'],
+          env: {
+            ...process.env,
+            PYTHONUTF8: '1',
+            CORNELIUS_IMAGE_GENERATION_TOKEN: workerToken,
+          },
         },
-      });
+      );
     },
   ) {
     this.states = Object.fromEntries(
@@ -168,6 +185,7 @@ export class ImageGenerationRuntime {
     this.states[status.model].error = null;
     try {
       const child = this.launchWorker(this.token, this.origin);
+      const startedAt = Date.now();
       this.worker = child;
       let stderr = '';
       child.stderr?.on('data', (chunk) => {
@@ -182,10 +200,14 @@ export class ImageGenerationRuntime {
         if (stderr.trim()) this.states[status.model].error = stderr.trim().slice(-1200);
         this.changed();
         if (!this.stopped && this.generation.snapshot().enabled) {
+          // Un générateur qui meurt dès le lancement (pilote ou mémoire) relirait ses gigaoctets
+          // toutes les deux secondes, pour toujours : chaque relance attend deux fois plus.
+          if (Date.now() - startedAt >= STABLE_MS) this.crashes = 0;
+          const delay = Math.min(RESTART_MAX_MS, 2000 * 2 ** this.crashes++);
           this.restartTimer = setTimeout(() => {
             this.restartTimer = null;
             this.sync();
-          }, 2000);
+          }, delay);
           this.restartTimer.unref();
         }
       });
@@ -222,6 +244,8 @@ export class ImageGenerationRuntime {
   private stopWorker() {
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = null;
+    // Arrêt voulu (réglage, modèle, réinstallation) : le prochain lancement repart de zéro.
+    this.crashes = 0;
     const worker = this.worker;
     this.worker = null;
     worker?.kill();

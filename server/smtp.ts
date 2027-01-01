@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { connect as netConnect, isIP, type Socket } from 'node:net';
 import { hostname } from 'node:os';
 import { connect as tlsConnect } from 'node:tls';
+import { stripAccents } from '../shared/text.js';
 
 /**
  * Client SMTP minimal, sans dépendance : un message, un destinataire, des pièces jointes.
@@ -113,9 +114,7 @@ const base64Lines = (content: Buffer) =>
   (content.toString('base64').match(/.{1,76}/gu) ?? []).join('\r\n');
 
 const safeFilename = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/gu, '')
+  stripAccents(name)
     .replace(/[^A-Za-z0-9._-]+/gu, '-')
     .slice(0, 80) || 'piece-jointe';
 
@@ -338,11 +337,16 @@ function upgrade(socket: Socket, server: SmtpServer): Promise<Socket> {
       },
       () => {
         secure.off('error', onError);
+        secure.off('close', onClose);
         resolve(secure);
       },
     );
     const onError = (error: Error) => reject(networkError(error));
+    // Transport coupé pendant la poignée de main (délai total compris) : TLS n'émet que « close ».
+    const onClose = () =>
+      reject(new SmtpError('unreachable', 'Connexion fermée par le serveur SMTP.'));
     secure.once('error', onError);
+    secure.once('close', onClose);
   });
 }
 

@@ -70,8 +70,12 @@ function offsetAt(at: number, timeZone: string): number {
 export function zonedTime(date: LocalDate, time: string, timeZone: string): number {
   const [hour, minute] = time.split(':').map(Number) as [number, number];
   const wall = Date.UTC(date.year, date.month - 1, date.day, hour, minute);
-  const first = wall - offsetAt(wall, timeZone);
-  return wall - offsetAt(first, timeZone);
+  // Décalages de la veille et du lendemain : ils ne diffèrent qu'autour d'un changement d'heure,
+  // à l'est comme à l'ouest de Greenwich.
+  const day = 86_400_000;
+  const candidates = [wall - day, wall + day].map((at) => wall - offsetAt(at, timeZone));
+  const exact = candidates.filter((at) => at + offsetAt(at, timeZone) === wall);
+  return Math.max(...(exact.length ? exact : candidates));
 }
 
 export function addDays(date: LocalDate, days: number): LocalDate {
@@ -264,14 +268,12 @@ export class Alarms {
     return alarm ? this.present(alarm) : null;
   }
 
-  /** Vérifie la demande, calcule la première échéance et l'enregistre. */
-  create(request: AlarmRequest): AlarmView {
+  /** Vérifie la demande et calcule sa première échéance, sans l'enregistrer. */
+  plan(request: AlarmRequest) {
     const now = this.now();
     const label = request.label.replace(/\s+/gu, ' ').trim();
     if (label.length > ALARM_LABEL_MAX)
       throw new AlarmError(`${ALARM_LABEL_MAX} caractères au plus.`, 'label');
-    if (this.store.activeCount(request.profileId) >= ALARMS_ACTIVE_MAX)
-      throw new AlarmError(`${ALARMS_ACTIVE_MAX} échéances en cours au plus par personne.`);
     if (!Number.isInteger(request.days) || request.days < 0 || request.days > 127)
       throw new AlarmError('Jours de répétition invalides.', 'days');
     let nextAt: number;
@@ -312,6 +314,14 @@ export class Alarms {
     if (nextAt <= now) throw new AlarmError('Cette heure est déjà passée.', 'date');
     if (nextAt > now + ALARM_HORIZON_MS)
       throw new AlarmError('Une échéance se donne au plus un an à l’avance.', 'date');
+    return { label, time, durationMs, nextAt };
+  }
+
+  /** Enregistre une échéance, une fois vérifiée et calculée. */
+  create(request: AlarmRequest): AlarmView {
+    const { label, time, durationMs, nextAt } = this.plan(request);
+    if (this.store.activeCount(request.profileId) >= ALARMS_ACTIVE_MAX)
+      throw new AlarmError(`${ALARMS_ACTIVE_MAX} échéances en cours au plus par personne.`);
     const alarm = this.store.create({
       kind: request.kind,
       profileId: request.profileId,
@@ -391,11 +401,13 @@ export class Alarms {
 
   /** Ce qui sonne sur ce satellite ; null : rien. Un rappel seul sonne doucement. */
   ringingOn(target: string): { soft: boolean } | null {
+    // Alarmes coupées : plus rien ne sonne, et tick() n'arrêterait pas cette sonnerie.
+    if (!this.store.settings().enabled) return null;
     const ringing = this.store.ringing().filter((alarm) => this.ringTarget(alarm) === target);
     return ringing.length ? { soft: ringing.every((alarm) => alarm.kind === 'reminder') } : null;
   }
 
-  /** Bouton du satellite : arrête ce qui y sonne. */
+  /** Bouton du satellite, ou du miroir : arrête ce qui y sonne. */
   stopOn(target: string): number {
     const ringing = this.store.ringing().filter((alarm) => this.ringTarget(alarm) === target);
     for (const alarm of ringing) this.stop(alarm.id);

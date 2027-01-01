@@ -1,12 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, CircleAlert, Mic, RotateCcw, Trash2 } from 'lucide-react';
 import type { DevicesStatus, MirrorState, Profile } from '../../../shared/types';
 import { api } from '../../api';
 import type { RunAction } from './types';
-import { formatWhen, isSessionActive, parseDecimal } from './format';
-import { CollapsibleSection, ConfirmAction, Fold } from './shared';
+import { decimalText, formatWhen, isSessionActive } from './format';
+import {
+  CollapsibleSection,
+  ConfirmAction,
+  DecimalInput,
+  Field,
+  Fold,
+  SaveBar,
+  useDecimalDraft,
+} from './shared';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Switch } from '../ui/switch';
@@ -238,20 +245,13 @@ export function VoiceEnrollment({
 
 export function VoiceRecognitionSettings({ state, status, run }: VoiceProps) {
   const voice = status?.perception.voice;
-  const [threshold, setThreshold] = useState('');
-  const [margin, setMargin] = useState('');
-  useEffect(() => {
-    if (voice) {
-      setThreshold(String(voice.threshold));
-      setMargin(String(voice.margin));
-    }
-  }, [voice?.threshold, voice?.margin]);
+  const threshold = useDecimalDraft(voice?.threshold);
+  const margin = useDecimalDraft(voice?.margin);
   if (!voice) return null; // Serveur sans la reconnaissance de la voix.
   const reason = voiceBlockReason(state, status);
-  const score = parseDecimal(threshold);
-  const gap = parseDecimal(margin);
-  const valid =
-    score !== null && score >= 0.2 && score <= 0.9 && gap !== null && gap >= 0 && gap <= 0.5;
+  const score = threshold.value ?? Number.NaN;
+  const gap = margin.value ?? Number.NaN;
+  const valid = score >= 0.2 && score <= 0.9 && gap >= 0 && gap <= 0.5;
   const name = (id: string | null) =>
     (id && state.profiles.find((profile) => profile.id === id)?.name) || '—';
   return (
@@ -324,12 +324,12 @@ export function VoiceRecognitionSettings({ state, status, run }: VoiceProps) {
                   <tbody>
                     {voice.history.map((entry) => (
                       <tr key={entry.at + entry.source}>
-                        <td>{new Date(entry.at).toLocaleTimeString('fr-CA')}</td>
+                        <td>{new Date(entry.at).toLocaleTimeString('fr-FR')}</td>
                         <td>{entry.source === 'wake' ? '« Cornelius »' : 'demande'}</td>
                         <td>{entry.profileId ? name(entry.profileId) : 'personne'}</td>
                         <td>{name(entry.closestProfileId)}</td>
-                        <td>{entry.score.toFixed(2)}</td>
-                        <td>{entry.second.toFixed(2)}</td>
+                        <td>{decimalText(entry.score.toFixed(2))}</td>
+                        <td>{decimalText(entry.second.toFixed(2))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -337,47 +337,40 @@ export function VoiceRecognitionSettings({ state, status, run }: VoiceProps) {
               </div>
             )}
 
-            <form
-              className="flex flex-wrap items-end gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (valid)
-                  void run('Seuil de la voix enregistré.', () =>
-                    api.setVoiceSettings(score, gap, voice.cameraConfirms),
-                  );
-              }}
-            >
-              <div className="space-y-1">
-                <Label htmlFor="voice-threshold">
-                  Seuil (0,20 à 0,90 ; − 0,10 sur « Cornelius »)
-                </Label>
-                <Input
+            <div className="flex flex-wrap items-end gap-3">
+              <Field
+                id="voice-threshold"
+                label="Seuil (0,20 à 0,90 ; − 0,10 sur « Cornelius »)"
+                className="max-w-80"
+              >
+                <DecimalInput
                   id="voice-threshold"
-                  className="w-28"
-                  inputMode="decimal"
-                  value={threshold}
-                  onChange={(event) => setThreshold(event.target.value.replace(',', '.'))}
+                  value={threshold.text}
+                  onChange={(event) => threshold.setText(event.target.value)}
                 />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="voice-margin">Écart avec le second</Label>
-                <Input
+              </Field>
+              <Field id="voice-margin" label="Écart avec le second" className="max-w-80">
+                <DecimalInput
                   id="voice-margin"
-                  className="w-28"
-                  inputMode="decimal"
-                  value={margin}
-                  onChange={(event) => setMargin(event.target.value.replace(',', '.'))}
+                  value={margin.text}
+                  onChange={(event) => margin.setText(event.target.value)}
                 />
-              </div>
-              <Button size="sm" variant="outline" type="submit" disabled={!valid}>
-                Enregistrer
-              </Button>
-            </form>
-            {!valid && (
-              <p className="text-sm text-warning">
-                Indiquez un seuil de 0,20 à 0,90 et un écart de 0 à 0,50.
-              </p>
-            )}
+              </Field>
+            </div>
+            <SaveBar
+              label="Seuils de la voix"
+              count={Number(threshold.dirty) + Number(margin.dirty)}
+              error={valid ? null : 'Indiquez un seuil de 0,20 à 0,90 et un écart de 0 à 0,50.'}
+              onSave={() =>
+                void run('Seuil de la voix enregistré.', () =>
+                  api.setVoiceSettings(score, gap, voice.cameraConfirms),
+                )
+              }
+              onCancel={() => {
+                threshold.reset();
+                margin.reset();
+              }}
+            />
           </Fold>
         )}
       </div>

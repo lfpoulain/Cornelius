@@ -70,13 +70,16 @@ export function SessionControls({
   const blockers = adminBlockers(state, status);
   const setup = blockers.filter((blocker) => SETUP_BLOCKERS.has(blocker.id));
   const startable = manualStartAllowed(blockers);
+  // Ce qui manque à l’installation passe avant : c’est souvent la cause.
+  const failure =
+    fresh && !active && !setup.length && !state.openaiBlocked ? state.session.failure : null;
   const tone: 'ok' | 'warning' | 'idle' = !fresh
     ? 'idle'
     : active
       ? 'ok'
       : state.openaiBlocked
         ? 'idle'
-        : setup.length
+        : setup.length || failure
           ? 'warning'
           : state.session.manualStop || phase === 'blocked'
             ? 'idle'
@@ -86,11 +89,17 @@ export function SessionControls({
   else if (active) title = phase === 'ready' ? 'Conversation en cours' : phaseLabels[phase];
   else if (state.openaiBlocked) title = 'Accès aux services IA bloqué';
   else if (setup.length) title = 'Configuration à terminer';
+  else if (failure)
+    title = failure.opened
+      ? 'La dernière conversation a été interrompue'
+      : 'La dernière conversation n’a pas pu s’ouvrir';
   else if (state.session.manualStop) title = 'Session arrêtée';
   else title = phase === 'idle' ? 'En veille attentive' : phaseLabels[phase];
   let motif: string;
   if (!fresh) motif = 'En attente du serveur.';
   else if (active) motif = state.session.reason ?? 'La conversation suit votre présence.';
+  else if (failure)
+    motif = (failure.satellite ? `Satellite ${failure.satellite} : ` : '') + failure.reason;
   else if (state.session.manualStop && !setup.length)
     motif = startable
       ? 'Arrêt manuel : utilisez Démarrer pour reprendre.'
@@ -110,6 +119,12 @@ export function SessionControls({
       }}
     >
       Voir la mise en route ({remaining})
+      <ArrowRight aria-hidden="true" />
+    </a>
+  );
+  const modelLink = failure?.provider && (
+    <a className="admin-session-start-link" href="#assistant">
+      Modèle de conversation
       <ArrowRight aria-hidden="true" />
     </a>
   );
@@ -159,7 +174,7 @@ export function SessionControls({
             <p className="admin-session-motif" id={motifId}>
               {motif}
             </p>
-            {startLink}
+            {startLink || modelLink}
           </div>
           {(active || (fresh && startable)) && (
             <div className="admin-session-actions">{active ? stopButton : startButton}</div>
@@ -226,7 +241,7 @@ export function SessionControls({
               wide: false,
             },
             {
-              label: 'Engagée',
+              label: 'Regarde le miroir',
               value: state.presence.state === 'engaged' ? 'oui' : 'non',
               ready: state.presence.state === 'engaged',
               wide: false,
@@ -247,7 +262,7 @@ export function SessionControls({
             <p className="admin-session-heading">{title}</p>
             <p>
               <span id={motifId}>{motif}</span>
-              {startLink && <> {startLink}</>}
+              {(startLink || modelLink) && <> {startLink || modelLink}</>}
             </p>
             {fresh &&
               state.session.reason &&

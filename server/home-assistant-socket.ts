@@ -36,6 +36,10 @@ export class HomeAssistantSocket {
     }
   >();
   readonly ready: Promise<void>;
+  /** Authentifié et toujours ouvert. */
+  get alive(): boolean {
+    return this.authenticated && !this.closed;
+  }
   constructor(
     url: string,
     token: string,
@@ -47,7 +51,8 @@ export class HomeAssistantSocket {
     this.socket = new WebSocket(target, {
       followRedirects: false,
       handshakeTimeout: 5000,
-      maxPayload: 4 * 1024 * 1024,
+      // Tous les états arrivent en un message : plusieurs milliers d’entités dépassent 4 Mo.
+      maxPayload: 32 * 1024 * 1024,
     });
     let resolveReady!: () => void;
     let rejectReady!: (error: Error) => void;

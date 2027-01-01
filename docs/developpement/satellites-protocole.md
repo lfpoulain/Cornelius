@@ -6,13 +6,13 @@ Cette page décrit le dialogue entre Cornelius et un satellite audio (micro et h
 
 ## Principe
 
-- Un satellite ne parle qu’à Cornelius, jamais à OpenAI : la clé reste sur l’ordinateur du miroir, qui relaie le son vers une session Live.
+- Un satellite ne parle qu’à Cornelius. La clé reste sur l’ordinateur du miroir, qui relaie la conversation vers le [fournisseur vocal choisi](../fonctionnalites/fournisseur-vocal.md).
 - En veille, le satellite envoie le son de son micro ; l’ordinateur y cherche « Cornelius » avec le même modèle que le miroir. Le son n’est envoyé que lorsque le serveur le demande (message `listen`).
 - Une seule conversation à la fois dans toute la maison : miroir ou un satellite.
 - Quand le miroir et un satellite entendent « Cornelius » en même temps, l’appareil au meilleur score l’emporte.
-- Une conversation de satellite est **en voix seule** : ni carte, ni image, ni caméra. Elle se termine après un silence (réglage **Fin de parole**, 20 s par défaut), ou quand le satellite se déconnecte.
-- Par défaut, elle est **anonyme** : ni mémoire personnelle ni outils propres à une personne. Dans **Administration → Satellites audio**, un satellite peut être rattaché à un profil : ses conversations se tiennent alors au nom de cette personne, mémoire comprise, quelle que soit la personne qui parle dans la pièce.
-- L’ouverture réservée aux membres du foyer n’accepte que les satellites rattachés à un profil : les autres ne voient personne et reçoivent `busy`.
+- Une conversation de satellite est **en voix seule** : ni carte ni image envoyée au fournisseur. La caméra facultative sert uniquement à identifier le profil. Elle se termine après un silence (réglage **Fin de parole**, 20 s par défaut), quand on appuie sur le bouton pendant la conversation ou quand le satellite se déconnecte. Les limites de durée du fournisseur choisi s’appliquent aussi.
+- Par défaut, elle est **anonyme** : ni mémoire personnelle ni outils propres à une personne. Dans **Administration → Satellites audio**, un satellite peut être rattaché à un profil : ses conversations se tiennent alors au nom de cette personne, avec sa mémoire si elle l’autorise, quelle que soit la personne qui parle dans la pièce.
+- L’ouverture réservée aux membres du foyer n’accepte que les satellites rattachés à un profil : la reconnaissance par caméra intervient seulement après l’ouverture.
 
 ## Connexion
 
@@ -25,6 +25,17 @@ Cette page décrit le dialogue entre Cornelius et un satellite audio (micro et h
 | Maintien | le serveur envoie un ping WebSocket toutes les 15 s et coupe un satellite muet depuis 30 s |
 
 Un jeton inconnu ou révoqué est refusé (403) avant l’ouverture du WebSocket.
+
+## Caméra facultative pour reconnaître un profil
+
+Le firmware annonce `"features": ["camera"]` dans `hello` et doit allumer un témoin visible pendant toute la capture. Sans cette capacité ou sans autorisation explicite dans la fiche du satellite, aucun flux caméra. Un profil fixe désactive cette reconnaissance.
+
+1. Pendant une conversation du foyer, le serveur envoie `{"type":"camera","state":"start","sessionId":"…"}` sur la liaison audio. Le satellite a 10 secondes pour fournir sa première image.
+2. Ouvrir un second WebSocket `wss://<ordinateur>:3443/satellite-camera`, avec le même épinglage TLS et les en-têtes `Authorization: Bearer <jeton>` et `X-Cornelius-Session: <sessionId>`. Cet identifiant ne vaut que pour la tentative courante de ce satellite.
+3. Attendre `{"type":"camera_ready"}`. Envoyer un message binaire par image. Le premier octet est `0x43`, suivi d’une séquence uint32 big-endian strictement croissante puis d’un JPEG de 640 × 480 et 250 000 octets au maximum. Attendre `{"type":"camera_ack","sequence":n}` avant chaque image suivante. Jeter les images intermédiaires.
+4. Arrêter la capture et fermer le canal caméra sur `{"type":"camera","state":"stop","sessionId":"…"}`, déconnexion de l’une des liaisons, fin de conversation ou expiration. Le serveur cherche le visage pendant 8 secondes à compter de la première image. Une identification met fin au flux. Le mode vie privée arrête aussi la tentative si plusieurs visages apparaissent.
+
+Aucun JPEG sur le flux son. Aucun enrôlement, aperçu ou outil visuel sur ce canal. Le seuil de qualité est de 72 px, ou 48 px sur demande pour ce seul satellite, avec quatre votes concordants. La prise en charge serveur a été testée en simulation. La cadence, l’occupation de la PSRAM, le témoin et la portée restent à mesurer sur le bras.
 
 ## Son
 

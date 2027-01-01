@@ -69,11 +69,59 @@ class DownloadIntegrityTests(unittest.TestCase):
     def test_truncated_response_cannot_be_published(self):
         with tempfile.TemporaryDirectory(prefix="cornelius-download-") as directory:
             target = Path(directory) / "weights.onnx"
-            with patch("download_models.urlopen", return_value=self.response(b"short", size=100)):
+            with patch("download_models.urlopen", side_effect=lambda *a, **k: self.response(b"", size=100)), \
+                    patch("download_models.time.sleep") as wait:
                 with self.assertRaisesRegex(OSError, "incomplet"):
                     fetch("https://example.invalid/model", target)
+            self.assertEqual([call.args[0] for call in wait.call_args_list], [1, 3, 10, 20, 30])
             self.assertFalse(target.exists())
             self.assertFalse(target.with_name(target.name + ".part").exists())
+
+    def test_a_cut_download_resumes_where_it_stopped(self):
+        data = bytes(range(256)) * 40
+        asked = []
+
+        def serve(request, timeout):
+            asked.append(request if isinstance(request, str) else request.get_header("Range"))
+            if len(asked) == 1:
+                return self.response(data[:4000], size=len(data))
+            if len(asked) == 2:
+                raise TimeoutError("coupure")
+            rest = self.response(data[4000:])
+            rest.status = 206
+            return rest
+
+        seen = []
+        with tempfile.TemporaryDirectory(prefix="cornelius-download-") as directory:
+            target = Path(directory) / "weights.onnx"
+            with patch("download_models.urlopen", side_effect=serve), patch("download_models.time.sleep"):
+                fetch("https://example.invalid/model", target, hashlib.sha256(data).hexdigest(),
+                      lambda *event: seen.append(event))
+            self.assertEqual(target.read_bytes(), data)
+        self.assertEqual(asked, ["https://example.invalid/model", "bytes=4000-", "bytes=4000-"])
+        self.assertEqual(seen[-1], ("checking", len(data), len(data)))
+
+    def test_a_server_without_resume_sends_the_whole_file_again(self):
+        data = b"modele" * 500
+        responses = [self.response(data[:100], size=len(data)), self.response(data)]
+        responses[1].status = 200
+        with tempfile.TemporaryDirectory(prefix="cornelius-download-") as directory:
+            target = Path(directory) / "weights.onnx"
+            with patch("download_models.urlopen", side_effect=responses), patch("download_models.time.sleep"):
+                fetch("https://example.invalid/model", target, hashlib.sha256(data).hexdigest())
+            self.assertEqual(target.read_bytes(), data)
+
+    def test_a_refused_address_or_a_full_disk_is_not_retried(self):
+        from urllib.error import HTTPError
+        for error in (HTTPError("https://example.invalid", 404, "Not Found", {}, None),
+                      OSError(28, "No space left on device")):
+            with tempfile.TemporaryDirectory(prefix="cornelius-download-") as directory, \
+                    patch("download_models.urlopen", side_effect=error) as network, \
+                    patch("download_models.time.sleep") as wait:
+                with self.assertRaises(OSError):
+                    fetch("https://example.invalid/model", Path(directory) / "weights.onnx")
+                network.assert_called_once()
+                wait.assert_not_called()
 
     def test_verified_files_are_reused_without_network(self):
         with tempfile.TemporaryDirectory(prefix="cornelius-download-") as directory:
@@ -100,10 +148,6 @@ class LicenseTests(unittest.TestCase):
         self.assertIn("lfm3-vl-2b", message)
         self.assertIn("bien installé", message)
         self.assertIn("https://huggingface.co/LiquidAI/LFM3-VL-2B-ONNX ", message)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class VoiceModelTests(unittest.TestCase):
@@ -136,3 +180,7 @@ class VoiceModelTests(unittest.TestCase):
         self.assertEqual(voice, ["campplus.onnx"])
         self.assertIn("sface.onnx", base)
         self.assertNotIn("sface.onnx", voice)
+
+
+if __name__ == "__main__":
+    unittest.main()

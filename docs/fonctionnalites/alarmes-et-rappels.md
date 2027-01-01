@@ -51,7 +51,7 @@ Le miroir ne peut sonner qu’une fois la voix activée (bouton **Activer la voi
 - « Arrête », « c’est bon » : la sonnerie s’arrête. Un réveil répété repart pour sa prochaine fois.
 - « Encore dix minutes », « répète dans 5 minutes » : la sonnerie revient après ce délai (10 minutes si rien n’est précisé, une heure au plus).
 
-N’importe qui dans la pièce peut arrêter ou repousser ce qui sonne.
+N’importe qui dans la pièce peut arrêter ou repousser ce qui sonne. Sur un écran tactile ou à la souris, le bouton **Arrêter** du miroir suffit, même sans Internet.
 
 **Sur un satellite.** Une échéance réglée sur un satellite y sonne : l’anneau clignote en ambre et le haut-parleur joue la sonnerie. « Cornelius » ouvre la conversation sur ce satellite, coupe la sonnerie, et Cornelius l’annonce comme sur le miroir. Un appui bref sur le bouton du satellite arrête aussi la sonnerie (en temps normal, il coupe le micro). Le serveur n’ouvre jamais seul une conversation pour une alarme : sans réponse, la sonnerie s’arrête après la **Durée de la sonnerie** (5 minutes par défaut) et l’échéance est notée manquée.
 

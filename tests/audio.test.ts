@@ -59,13 +59,14 @@ test('le tampon garde la parole avant et pendant la connexion puis la rejoue san
   capture.port.onmessage({ data: { type: 'trigger' } });
   assert.ok(feed(0.2, 5).every((sample) => sample === 0));
   capture.port.onmessage({ data: { type: 'play' } });
-  const played = feed(0.3, 68);
+  // Une seconde avant le déclenchement, puis ce qui a été dit pendant la connexion.
+  const played = feed(0.3, 135);
   for (const [index, expected] of [
     [0, 0.1],
-    [7999, 0.1],
-    [8000, 0.2],
-    [8639, 0.2],
-    [8640, 0.3],
+    [15999, 0.1],
+    [16000, 0.2],
+    [16639, 0.2],
+    [16640, 0.3],
   ] as [number, number][]) {
     assert.ok(Math.abs(played[index]! - expected) < 0.00001, 'sample ' + index);
   }

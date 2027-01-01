@@ -36,7 +36,7 @@ Tant que le mot de passe vaut `cornelius` (la valeur de départ), aucune connexi
 
 ## Un seul miroir à la fois
 
-Un seul miroir est actif : en ouvrir un sur la tablette ferme celui de l’écran, avec le message « Miroir ouvert dans un autre onglet ». Par défaut, la caméra reste celle du serveur Cornelius. Vous pouvez choisir [la caméra du navigateur](../fonctionnalites/camera-navigateur.md) : ses images sont alors envoyées au serveur par le réseau local chiffré. Le mot d’appel et la vision restent analysés sur le serveur ; le micro et le haut-parleur sont ceux de l’appareil qui affiche le miroir.
+Un seul miroir est actif : en ouvrir un sur la tablette met celui de l’écran en attente, avec le message « Le miroir est affiché sur un autre écran. ». Il revient seul quand la tablette ferme le sien. Par défaut, la caméra reste celle du serveur Cornelius. Vous pouvez choisir [la caméra du navigateur](../fonctionnalites/camera-navigateur.md) : ses images sont alors envoyées au serveur par le réseau local chiffré. Le mot d’appel et la vision restent analysés sur le serveur ; le micro et le haut-parleur sont ceux de l’appareil qui affiche le miroir.
 
 ## Ce qui reste réservé à l’ordinateur
 
@@ -48,7 +48,7 @@ Un seul miroir est actif : en ouvrir un sur la tablette ferme celui de l’écra
 
 - **Windows** : au premier démarrage, Windows demande d’autoriser Node.js. Cochez « Réseaux privés » et confirmez. Vérifiez aussi que le réseau Wi‑Fi est classé « Privé » dans les paramètres Windows.
 - **Linux** : avec `ufw`, ouvrez le port au réseau local seulement, par exemple `sudo ufw allow from 192.168.1.0/24 to any port 3443 proto tcp`.
-- **Avec Localive** : le miroir échange sa voix directement avec Localive, en WebRTC. Sur la machine de Localive, le pare-feu doit laisser passer le port `8787` (TCP) et les ports UDP du WebRTC. Sous Windows, autorisez le Python de Localive (`.venv\Scripts\python.exe` de son dossier) sur les « Réseaux privés », comme Node.js. Sinon, le miroir affiche « Connexion trop longue. Réessayez. », alors que les satellites, qui passent par Cornelius, fonctionnent. Voir [Localive et Cornelius](https://github.com/lfpoulain/localive/blob/main/docs/cornelius.md).
+- **Avec Localive** : le miroir échange sa voix directement avec Localive, en WebRTC. Sur la machine de Localive, le pare-feu doit laisser passer le port `8787` (TCP) et les ports UDP du WebRTC. Sous Windows, autorisez le Python de Localive (`.venv\Scripts\python.exe` de son dossier) sur les « Réseaux privés », comme Node.js. Sinon, la conversation ne s’ouvre pas : le miroir le dit et l’administration indique « Connexion trop longue. Réessayez. », alors que les satellites, qui passent par Cornelius, fonctionnent. Voir [Localive et Cornelius](https://github.com/lfpoulain/localive/blob/main/docs/cornelius.md).
 
 ## Désactiver l’accès réseau
 

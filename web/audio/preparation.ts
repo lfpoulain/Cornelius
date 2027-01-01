@@ -126,11 +126,11 @@ export function microphoneConstraints(): MediaStreamConstraints {
   };
 }
 /** Called by a gesture before any paid session starts; captured tracks remain disabled. */
-export function prepareAudio(): Promise<void> {
+export function prepareAudio({ automatic = false } = {}): Promise<void> {
   if (state.ready) return Promise.resolve();
   if (!navigator.mediaDevices?.getUserMedia) {
     const error = new Error(
-      'Micro inaccessible depuis cette adresse : ouvrez le miroir en https, ou sur cet ordinateur.',
+      'Micro inaccessible depuis cette adresse : ouvrez le miroir en https, ou sur l’ordinateur de Cornelius.',
     );
     publish({ ready: false, busy: false, error: error.message });
     return Promise.reject(error);
@@ -143,7 +143,9 @@ export function prepareAudio(): Promise<void> {
   void workletReady.catch(() => {});
   if (pending) return pending;
   const revision = generation;
-  publish({ ready: false, busy: true, error: null });
+  // Une reprise automatique garde le message affiché : sans micro branché, il clignotait avec
+  // le bouton toutes les cinq secondes.
+  publish({ ready: false, busy: !automatic, error: automatic ? state.error : null });
   pending = (async () => {
     try {
       if (!microphone) {
@@ -221,7 +223,7 @@ export async function restoreAudioPermission() {
     ]);
   if (revision !== generation || audio.state !== 'running' || state.ready || state.busy) return;
   try {
-    await prepareAudio();
+    await prepareAudio({ automatic: true });
   } catch {
     /* A visible button offers another attempt. */
   }

@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import type { DevicesStatus, MirrorState } from '../../../shared/types';
 import {
@@ -11,6 +10,7 @@ import {
 } from '../../../shared/opening';
 import { api } from '../../api';
 import type { RunAction } from './types';
+import { useRequested } from './useRequested';
 import { ChoiceGroup } from '../ui/choice-card';
 import { Label } from '../ui/label';
 import { Switch } from '../ui/switch';
@@ -142,15 +142,7 @@ export function SessionMode({
   status: DevicesStatus | null;
   run: RunAction;
 }) {
-  const saved = currentOpening(state);
-  // Dernière ouverture demandée, affichée tant que le serveur ne l’a pas confirmée : un second
-  // choix rapide part de celle-ci, pas de l’état encore en retard d’un choix.
-  const [requested, setRequested] = useState<Opening | null>(null);
-  const savedKey = JSON.stringify(saved);
-  useEffect(() => {
-    setRequested((value) => (value && JSON.stringify(value) === savedKey ? null : value));
-  }, [savedKey]);
-  const opening = requested ?? saved;
+  const [opening, request] = useRequested(currentOpening(state));
   const voice = opening.trigger === 'voice';
   const speaker = status?.perception.voice;
   const voiceReady = !!speaker?.ready && speaker.voices.length > 0;
@@ -161,14 +153,13 @@ export function SessionMode({
     wakeWordReady: state.wakeWord.ready,
     enrolledFaces: typeof status?.enrolledFaces === 'number' ? status.enrolledFaces : null,
   });
-  const save = async (next: Partial<Opening>) => {
+  const save = (next: Partial<Opening>) => {
     const value = { ...opening, ...next };
     // Quand cette option est désactivée, le serveur omet le champ.
     if (!value.cameraOnWake) delete value.cameraOnWake;
-    setRequested(value);
-    const ok = await run('Ouverture enregistrée.', () => api.opening(value), { payload: value });
-    if (!ok) setRequested((current) => (current === value ? null : current));
-    return ok;
+    return request(value, () =>
+      run('Ouverture enregistrée.', () => api.opening(value), { payload: value }),
+    );
   };
   return (
     <Card>

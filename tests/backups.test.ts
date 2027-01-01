@@ -80,6 +80,46 @@ test('le démarrage réduit les copies accumulées par les anciennes versions', 
   });
 });
 
+test('mise à jour annulée : l’ancien code retrouve sa base, la récente est gardée à côté', () => {
+  withDirectory((directory) => {
+    const path = join(directory, 'cornelius.sqlite');
+    const { db } = seed(path);
+    const version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
+    // Ce que fait la nouvelle version à son premier démarrage : copie, puis migration.
+    const migrated = (at: number) => {
+      const database = new DatabaseSync(path);
+      database
+        .prepare('VACUUM INTO ?')
+        .run(`${path}.backup-v${version}-${at}-${randomUUID()}.sqlite`);
+      database.exec('CREATE TABLE nouveaute (id INTEGER); PRAGMA user_version = ' + (version + 1));
+      database.close();
+    };
+    db.close();
+    migrated(Date.now() - 5 * 60_000);
+    const restored = openDatabase(path);
+    assert.equal(Number(restored.prepare('PRAGMA user_version').get()!.user_version), version);
+    assert.equal(restored.prepare('SELECT name FROM profiles').get()?.name, 'Alice');
+    restored.close();
+    const [recent] = migrationBackups(path);
+    assert.match(recent!, new RegExp(`backup-v${version + 1}-`, 'u'));
+    assert.equal(count(recent!, 'SELECT count(*) AS count FROM nouveaute'), 0);
+  });
+  // Une base plus récente depuis longtemps : ce n’est pas un retour en arrière, rien n’est touché.
+  withDirectory((directory) => {
+    const path = join(directory, 'cornelius.sqlite');
+    const { db } = seed(path);
+    const version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
+    db.exec('PRAGMA user_version = ' + (version + 1));
+    db.close();
+    writeFileSync(
+      `${path}.backup-v${version}-${Date.now() - 2 * 3_600_000}-${randomUUID()}.sqlite`,
+      '',
+    );
+    assert.throws(() => openDatabase(path), /plus récente/u);
+    assert.equal(count(path, 'SELECT count(*) AS count FROM profiles'), 1);
+  });
+});
+
 test('supprimer un profil efface son visage et ses souvenirs de la base et de ses copies', () => {
   withDirectory((directory) => {
     const path = join(directory, 'cornelius.sqlite');

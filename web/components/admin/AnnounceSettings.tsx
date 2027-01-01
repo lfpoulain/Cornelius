@@ -18,6 +18,7 @@ import type { RunAction } from './types';
 export function AnnounceSettings({ run }: { run: RunAction }) {
   const [view, setView] = useState<AnnounceView | null>(null);
   const [length, setLength] = useState('');
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void api
@@ -27,12 +28,19 @@ export function AnnounceSettings({ run }: { run: RunAction }) {
         setView(next);
         setLength(String(next.maxLength));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
     return () => {
       cancelled = true;
     };
   }, []);
-  if (!view) return null;
+  if (!view)
+    return failed ? (
+      <p className="text-sm text-destructive" role="alert">
+        Réglages des annonces indisponibles. Rechargez la page.
+      </p>
+    ) : null;
   const parsed = Number(length);
   const validLength =
     Number.isInteger(parsed) &&
@@ -71,8 +79,9 @@ export function AnnounceSettings({ run }: { run: RunAction }) {
       <div className="space-y-2 border-t pt-3">
         <h4 className="text-sm font-medium">Jeton de déclenchement</h4>
         <p className="text-xs text-muted-foreground">
-          Pour les annonces, envoyez ce jeton dans l’en-tête Authorization de Home Assistant. Une
-          fois défini, il protège aussi le démarrage d’une conversation par le réseau local.
+          Un mot de passe que vous inventez, long et difficile à deviner. Recopiez-le ensuite dans
+          l’en-tête Authorization de Home Assistant. Une fois défini, il protège aussi le démarrage
+          d’une conversation par le réseau local.
         </p>
         {view.enabled && !view.tokenConfigured && (
           <p className="text-xs text-destructive" role="status">

@@ -82,7 +82,7 @@ Voici ce que fait réellement le script, dans l’ordre :
 
 1. Avec `--system-deps`, il installe `git`, `ca-certificates`, `curl`, `python3`, `python3-venv`, `iproute2` et `procps` (Debian, Ubuntu), ou `git`, `python`, `uv`, `iproute2` et `procps-ng` (Arch). Il n’installe pas Node.js.
 2. Il cherche Node.js 24.2 ou plus récent, dans la version 24 (fichier `.nvmrc`). Si fnm ou nvm est présent, il installe et active la bonne version. Sinon, il s’arrête avec un message qui propose d’installer fnm : voir « Préparer Node.js 24 » ci-dessus, puis relancez le script.
-3. Il lance `npm ci` (dépendances), `npm run setup` (crée `.env`, voir plus bas) et `npm run build` (compile l’interface, sauf avec `--no-build`).
+3. Il lance `npm ci` (dépendances, si elles manquent ou ont changé), `npm run setup` (crée `.env`, voir plus bas) et `npm run build` (compile l’interface, sauf avec `--no-build`).
 4. Il crée l’environnement Python `.venv` en Python 3.12, la version validée. Ubuntu 24.04 fournit Python 3.12. Sur Debian 12 (Python 3.11), Debian 13 et Arch (versions plus récentes), il passe par [uv](https://docs.astral.sh/uv/), qui télécharge un Python 3.12 autonome sans toucher au Python du système. Un `.venv` existant est gardé ; s’il n’est pas en 3.12, un avertissement vous invite à le supprimer pour le recréer.
 5. Il installe la perception (`perception/requirements.txt`), puis le moteur de la vision choisi par `--gpu`.
 6. Il télécharge les modèles, chacun vérifié par son empreinte SHA-256, avec `perception/download_models.py --device auto`.
@@ -206,7 +206,7 @@ Le premier réglage se fait ensuite pas à pas : voir [Premier démarrage](premi
 
 ## Mettre à jour
 
-Dans l’administration, choisissez **État du système → Mettre à jour vers …**. Le journal est dans `data/run/logs/update.log`. Sur `main`, Cornelius suit les versions publiées (`vX.Y.Z`). Sur une autre branche, il suit la branche distante. Des fichiers suivis modifiés ou un historique divergent bloquent la mise à jour. Pour lancer le même script depuis le terminal, utilisez la commande ci-dessous. Ajoutez `--check` pour voir seulement la version proposée.
+Dans l’administration, ouvrez **État du système**, cliquez sur **Rechercher une mise à jour**, puis sur **Mettre à jour vers …**. Le journal est dans `data/run/logs/update.log`. Sur `main`, Cornelius suit les versions publiées (`vX.Y.Z`). Sur une autre branche, il suit la branche distante. Des fichiers suivis modifiés ou un historique divergent bloquent la mise à jour. Pour lancer le même script depuis le terminal, utilisez la commande ci-dessous. Ajoutez `--check` pour voir seulement la version proposée.
 
 ```sh
 scripts/update.sh

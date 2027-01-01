@@ -44,8 +44,10 @@ export const VOICE_MESSAGES = {
   silence: 'Aucune parole entendue : vérifiez le micro du miroir.',
   short: 'Pas assez de parole : relisez le texte en entier.',
   mixed: 'Voix non retenue : plusieurs personnes semblaient parler. Recommencez seul.',
-  unavailable: 'Reconnaissance de la voix indisponible : modèle ou sherpa-onnx absent.',
-  error: 'Enregistrement de la voix en échec : consultez le journal de la perception.',
+  unavailable:
+    'Reconnaissance de la voix non installée : relancez l’installation de Cornelius avec son option voix, puis redémarrez-le.',
+  error:
+    'Enregistrement de la voix en échec. Recommencez ; si cela se reproduit, redémarrez Cornelius.',
   perception: 'Enregistrement interrompu : la perception s’est arrêtée.',
 } as const;
 
@@ -107,6 +109,20 @@ export const ENROLLMENT_MESSAGES = {
 
 function dot(first: number[], second: number[]): number {
   return first.reduce((sum, value, index) => sum + value * (second[index] ?? 0), 0);
+}
+
+// Ressemblance minimale d’une vue avec la plus proche des précédentes. La perception exige déjà
+// 0,35 de face et 0,25 menton levé ou baissé ; la moyenne de trois images peut en perdre un peu.
+const SAME_FACE_MIN = 0.2;
+
+/** Empreintes envoyées à la perception : au-delà de cinq décimales, rien ne change au résultat. */
+function compact(entry: { profileId: string; templates: number[][] }) {
+  return {
+    profileId: entry.profileId,
+    templates: entry.templates.map((vector) =>
+      vector.map((value) => Math.round(value * 1e5) / 1e5),
+    ),
+  };
 }
 
 /**
@@ -232,6 +248,9 @@ export class PerceptionBridge {
         ?.recognition_threshold,
     );
   }
+  connected(): boolean {
+    return this.worker?.readyState === 1;
+  }
   /** Un enregistrement de visage est en cours. */
   enrollingFace(): boolean {
     return this.enrollment !== null;
@@ -244,7 +263,7 @@ export class PerceptionBridge {
       recognitionThreshold: this.recognitionThreshold,
       engagement: { ...this.engagement },
       camera: { ...this.camera.snapshot(), source: this.cameraSource() },
-      connected: this.worker?.readyState === 1,
+      connected: this.connected(),
       enrollingProfileId: this.enrollment?.profileId ?? null,
       enrollmentMode: this.enrollment?.mode ?? null,
       enrollmentProgress: this.enrollment ? this.progress : null,
@@ -806,9 +825,9 @@ export class PerceptionBridge {
       trackingGraceMs: tracking.graceMs,
       identityHoldMs: tracking.identityHoldMs,
       detectionWidth: this.detectionWidth,
-      profiles,
+      profiles: profiles.map(compact),
       enrollment: this.enrollment,
-      voices: this.voiceTemplates(),
+      voices: this.voiceTemplates().map(compact),
       ...this.voicePreferences(),
     });
     this.changed();
@@ -1176,9 +1195,16 @@ export class PerceptionBridge {
         return this.rejectEnrollment(ENROLLMENT_MESSAGES.invalid);
       templates.push(vector.map((v) => v / norm));
     }
-    // All views must still represent the same enrolled person.
-    if (templates.slice(1).some((vector) => dot(vector, templates[0]!) < 0.35))
-      return this.rejectEnrollment(ENROLLMENT_MESSAGES.mixed);
+    // Toutes les vues montrent la même personne. Menton levé ou baissé, un visage ressemble peu
+    // à sa vue de face : chaque vue se compare donc à la plus proche des précédentes.
+    const foreign = templates
+      .slice(1)
+      .some(
+        (vector, index) =>
+          Math.max(...templates.slice(0, index + 1).map((other) => dot(vector, other))) <
+          SAME_FACE_MIN,
+      );
+    if (foreign) return this.rejectEnrollment(ENROLLMENT_MESSAGES.mixed);
     // « Compléter » garde les vues existantes : l’ensemble couvre plusieurs éclairages.
     const previous =
       enrollment.mode === 'add'
@@ -1216,8 +1242,9 @@ export class PerceptionBridge {
       session.phase === 'ready' &&
       this.now() - Math.max(lastVad, session.readyAt!) >= vadLimit
     ) {
-      this.controller.close(
-        'Détection de parole interrompue. Vérifiez le microphone et la perception.',
+      this.controller.fail(
+        'Détection de parole interrompue : vérifiez le micro et, si cela se reproduit, redémarrez Cornelius.',
+        false,
       );
       this.controller.publish();
     }

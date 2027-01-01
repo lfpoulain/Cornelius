@@ -19,7 +19,6 @@ from pathlib import Path
 import numpy as np
 
 SAMPLE_RATE = 16000
-WAKE_FRAME_SAMPLES = 1280          # 80 ms par trame de veille
 WAKE_HISTORY_FRAMES = 25           # 2 s de son gardées par flux de veille
 WINDOW_S = 3.0                     # fenêtre d'enregistrement
 STEP_S = 1.5
@@ -114,7 +113,7 @@ class SpeakerRecognizer:
             return True
         except Exception as error:
             self.detail = ("Reconnaissance de la voix en échec au chargement du modèle ("
-                           + type(error).__name__ + ") : consultez le journal de la perception.")
+                           + type(error).__name__ + "). Redémarrez Cornelius ; sinon, réinstallez la voix.")
             return False
 
     def status(self):

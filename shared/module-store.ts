@@ -76,6 +76,8 @@ export interface CoreUpdateView {
   channel: 'stable' | 'branch' | null;
   /** Modifications locales : la mise à jour est refusée. */
   dirty: boolean;
+  /** Les premiers fichiers modifiés à la main, pour savoir quoi annuler. */
+  modified?: string[];
   checking: boolean;
   checkedAt: number | null;
   error: string | null;

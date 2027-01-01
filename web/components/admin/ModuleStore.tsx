@@ -71,10 +71,8 @@ function matchesFilter(module: StoreModuleView, filter: Filter) {
  */
 export function ModuleStore({ run }: { run: RunAction }) {
   const load = useCallback(() => api.moduleStore(), []);
-  const { data, error, loading, reload } = useAdminResource<ModuleStoreView>(load);
-  const [view, setView] = useState<ModuleStoreView | null>(null);
-  useEffect(() => setView(data), [data]);
-  const current = view ?? data;
+  const resource = useAdminResource<ModuleStoreView>(load);
+  const { data: current, error, loading, reload, replace } = resource;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [checking, setChecking] = useState(false);
@@ -92,33 +90,37 @@ export function ModuleStore({ run }: { run: RunAction }) {
       setChecking(true);
       for (const repository of unread) {
         try {
-          setView(await api.checkModuleRepository(repository.id));
+          replace(await api.checkModuleRepository(repository.id));
         } catch (failure) {
           setCheckError(errorMessage(failure));
         }
       }
       setChecking(false);
     })();
-  }, [current]);
+  }, [current, replace]);
 
   /** Action du catalogue : la réponse est le nouvel état. */
   const act = (label: string, task: () => Promise<ModuleStoreView>) =>
-    run(label, async () => setView(await task()));
+    run(label, async () => replace(await task()));
 
   // Une vérification peut réussir en HTTP mais signaler un dépôt inaccessible dans sa réponse.
   const check = (id?: string) =>
-    run('Vérification terminée.', async () => {
-      setChecking(true);
-      setCheckError(null);
-      try {
-        const next = await (id ? api.checkModuleRepository(id) : api.checkModuleRepositories());
-        setView(next);
-        if (next.repositories.some((repo) => (!id || repo.id === id) && repo.error))
-          throw new Error('Un dépôt n’a pas pu être vérifié. Consultez le message du dépôt.');
-      } finally {
-        setChecking(false);
-      }
-    });
+    run(
+      'Vérification terminée.',
+      async () => {
+        setChecking(true);
+        setCheckError(null);
+        try {
+          const next = await (id ? api.checkModuleRepository(id) : api.checkModuleRepositories());
+          replace(next);
+          if (next.repositories.some((repo) => (!id || repo.id === id) && repo.error))
+            throw new Error('Un dépôt n’a pas pu être vérifié. Consultez le message du dépôt.');
+        } finally {
+          setChecking(false);
+        }
+      },
+      { apart: true },
+    );
 
   if (error && !current) return <LoadError error={error} loading={loading} onRetry={reload} />;
   if (!current) return <LoadingCard label="Lecture du catalogue de modules…" />;
@@ -310,7 +312,7 @@ function RepositoryCard({
       aria-describedby={titleId}
     >
       <RefreshCw aria-hidden="true" />
-      Vérifier ce dépôt
+      {repository.commit ? 'Vérifier ce dépôt' : 'Afficher les modules disponibles'}
     </Button>
   );
   return (

@@ -140,16 +140,21 @@ export function registerHomeAssistant(
       return view;
     });
   });
-  app.put('/api/admin/home-assistant/selection', admin, async (request, reply) => {
-    if (!selection(request.body))
-      return reply.code(400).send({ error: 'Sélection invalide (100 appareils maximum).' });
-    const input = request.body;
-    return guarded(reply, () => {
-      const view = home.select(input);
-      onChanged();
-      return view;
-    });
-  });
+  app.put(
+    '/api/admin/home-assistant/selection',
+    // Cent appareils aux identifiants longs dépassent la limite commune de 16 Ko.
+    { ...admin, bodyLimit: 256 * 1024 },
+    async (request, reply) => {
+      if (!selection(request.body))
+        return reply.code(400).send({ error: 'Sélection invalide (100 appareils maximum).' });
+      const input = request.body;
+      return guarded(reply, () => {
+        const view = home.select(input);
+        onChanged();
+        return view;
+      });
+    },
+  );
   app.patch('/api/admin/home-assistant/access', admin, async (request, reply) => {
     if (!access(request.body)) return reply.code(400).send({ error: 'Autorisation invalide.' });
     const input = request.body;

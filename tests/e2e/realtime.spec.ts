@@ -54,6 +54,34 @@ test('le repos reste silencieux et les changements sont poussés sans polling', 
   await admin.close();
 });
 
+test('une liaison muette est remplacée, et le miroir au repos n’écrit rien au journal', async ({
+  page,
+}) => {
+  let connections = 0;
+  let muted = false;
+  let logs = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/client-logs')) logs++;
+  });
+  await page.routeWebSocket('**/events?role=kiosk', (route) => {
+    const first = ++connections === 1;
+    const server = route.connectToServer();
+    // Wi-Fi perdu : la liaison reste ouverte des deux côtés, mais plus rien n’arrive.
+    server.onMessage((message) => {
+      if (!(first && muted)) route.send(message);
+    });
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('mirror-orb')).toBeVisible();
+  await expect.poll(() => connections).toBe(1);
+  // Une cadence d’affichage mesurée au repos partait toutes les cinq secondes.
+  await page.waitForTimeout(6_000);
+  expect(logs).toBe(0);
+  muted = true;
+  await expect.poll(() => connections, { timeout: 20_000 }).toBe(2);
+  await expect(page.getByText('Connexion au serveur perdue', { exact: false })).toHaveCount(0);
+});
+
 test('un état manqué déclenche une seule resynchronisation puis le flux reprend', async ({
   page,
 }) => {

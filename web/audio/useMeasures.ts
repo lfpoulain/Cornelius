@@ -5,7 +5,7 @@ import { observeDisplayRate } from '../frame-timing';
 import type { AudioLevels } from './session';
 import { ConversationMeasures } from './measures';
 
-/** Latences de conversation et cadence du navigateur quand le miroir est visible. */
+/** Latences et cadence d’affichage pendant une conversation : rien n’est mesuré au repos. */
 export function useMeasures(
   state: MirrorState | null,
   fresh: boolean,
@@ -41,8 +41,10 @@ export function useMeasures(
     else measures.current?.reset(signals);
   }, [live, phase, signals, provider, interactionId]);
 
+  // La cadence compte sous charge. Au repos, une mesure toutes les 5 s, jour et nuit, chassait
+  // tout le reste du journal et tenait le navigateur éveillé.
   useEffect(() => {
-    if (!fresh) return;
+    if (!live) return;
     return observeDisplayRate(window, (fps) => reportMeasure('images', fps, currentId.current));
-  }, [fresh]);
+  }, [live]);
 }

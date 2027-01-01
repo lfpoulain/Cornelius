@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BrowserCameraConfig } from '../shared/camera';
 import type { DevicesStatus, ServerEvent, StateEvent } from '../shared/types';
-import { api, errorMessage, type Role } from './api';
+import { api, errorMessage, webSocketUrl, type Role } from './api';
 
 import { audioPreparation, subscribeAudioPreparation } from './audio/preparation';
 
 type AuthenticationStatus = 'valid' | 'expired' | 'unavailable';
+/** Le serveur envoie un message par seconde : après dix secondes sans rien, la liaison est morte. */
+const SILENCE_MAX = 10;
 // Identifie cette page : une reconnexion du même miroir garde sa conversation en cours.
 // randomUUID n’existe qu’en contexte sécurisé ; l’administration peut être ouverte en HTTP local.
 const pageId =
@@ -99,6 +101,14 @@ export function useMirror(role: Role) {
     }
   }, [accept, checkAuthentication]);
 
+  /** Reprend la main après une interruption : l’autre onglet sera interrompu à son tour. */
+  const reconnect = useCallback(() => {
+    closedReason.current = null;
+    setError(null);
+    setInterrupted(false);
+    setAttempt((value) => value + 1);
+  }, []);
+
   useEffect(() => {
     alive.current = true;
     closedReason.current = null;
@@ -107,6 +117,8 @@ export function useMirror(role: Role) {
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let retryMs = 500;
     let interrupted = false;
+    // Secondes de suite sans message, liaison ouverte ou en cours d’ouverture.
+    let silence = 0;
     const sendMediaReady = () => {
       if (role === 'kiosk' && socket?.readyState === WebSocket.OPEN)
         socket.send(
@@ -132,18 +144,19 @@ export function useMirror(role: Role) {
           return;
         }
       }
-      const currentSocket = new WebSocket(
-        `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/events?role=${role}`,
-      );
+      const currentSocket = new WebSocket(webSocketUrl(`/events?role=${role}`));
       socket = currentSocket;
+      silence = 0;
       currentSocket.onopen = () => {
         if (stopped()) return;
+        silence = 0;
         setOnline(true);
         sendMediaReady();
         retryMs = 500;
       };
       currentSocket.onmessage = ({ data }) => {
         if (stopped()) return;
+        silence = 0;
         try {
           const message = JSON.parse(String(data)) as ServerEvent;
           if (message.schemaVersion !== 1) return;
@@ -227,36 +240,56 @@ export function useMirror(role: Role) {
       currentSocket.onerror = () => currentSocket.close();
     };
     void connect();
+    const abandon = () => {
+      if (!socket) return;
+      socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+      socket.close();
+      socket = null;
+    };
     const tick = setInterval(() => {
-      if (stopped() || interrupted || socket?.readyState !== WebSocket.OPEN) return;
-      if (Date.now() - receivedAt.current > 5_000) {
+      if (stopped() || interrupted || !socket || socket.readyState > WebSocket.OPEN) return;
+      // Wi-Fi perdu ou serveur coupé du courant : le navigateur peut croire la liaison vivante
+      // pendant des minutes. Les requêtes répondent de nouveau, le miroir a l’air normal, mais
+      // le serveur ne le voit plus : ni regard, ni « Cornelius ». Compter les secondes reçues,
+      // pas l’heure, évite une fausse alerte au réveil de la machine.
+      if (++silence >= SILENCE_MAX) {
+        abandon();
+        setOnline(false);
+        setSynchronized(false);
+        scheduleReconnect(true);
+        return;
+      }
+      if (socket.readyState === WebSocket.OPEN && Date.now() - receivedAt.current > 5_000) {
         setSynchronized(false);
         void refresh();
       }
     }, 1_000);
+    // Miroir affiché ailleurs (« Voir le miroir » depuis un téléphone) : il revient ici de
+    // lui-même une fois l’autre écran fermé. Deux lectures, pour laisser l’autre se recharger.
+    let absences = 0;
+    const comeBack = setInterval(() => {
+      if (role !== 'kiosk' || !interrupted || stopped()) return;
+      void api.state().then(
+        ({ state }) => {
+          if (!interrupted || stopped()) return;
+          absences = state.browserConnected ? 0 : absences + 1;
+          if (absences >= 2) reconnect();
+        },
+        () => {
+          absences = 0;
+        },
+      );
+    }, 5_000);
     return () => {
       disposed = true;
       alive.current = false;
       unsubscribeAudio();
       clearInterval(tick);
+      clearInterval(comeBack);
       clearTimeout(reconnectTimer);
-      if (socket) {
-        socket.onopen = null;
-        socket.onmessage = null;
-        socket.onclose = null;
-        socket.onerror = null;
-        socket.close();
-      }
+      abandon();
     };
-  }, [accept, attempt, checkAuthentication, refresh, role]);
-
-  /** Reprend la main après une interruption : l’autre onglet sera interrompu à son tour. */
-  const reconnect = useCallback(() => {
-    closedReason.current = null;
-    setError(null);
-    setInterrupted(false);
-    setAttempt((value) => value + 1);
-  }, []);
+  }, [accept, attempt, checkAuthentication, reconnect, refresh, role]);
 
   return {
     event,

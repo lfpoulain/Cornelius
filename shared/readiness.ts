@@ -386,7 +386,7 @@ function wakeWordItem(state: MirrorState, needed: boolean, perception: boolean):
     title,
     detail:
       state.wakeWord.detail ??
-      'Modèle introuvable : placez-le dans models/cornelius.onnx, puis relancez Cornelius.',
+      'Le modèle du mot « Cornelius » n’est pas prêt. Mettez à jour ou réinstallez Cornelius, puis redémarrez-le.',
     action: { kind: 'doc', path: 'docs/fonctionnalites/mot-d-appel.md' },
   };
 }
@@ -425,7 +425,7 @@ export function mirrorBlocker(
   if (state.setup && !voiceConfigured(state))
     return {
       id: 'openai-key',
-      reason: 'Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur.',
+      reason: 'Cornelius n’est pas encore configuré : terminez la mise en route.',
     };
   if (state.openaiBlocked)
     return {
@@ -449,8 +449,8 @@ export function mirrorBlocker(
     return {
       id: 'perception',
       reason: cameraWatchesInStandby(opening)
-        ? 'Service caméra arrêté : relancez Cornelius sur cet ordinateur.'
-        : 'Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur.',
+        ? 'Service caméra arrêté. Si cela dure, redémarrez Cornelius.'
+        : 'Écoute du mot « Cornelius » arrêtée. Si cela dure, redémarrez Cornelius.',
     };
   if (state.session.mode === 4 && state.privacyBlocked)
     return {
@@ -472,7 +472,7 @@ export function mirrorBlocker(
   if (state.wakeWord.enabled && !state.wakeWord.ready)
     return {
       id: 'wake-word',
-      reason: 'Mot d’appel indisponible : son modèle n’est pas prêt sur cet ordinateur.',
+      reason: 'Mot d’appel indisponible : son modèle n’est pas prêt.',
     };
   if (state.session.phase === 'blocked')
     // Le motif serveur peut être technique : l’écran du miroir garde une phrase courante,

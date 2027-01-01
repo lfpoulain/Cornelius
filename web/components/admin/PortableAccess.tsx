@@ -95,7 +95,7 @@ export function PortableAccess({ run }: { run: RunAction }) {
 
   if (!status?.configured) return null;
   const update = (label: string, action: () => Promise<PortableStatus>) =>
-    run(label, async () => setStatus(await action()));
+    run(label, async () => setStatus(await action()), { apart: true });
 
   const badge =
     status.state === 'running'

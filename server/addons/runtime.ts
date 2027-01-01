@@ -31,6 +31,14 @@ import { blockedHost } from '../player-stream.js';
 /** Un calendrier change rarement : un relevé peut rester valable une journée. */
 const maxFreshMs = 24 * 60 * 60_000;
 const minFreshMs = 5_000;
+/**
+ * Délai total d'une collecte, au-delà du plus long délai réseau d'un module (60 s pour une
+ * question à Ragator). Un module qui ne rend jamais la main laisserait sinon sa source bloquée,
+ * et la conversation qui l'attend ouverte sans limite.
+ */
+const maxCollectMs = 90_000;
+/** L'état du miroir est publié plusieurs fois par seconde : une présentation sert ce temps-là. */
+const presentedMs = 2_000;
 export const defaultTimeZone = 'Europe/Paris';
 
 type ToolArgs = Record<string, AddonArgumentValue>;
@@ -214,6 +222,11 @@ export class AddonRuntime {
   readonly timeZone: string;
   /** Numéro des lectures à la demande, pour des snapshotId distincts sans persistance. */
   private querySequence = 0;
+  /** Dernière présentation permanente de chaque source, réutilisée tant qu'elle reste juste. */
+  private readonly presented = new Map<
+    string,
+    { key: string; at: number; until: number; content: NonNullable<AmbientDisplay['content']> }
+  >();
 
   constructor(private readonly options: AddonRuntimeOptions) {
     for (const addon of options.addons) {
@@ -596,10 +609,27 @@ export class AddonRuntime {
       content: null,
     };
     if (!snapshot?.data) return display;
+    const now = this.now();
+    const key = [
+      snapshot.snapshotId,
+      snapshot.fetchedAt,
+      snapshot.status,
+      instanceKey(instance),
+    ].join('|');
+    const known = this.presented.get(instance.id);
+    if (known?.key === key && now >= known.at && now < known.until)
+      return { ...display, content: known.content };
     try {
       const content = addon?.ambient?.present(snapshot, this.presentContext(instance));
       if (!validators.ambientPresentation(content))
         return snapshot.status === 'empty' ? display : { ...display, status: 'error' };
+      const refreshAt = Date.parse(content.refreshAt ?? '');
+      this.presented.set(instance.id, {
+        key,
+        at: now,
+        until: Math.min(now + presentedMs, Number.isFinite(refreshAt) ? refreshAt : Infinity),
+        content,
+      });
       return { ...display, content };
     } catch {
       // Rien à signaler sans phrase du module : « Aucune donnée disponible », pas une erreur.
@@ -887,35 +917,11 @@ export class AddonRuntime {
     access: CollectionAccess,
   ): Promise<{ snapshot: ModuleSnapshot; playback: AddonPlayback | undefined }> {
     const startedAt = this.now();
-    const validateConfig = this.validator(
-      this.configValidators,
-      `${addon.id}@${instance.configVersion}`,
-      addon.configSchema,
-    );
-    const config = this.migrateConfig(addon, instance);
-    if (!validateConfig(config))
-      throw new AddonCollectError('config_invalid', 'Configuration de source invalide.', false);
-    const collection = await addon.collect({
-      instance,
-      config: config as Record<string, unknown>,
-      http: this.options.http,
-      now: this.now,
-      ...access,
-      secret: (name) => this.secret(name, instance.id),
-      timeZone: this.timeZone,
+    const collection = await this.callModule(instance, addon, access, {
       ...(request.query !== null ? { query: request.query } : {}),
       ...(request.args !== null ? { args: request.args } : {}),
       ...(request.play ? { play: true as const } : {}),
     });
-    if (access.signal.aborted || !this.isCurrent(instance))
-      throw new AddonCollectError('unavailable', 'Collecte annulée ou source modifiée.', true);
-    const validateData = this.validator(
-      this.dataValidators,
-      `${addon.id}@${addon.dataVersion}`,
-      addon.dataSchema,
-    );
-    if (!validateData(collection.data))
-      throw new AddonCollectError('malformed', 'Données de source non conformes.', false);
     const fetchedAt = this.now();
     const sequence = ++this.querySequence;
     this.options.logs?.write('info', 'addon', 'Lecture à la demande réussie', {
@@ -949,6 +955,63 @@ export class AddonRuntime {
     return current !== null && instanceKey(current) === instanceKey(instance);
   }
 
+  /**
+   * Appel du module, commun à toute collecte : réglages contrôlés avant, source et données
+   * contrôlées après, le tout dans un délai borné.
+   */
+  private async callModule(
+    instance: AddonInstance,
+    addon: AddonDefinition,
+    access: CollectionAccess,
+    request: Pick<AddonCollectContext, 'query' | 'args' | 'play'> = {},
+  ) {
+    const validateConfig = this.validator(
+      this.configValidators,
+      `${addon.id}@${instance.configVersion}`,
+      addon.configSchema,
+    );
+    const config = this.migrateConfig(addon, instance);
+    if (!validateConfig(config))
+      throw new AddonCollectError('config_invalid', 'Configuration de source invalide.', false);
+    const limit = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new AddonCollectError('timeout', 'Le module n’a pas répondu à temps.', true));
+        limit.abort();
+      }, maxCollectMs);
+      timer.unref?.();
+    });
+    try {
+      const collection = await Promise.race([
+        addon.collect({
+          instance,
+          config: config as Record<string, unknown>,
+          http: this.options.http,
+          now: this.now,
+          ...access,
+          signal: AbortSignal.any([access.signal, limit.signal]),
+          secret: (name) => this.secret(name, instance.id),
+          timeZone: this.timeZone,
+          ...request,
+        }),
+        expired,
+      ]);
+      if (access.signal.aborted || !this.isCurrent(instance))
+        throw new AddonCollectError('unavailable', 'Collecte annulée ou source modifiée.', true);
+      const validateData = this.validator(
+        this.dataValidators,
+        `${addon.id}@${addon.dataVersion}`,
+        addon.dataSchema,
+      );
+      if (!validateData(collection.data))
+        throw new AddonCollectError('malformed', 'Données de source non conformes.', false);
+      return collection;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private async collect(
     instance: AddonInstance,
     addon: AddonDefinition,
@@ -959,32 +1022,7 @@ export class AddonRuntime {
     const previous = stored?.dataVersion === addon.dataVersion ? stored : null;
     const startedAt = this.now();
     try {
-      const validateConfig = this.validator(
-        this.configValidators,
-        `${addon.id}@${instance.configVersion}`,
-        addon.configSchema,
-      );
-      const config = this.migrateConfig(addon, instance);
-      if (!validateConfig(config))
-        throw new AddonCollectError('config_invalid', 'Configuration de source invalide.', false);
-      const collection = await addon.collect({
-        instance,
-        config: config as Record<string, unknown>,
-        http: this.options.http,
-        now: this.now,
-        ...access,
-        secret: (name) => this.secret(name, instance.id),
-        timeZone: this.timeZone,
-      });
-      if (signal.aborted || !this.isCurrent(instance))
-        throw new AddonCollectError('unavailable', 'Collecte annulée ou source modifiée.', true);
-      const validateData = this.validator(
-        this.dataValidators,
-        `${addon.id}@${addon.dataVersion}`,
-        addon.dataSchema,
-      );
-      if (!validateData(collection.data))
-        throw new AddonCollectError('malformed', 'Données de source non conformes.', false);
+      const collection = await this.callModule(instance, addon, access);
       const fetchedAt = this.now();
       const freshMs = Math.min(
         maxFreshMs,

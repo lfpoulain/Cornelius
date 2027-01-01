@@ -1,8 +1,13 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { CARD_COUNT_MAX } from '../../shared/cards';
 import type { SessionPhase, VoiceActivity } from '../../shared/types';
 import { orbFrameTime } from '../frame-timing';
 import { createOrbRenderer, ORB_SIZE, type SceneLayout } from './orb-renderer';
 import type { PresencePose } from './orb-presence';
+
+/** Au repos, l’orbe finit ses transitions à pleine cadence, puis ne dessine plus que de loin en loin. */
+const SETTLE_MS = 3_000;
+const REST_INTERVAL_MS = 230;
 
 interface OrbProps {
   phase: SessionPhase;
@@ -11,7 +16,10 @@ interface OrbProps {
   presence?: PresencePose;
   recognitionKey?: string | null;
   webSearchActive?: boolean;
-  fullscreen?: boolean;
+  /** L’écran de veille la cache : plus rien à dessiner. */
+  paused?: boolean;
+  /** Personne, ni conversation ni carte : sa respiration ne bouge pas d’un pixel par image. */
+  resting?: boolean;
   readAudio?: () => { input: number; output: number };
 }
 
@@ -22,10 +30,12 @@ export const Orb = memo(function Orb({
   presence = 'sleeping',
   recognitionKey = null,
   webSearchActive = false,
-  fullscreen = false,
+  paused = false,
+  resting = false,
   readAudio,
 }: OrbProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const restart = useRef(() => {});
   const [rendererState, setRendererState] = useState<'loading' | 'three' | 'fallback'>('loading');
   const [webSearchHeld, setWebSearchHeld] = useState(webSearchActive);
   const showWebSearchRim = phase === 'ready' && (webSearchActive || webSearchHeld);
@@ -50,6 +60,8 @@ export const Orb = memo(function Orb({
     webSearchActive: showWebSearchRim,
     readAudio,
     receivedAt: performance.now(),
+    paused,
+    resting,
   });
   const receivedAt = current.current.now === now ? current.current.receivedAt : performance.now();
   current.current = {
@@ -61,7 +73,11 @@ export const Orb = memo(function Orb({
     webSearchActive: showWebSearchRim,
     readAudio,
     receivedAt,
+    paused,
+    resting,
   };
+  // Un changement visible reprend tout de suite la pleine cadence.
+  useEffect(() => restart.current(), [paused, resting, phase, presence, recognitionKey]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -75,10 +91,12 @@ export const Orb = memo(function Orb({
       return;
     }
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const root = fullscreen ? canvas.closest('.mirror-page') : null;
+    const root = canvas.closest('.mirror-page');
     // Première apparition de chaque carte : sa naissance depuis l’orbe part de cet instant.
     const births = new WeakMap<Element, number>();
     let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let changedAt = performance.now();
     let last = -Infinity;
     let width = 0;
     let height = 0;
@@ -97,7 +115,7 @@ export const Orb = memo(function Orb({
           size: anchor.width || ORB_SIZE,
         },
         cards: Array.from(root?.querySelectorAll<HTMLElement>('.display-card') ?? [])
-          .slice(0, 3)
+          .slice(0, CARD_COUNT_MAX)
           .map((card) => {
             const rect = card.getBoundingClientRect();
             const slot = card.closest('.mirror-card-slot') ?? card;
@@ -119,9 +137,20 @@ export const Orb = memo(function Orb({
           }),
       };
     };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+    const schedule = () => {
+      if (current.current.resting && performance.now() - changedAt > SETTLE_MS)
+        timer = setTimeout(() => {
+          frame = requestAnimationFrame(draw);
+        }, REST_INTERVAL_MS);
+      else frame = requestAnimationFrame(draw);
+    };
     const draw = (timestamp: number) => {
-      if (document.hidden || contextLost) return;
-      frame = requestAnimationFrame(draw);
+      if (document.hidden || contextLost || current.current.paused) return;
+      schedule();
       const next = orbFrameTime(last, timestamp, motion.matches);
       if (next === null) return;
       last = next;
@@ -145,16 +174,18 @@ export const Orb = memo(function Orb({
       );
     };
     const resume = () => {
-      cancelAnimationFrame(frame);
-      if (!document.hidden && !contextLost) {
+      stop();
+      changedAt = performance.now();
+      if (!document.hidden && !contextLost && !current.current.paused) {
         last = -Infinity;
         frame = requestAnimationFrame(draw);
       }
     };
+    restart.current = resume;
     const lost = (event: Event) => {
       event.preventDefault();
       contextLost = true;
-      cancelAnimationFrame(frame);
+      stop();
       setRendererState('fallback');
     };
     const restored = () => {
@@ -167,13 +198,14 @@ export const Orb = memo(function Orb({
     document.addEventListener('visibilitychange', resume);
     frame = requestAnimationFrame(draw);
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
+      restart.current = () => {};
       document.removeEventListener('visibilitychange', resume);
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
       scene.dispose();
     };
-  }, [fullscreen]);
+  }, []);
 
   const voicePhase =
     phase === 'ready' && activity && (!activity.endsAt || activity.endsAt > now)
@@ -182,7 +214,7 @@ export const Orb = memo(function Orb({
 
   return (
     <div
-      className={`orb${fullscreen ? ' orb-fullscreen' : ''}`}
+      className="orb orb-fullscreen"
       data-renderer={rendererState}
       data-phase={phase}
       data-voice-phase={voicePhase}

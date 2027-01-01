@@ -11,11 +11,14 @@ import {
 import { profileNameKey } from '../shared/profile-names.js';
 import type { LunaCardRequest, MirrorState } from '../shared/types.js';
 import {
+  addDays,
   AlarmError,
   durationWords,
   formatClock,
   formatToday,
+  localParts,
   ownerAlone,
+  today,
   type Alarms,
 } from './alarms.js';
 
@@ -68,16 +71,23 @@ const kindOf = (value: unknown): AlarmKind | null =>
 
 // Mots qui ne désignent pas une échéance précise : le type se choisit avec `kind`.
 const stopWords = new Set(
-  'a au aux de des du d l la le les un une mon ma mes ton ta tes pour et h heure heures minute minutes minuteur minuteurs reveil reveils rappel rappels alarme alarmes celui celle'.split(
+  'a au aux de des du d l la le les un une mon ma mes ton ta tes ce cet cette ces pour et h heure heures minute minutes minuteur minuteurs reveil reveils rappel rappels alarme alarmes celui celle ceux prochain prochaine prevu prevue tout toute tous toutes'.split(
     ' ',
   ),
 );
 /** Mots significatifs, sans accents ; « 07 » et « 7 » se valent. */
 function tokens(value: string): string[] {
-  return profileNameKey(value)
-    .split(/[^a-z0-9]+/u)
-    .filter((word) => word && !stopWords.has(word))
-    .map((word) => (/^\d+$/u.test(word) ? String(Number(word)) : word));
+  return (
+    profileNameKey(value)
+      .replace(/apres[^a-z0-9]+demain/gu, 'surlendemain')
+      .replace(/apres[^a-z0-9]+midi/gu, 'apresmidi')
+      .replace(/aujourd[^a-z0-9]+hui/gu, 'aujourdhui')
+      // « Ce soir » est celui d'aujourd'hui, pas n'importe quel soir.
+      .replace(/\bcet? +(?=matin|apresmidi|soir)/gu, 'aujourdhui ')
+      .split(/[^a-z0-9]+/u)
+      .filter((word) => word && !stopWords.has(word))
+      .map((word) => (/^\d+$/u.test(word) ? String(Number(word)) : word))
+  );
 }
 
 /** Nom à dire : « le minuteur des pâtes », « le réveil de 07:00 ». */
@@ -100,12 +110,12 @@ export class AlarmTools {
 
   tools(profileId: string | null = null) {
     if (!this.alarms.settings().enabled) return [];
-    const today = formatToday(this.now(), this.alarms.timeZoneName());
+    const date = formatToday(this.now(), this.alarms.timeZoneName());
     return [
       {
         name: setTool,
         description:
-          `Régler un réveil, un minuteur ou un rappel (« réveille-moi à 7 h », « mets un minuteur de 10 minutes pour les pâtes », « rappelle-moi d’appeler le garage demain à 14 h », « dans 20 minutes »). Nous sommes le ${today}, dans le fuseau du foyer.` +
+          `Régler un réveil, un minuteur ou un rappel (« réveille-moi à 7 h », « mets un minuteur de 10 minutes pour les pâtes », « rappelle-moi d’appeler le garage demain à 14 h », « dans 20 minutes »). Nous sommes le ${date}, dans le fuseau du foyer.` +
           ' kind : alarm pour un réveil à une heure, timer pour une durée, reminder pour un pense-bête avec un texte.' +
           ' time : heure locale HH:MM (« 7 h » → 07:00, « 14 h 30 » → 14:30) ; date : AAAA-MM-JJ calculée depuis la date du jour pour « demain » ou « vendredi », sinon null (la prochaine fois que l’heure arrive) ; inMinutes : délai pour « dans 20 minutes » (time et date à null) ; durationSeconds : durée d’un minuteur seulement.' +
           ' days : jours de répétition (« tous les jours », « en semaine »), vide pour une seule fois ; jamais avec une date.' +
@@ -243,7 +253,20 @@ export class AlarmTools {
       inMinutes: kind === 'timer' ? null : integer(args.inMinutes),
       target: input.satelliteId ?? 'mirror',
     };
-    // La même demande, juste répétée (relance, double appel) : l'échéance existe déjà.
+    let nextAt: number;
+    try {
+      nextAt = this.alarms.plan(request).nextAt;
+    } catch (error) {
+      if (error instanceof AlarmError) return failed(error.message, 'invalid_params');
+      throw error;
+    }
+    // La même demande, juste répétée (relance, double appel) : l'échéance existe déjà. Un délai
+    // répété tombe plus tard du temps écoulé entre les deux ; « demain et après-demain à 7 h »
+    // ou « dans 4 heures et dans 8 heures » font bien deux échéances.
+    const repeated = (alarm: AlarmView) => {
+      const shift = nextAt - (alarm.nextAt ?? 0);
+      return shift === 0 || Math.abs(shift - (this.now() - alarm.createdAt)) < 1000;
+    };
     const same = this.alarms
       .active(profileId)
       .find(
@@ -254,7 +277,8 @@ export class AlarmTools {
           alarm.days === request.days &&
           alarm.time === request.time &&
           this.now() - alarm.createdAt < duplicateMs &&
-          (kind !== 'timer' || alarm.durationMs === request.durationMs),
+          (kind !== 'timer' || alarm.durationMs === request.durationMs) &&
+          repeated(alarm),
       );
     let alarm: AlarmView;
     if (same) alarm = same;
@@ -394,6 +418,29 @@ export class AlarmTools {
     return notices;
   }
 
+  /** Le moment d'une échéance tel qu'on le dit sans date : « demain matin », « ce soir ». */
+  private moment(alarm: AlarmView): string {
+    if (alarm.nextAt === null) return '';
+    const timeZone = this.alarms.timeZoneName();
+    const { hour, ...date } = localParts(alarm.nextAt, timeZone);
+    const start = today(this.now(), timeZone);
+    const day = ['aujourdhui', 'demain', 'surlendemain'].filter((_, index) => {
+      const other = addDays(start, index);
+      return other.year === date.year && other.month === date.month && other.day === date.day;
+    });
+    const part =
+      hour < 5
+        ? 'nuit'
+        : hour < 12
+          ? 'matin'
+          : hour < 18
+            ? 'apresmidi'
+            : hour < 22
+              ? 'soir'
+              : 'soir nuit';
+    return [...day, part].join(' ');
+  }
+
   private cancel(input: AlarmsRunInput, args: Record<string, unknown>): AlarmsOutcome {
     const kind = kindOf(args.kind);
     let candidates = this.alarms
@@ -405,11 +452,23 @@ export class AlarmTools {
       const wanted = tokens(args.match);
       const hit = candidates.filter((alarm) => {
         const known = new Set(
-          tokens([alarm.label, alarm.time ?? '', alarm.atLocal ?? ''].join(' ')),
+          tokens(
+            [alarm.label, alarm.time ?? '', alarm.atLocal ?? '', this.moment(alarm)].join(' '),
+          ),
         );
         return wanted.length > 0 && wanted.every((word) => known.has(word));
       });
-      // Des mots qui ne désignent rien de précis (« le minuteur ») gardent le type seul.
+      // Des mots qui ne désignent rien de précis (« le minuteur ») gardent le type seul. Une heure
+      // ou un nom qui ne correspond à rien n'annule jamais autre chose à la place.
+      if (wanted.length && !hit.length && candidates.length)
+        return {
+          tool: tool(
+            'empty',
+            `Rien en cours ne correspond à « ${args.match.trim()} ». En cours : ${candidates.map((alarm) => `${spoken(alarm)} (${alarm.atLocal})`).join(', ')}. Demande laquelle annuler.`,
+            { status: 'ambiguous', items: candidates.map((alarm) => this.describe(alarm)) },
+          ),
+          card: null,
+        };
       if (hit.length) candidates = hit;
     }
     if (!candidates.length) return failed('Aucune échéance en cours ne correspond.', 'not_found');

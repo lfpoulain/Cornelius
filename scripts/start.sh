@@ -43,6 +43,21 @@ if [ "$build" = 1 ] || stale; then
   npm run build
 fi
 
+# --- Installation par services : systemd lance, surveille et relance ------------------
+if managed_by_systemd; then
+  services=(cornelius.service)
+  if [ "$perception" = 0 ]; then
+    systemctl --user stop cornelius-perception.service
+  elif systemctl --user is-enabled --quiet cornelius-perception.service 2>/dev/null; then
+    services+=(cornelius-perception.service)
+  fi
+  "$ROOT/scripts/stop.sh" >/dev/null
+  systemctl --user restart "${services[@]}"
+  echo "Services systemd relancés : ${services[*]}"
+  wait_server "$port" "$timeout"
+  exit 0
+fi
+
 # --- Instance précédente, développement compris ---------------------------------------
 "$ROOT/scripts/stop.sh"
 
@@ -51,3 +66,4 @@ if [ "$perception" = 1 ]; then launch_perception; fi
 
 echo
 wait_server "$port" "$timeout"
+if [ "$perception" = 1 ]; then check_perception; fi

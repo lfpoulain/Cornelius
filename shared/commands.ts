@@ -15,7 +15,6 @@ export const validateMirrorCommand = compile<MirrorCommand>({
     command('start'),
     command('stop'),
     command('select_profile', { profileId: { anyOf: [id, { type: 'null' }] } }, ['profileId']),
-    command('dismiss_card', { cardId: id }, ['cardId']),
   ],
 });
 export const validateObservation = compile<PerceptionObservation>({

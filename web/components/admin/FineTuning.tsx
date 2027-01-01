@@ -8,19 +8,17 @@ import { Fold } from './shared';
  *   commune SaveBar (voir shared.tsx), visible seulement quand une valeur a changé.
  */
 export function FineTuning({
-  summary = 'Réglage fin',
   hint,
   defaultOpen = false,
   children,
 }: {
-  summary?: string;
   /** Ce que contient le repli, à droite du titre. */
   hint?: ReactNode;
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Fold summary={summary} hint={hint} defaultOpen={defaultOpen} contentClassName="space-y-4">
+    <Fold summary="Réglage fin" hint={hint} defaultOpen={defaultOpen} contentClassName="space-y-4">
       {children}
     </Fold>
   );

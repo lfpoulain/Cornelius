@@ -8,7 +8,7 @@ class PcmCapture extends AudioWorkletProcessor {
     this.frame = new Int16Array(512);
     // Native-rate audio stays local until the session has been admitted.
     this.history = new Float32Array(Math.ceil(sampleRate * 16));
-    this.maxBufferFrames = Math.floor(sampleRate * 8);
+    this.maxBufferFrames = Math.floor(sampleRate * 16);
     this.write = 0;
     this.read = 0;
     this.triggered = false;
@@ -23,16 +23,20 @@ class PcmCapture extends AudioWorkletProcessor {
     this.quiet = 0;
     // Niveau du bruit de fond, suivi lentement pour distinguer un blanc de la parole.
     this.noiseFloor = 0.01;
+    this.stopped = false;
     this.port.onmessage = ({ data }) => {
-      if (data?.type === 'trigger' && !this.triggered) {
-        const advanced = data.advanced === true;
-        this.maxBufferFrames = Math.floor(sampleRate * (advanced ? 16 : 8));
-        const lookback =
-          advanced && Number.isFinite(data.lookbackSeconds)
-            ? Math.max(1, Math.min(16, data.lookbackSeconds))
-            : advanced
-              ? 1
-              : 0.5;
+      if (data?.type === 'stop') {
+        // Le contexte audio vit aussi longtemps que la page : sans cet arrêt, le navigateur
+        // gardait chaque processeur et ses 16 s de son après chaque conversation (3 Mo, et un
+        // peu de calcul, pour toujours).
+        this.stopped = true;
+        this.history = null;
+        this.port.onmessage = null;
+        this.port.close();
+      } else if (data?.type === 'trigger' && !this.triggered) {
+        const lookback = Number.isFinite(data.lookbackSeconds)
+          ? Math.max(1, Math.min(16, data.lookbackSeconds))
+          : 1;
         this.read = Math.max(0, this.write - Math.floor(sampleRate * lookback));
         this.triggered = true;
         this.quiet = 0;
@@ -80,6 +84,7 @@ class PcmCapture extends AudioWorkletProcessor {
   }
 
   process(inputs, outputs) {
+    if (this.stopped) return false;
     const input = inputs[0]?.[0];
     const channels = outputs?.[0];
     if (input) {

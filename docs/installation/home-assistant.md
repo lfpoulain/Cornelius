@@ -14,7 +14,7 @@ L’application contient le serveur et la perception. La box n’a pas d’écra
 | [Vision locale](../fonctionnalites/vision-locale.md) | au choix | au choix sur un PC x86-64, retirée en mode petite machine |
 | [Génération d’images](../fonctionnalites/generation-d-images.md) | sur l’ordinateur ou avec OpenAI | avec OpenAI |
 | [Satellites audio](../fonctionnalites/satellites.md) | oui | oui |
-| Mises à jour | `git pull` | nouvelle version de l’application, qui reconstruit l’image |
+| Mises à jour | depuis l’administration, ou avec `scripts/update` | nouvelle version de l’application, qui reconstruit l’image |
 
 Rien n’est à installer dans Home Assistant lui-même : Cornelius s’y connecte comme d’habitude, avec un jeton (voir [Home Assistant](../fonctionnalites/home-assistant.md)).
 

@@ -82,6 +82,20 @@ const Addons = lazy(async () => {
   }
 });
 
+/** Vrai quand un état dure : un enregistrement rapide ne grise rien et ne retire pas le focus. */
+function useLasting(value: boolean, delayMs = 400): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!value) {
+      setLasting(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => setLasting(true), delayMs);
+    return () => window.clearTimeout(timeout);
+  }, [value, delayMs]);
+  return lasting;
+}
+
 export function Admin({
   connection,
   onLogout,
@@ -98,7 +112,10 @@ export function Admin({
   const [landing, setLanding] = useState(() => !readLocation().known);
   const [devicesLate, setDevicesLate] = useState(false);
   const [pending, setPending] = useState(false);
-  const [slow, setSlow] = useState(false);
+  const slow = useLasting(pending);
+  // Arrêter la session et bloquer les services IA ne font pas la queue derrière un réglage.
+  const [commanding, setCommanding] = useState(false);
+  const commandSlow = useLasting(commanding);
   const [offline, setOffline] = useState(false);
   // Heure de la perte de connexion : les valeurs affichées datent de ce moment.
   const [lostAt, setLostAt] = useState<number | null>(null);
@@ -183,15 +200,6 @@ export function Admin({
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
-  useEffect(() => {
-    if (!pending) {
-      setSlow(false);
-      return;
-    }
-    const timeout = window.setTimeout(() => setSlow(true), 400);
-    return () => window.clearTimeout(timeout);
-  }, [pending]);
-
   const registerUnsaved = useCallback((key: string, dirty: boolean) => {
     if (dirty) unsaved.current.add(key);
     else unsaved.current.delete(key);
@@ -266,19 +274,21 @@ export function Admin({
 
   // Les enregistrements s’enchaînent sans griser la page ni retirer le focus : un double clic
   // est ignoré, deux choix rapides d’un même réglage sont enregistrés (voir run-queue).
-  const [run] = useState<RunAction>(() =>
-    createRunQueue({
-      start: () => {
-        setError(null);
-        setNotice(null);
-      },
-      succeeded: setNotice,
-      failed: (failure) => setError(errorMessage(failure)),
-      busy: setPending,
-    }),
-  );
+  const [[run, runCommand]] = useState<[RunAction, RunAction]>(() => {
+    const queue = (busy: (value: boolean) => void) =>
+      createRunQueue({
+        start: () => {
+          setError(null);
+          setNotice(null);
+        },
+        succeeded: setNotice,
+        failed: (failure) => setError(errorMessage(failure)),
+        busy,
+      });
+    return [queue(setPending), queue(setCommanding)];
+  });
   const command = (value: MirrorCommand, label: string) =>
-    run(label, async () => {
+    runCommand(label, async () => {
       connection.accept(await api.command(value));
     });
 
@@ -466,9 +476,9 @@ export function Admin({
                 <SessionControls
                   state={state}
                   status={devices}
-                  busy={slow}
+                  busy={commandSlow}
                   fresh={connected}
-                  run={run}
+                  run={runCommand}
                   command={command}
                   // Complet sur « Quand il écoute » seulement : sur « Mise en route », les étapes
                   // disent déjà quoi faire, et chacune porte son action.
@@ -486,7 +496,8 @@ export function Admin({
                     <GettingStarted
                       items={readiness}
                       perceptionDiagnostic={devices?.perception.diagnostic ?? null}
-                      lanUrl={devices?.network?.lan ? (devices.network.urls[0] ?? null) : null}
+                      network={devices?.network}
+                      defaultPassword={devices?.defaultPassword === true}
                       openaiBlocked={state.openaiBlocked}
                       onGo={goTo}
                       onActivateMirror={() =>
@@ -628,8 +639,7 @@ export function Admin({
                 </button>
               </div>
             ) : (
-              pending &&
-              slow && (
+              (slow || commandSlow) && (
                 <div className="admin-pending">
                   <LoaderCircle className="admin-toast-icon animate-spin" aria-hidden="true" />
                   <p>Enregistrement en cours…</p>

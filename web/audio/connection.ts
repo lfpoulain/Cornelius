@@ -25,7 +25,7 @@ export class LocalAudioConnection {
   private outgoing: MediaStreamAudioDestinationNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private worklet: AudioWorkletNode | null = null;
-  private pendingTrigger: boolean | null = null;
+  private pendingTrigger = false;
   private silent: GainNode | null = null;
   private capture: Promise<MediaStream> | null = null;
   private description: Promise<string> | null = null;
@@ -73,10 +73,8 @@ export class LocalAudioConnection {
             this.overflowHandler?.();
           }
         };
-        if (this.pendingTrigger !== null) {
-          this.worklet.port.postMessage({ type: 'trigger', advanced: this.pendingTrigger });
-          this.pendingTrigger = null;
-        }
+        if (this.pendingTrigger) this.worklet.port.postMessage({ type: 'trigger' });
+        this.pendingTrigger = false;
         this.source.connect(this.worklet);
         if (this.outgoing) this.worklet.connect(this.outgoing);
         this.worklet.connect(this.silent).connect(this.context.destination);
@@ -126,13 +124,14 @@ export class LocalAudioConnection {
     if (this.overflowed) handler();
   }
 
-  triggerAudio(advanced = false, lookbackSeconds?: number): void {
-    if (this.worklet) this.worklet.port.postMessage({ type: 'trigger', advanced, lookbackSeconds });
-    else this.pendingTrigger = advanced;
+  /** La parole commence ici, moins `lookbackSeconds` (une seconde par défaut). */
+  triggerAudio(lookbackSeconds?: number): void {
+    if (this.worklet) this.worklet.port.postMessage({ type: 'trigger', lookbackSeconds });
+    else this.pendingTrigger = true;
   }
 
   resetAudio(): void {
-    this.pendingTrigger = null;
+    this.pendingTrigger = false;
     this.overflowed = false;
     this.worklet?.port.postMessage({ type: 'reset' });
   }
@@ -153,6 +152,7 @@ export class LocalAudioConnection {
     if (this.abort.signal.aborted) return;
     this.abort.abort();
     this.pcmListeners.clear();
+    this.worklet?.port.postMessage({ type: 'stop' });
     this.worklet?.disconnect();
     this.source?.disconnect();
     this.silent?.disconnect();
@@ -166,7 +166,6 @@ export class LocalAudioConnection {
 
 type WarmConnection = {
   connection: LocalAudioConnection;
-  timer: ReturnType<typeof setTimeout> | null;
   unsubscribe: () => void;
 };
 let warm: WarmConnection | null = null;
@@ -175,29 +174,18 @@ export function releaseWarmAudioConnection() {
   const previous = warm;
   warm = null;
   if (!previous) return;
-  if (previous.timer) clearTimeout(previous.timer);
   previous.unsubscribe();
   previous.connection.dispose();
 }
 
-/** Local preparation only. A persistent caller releases it when its admission guard ends. */
-export function warmAudioConnection(
-  persistent = false,
-  buffered = false,
-): LocalAudioConnection | null {
+/** Préparation locale seulement : l’appelant la libère quand une ouverture n’est plus attendue. */
+export function warmAudioConnection(buffered = false): LocalAudioConnection | null {
   if (!audioPreparation().ready) return null;
-  if (warm?.connection.usable(buffered)) {
-    if (persistent && warm.timer) {
-      clearTimeout(warm.timer);
-      warm.timer = null;
-    }
-    return warm.connection;
-  }
+  if (warm?.connection.usable(buffered)) return warm.connection;
   releaseWarmAudioConnection();
   const connection = new LocalAudioConnection(buffered);
   warm = {
     connection,
-    timer: persistent ? null : setTimeout(releaseWarmAudioConnection, 5000),
     unsubscribe: subscribeAudioPreparation(() => {
       if (!audioPreparation().ready) releaseWarmAudioConnection();
     }),
@@ -215,7 +203,6 @@ export function takeAudioConnection(buffered = false) {
   const previous = warm;
   warm = null;
   if (previous) {
-    if (previous.timer) clearTimeout(previous.timer);
     previous.unsubscribe();
     if (previous.connection.usable(buffered))
       return { connection: previous.connection, prewarmed: true };

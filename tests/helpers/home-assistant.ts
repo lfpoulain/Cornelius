@@ -54,6 +54,10 @@ export async function fakeHomeAssistant() {
     assistDenied: false,
     servicesDenied: false,
     aliasBatchDenied: false,
+    /** Coupe la liaison au moment où Cornelius lit les alias. */
+    cutOnAliases: false,
+    /** Comme une enceinte Sonos : arrêtée, elle se dit en pause. */
+    stopsPaused: false,
     malformed: false,
     holdRead: false,
     /** Thermostat qui arrondit lui-même la consigne au degré, sans annoncer son pas. */
@@ -107,7 +111,8 @@ export async function fakeHomeAssistant() {
             if (options.mediaTimestampOnly) attrs.media_position = 12;
             else if (path.endsWith('/media_play')) entity.state = 'playing';
             else if (path.endsWith('/media_pause')) entity.state = 'paused';
-            else if (path.endsWith('/media_stop')) entity.state = 'idle';
+            else if (path.endsWith('/media_stop'))
+              entity.state = options.stopsPaused ? 'paused' : 'idle';
             else if (path.endsWith('/media_play_pause'))
               entity.state = entity.state === 'playing' ? 'paused' : 'playing';
             else if (path.endsWith('/media_next_track')) attrs.media_track = 2;
@@ -188,6 +193,8 @@ export async function fakeHomeAssistant() {
         events.set(request.event_type, request.id);
         subscriptions.set(socket, events);
       }
+      if (request.type.startsWith('config/entity_registry/get') && options.cutOnAliases)
+        return socket.terminate();
       if (request.type === 'config/entity_registry/get_entries' && options.aliasBatchDenied) {
         socket.send(
           JSON.stringify({

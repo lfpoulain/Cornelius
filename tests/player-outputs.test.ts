@@ -127,6 +127,54 @@ test('conversation : une lecture tardive du volume ne baisse pas le son après l
   assert.equal(calls.length, 1); // La demande de lecture seule.
 });
 
+test('enceinte arrêtée ou changée de station pendant une conversation : elle retrouve son volume', async () => {
+  const { remote, calls, volume } = speakers();
+  const player = new Player({ mirrorConnected: () => true, remote });
+  await player.play(station, undefined, kitchen);
+  await player.conversation(true);
+  assert.ok(volume() < 0.2);
+  // « Mets une autre station » : la baisse en cours est gardée, et le miroir annonce le vrai volume.
+  const next = { ...station, title: 'Autre radio', url: 'https://radio.example/autre.mp3' };
+  const changed = await player.play(next, undefined, kitchen);
+  assert.equal((changed.result as { volume: number }).volume, 5);
+  await player.conversation(false);
+  assert.equal(volume(), 0.5);
+  // « Arrête la musique » : l’arrêt d’abord, le volume ensuite, sans éclat.
+  await player.conversation(true);
+  await player.control({ action: 'stop', level: null, change: null });
+  await player.conversation(false);
+  assert.equal(volume(), 0.5);
+  assert.deepEqual(
+    calls.slice(-2).map((call) => (call.action as { type: string }).type),
+    ['stop', 'volume'],
+  );
+});
+
+test('le volume d’une enceinte ne change pas celui du miroir', async () => {
+  const { remote } = speakers();
+  const player = new Player({ mirrorConnected: () => true, remote, ackTimeoutMs: 1 });
+  await player.control({ action: 'volume', level: 7, change: null });
+  await player.play(station, undefined, kitchen);
+  await player.control({ action: 'volume', level: 2, change: null });
+  assert.equal(player.mirrorView()?.volume, 2);
+  // « Plus fort » part du volume de l’enceinte, pas de celui du miroir.
+  await player.control({ action: 'volume', level: null, change: 'louder' });
+  assert.ok(player.mirrorView()!.volume < 7);
+  await player.play(station);
+  assert.equal(player.mirrorView()?.volume, 7);
+});
+
+test('« reprends » et « plus fort » respectent la réserve aux personnes reconnues', async () => {
+  const { remote, calls } = speakers();
+  const player = new Player({ mirrorConnected: () => true, remote });
+  await player.play(station, undefined, kitchen, true);
+  await player.control({ action: 'volume', level: 4, change: null }, undefined, false);
+  assert.equal(calls.at(-1)?.recognized, false);
+  await player.control({ action: 'stop', level: null, change: null }, undefined, false);
+  await player.control({ action: 'resume', level: null, change: null }, undefined, false);
+  assert.equal(calls.at(-1)?.recognized, false);
+});
+
 test('enceinte : adresse du réseau local, de la machine, http ou avec identifiants refusée avant l’envoi', async () => {
   const { remote, calls } = speakers();
   const player = new Player({ mirrorConnected: () => true, remote });
@@ -357,7 +405,8 @@ test('conversation : une commande refusée ne remplace pas le volume à rétabli
   const { player, volume, fake } = await conversation(t);
   fake.options.serviceStatus = 403;
   const result = await player.control({ action: 'volume', level: 4, change: null });
-  assert.equal(result.status, 'unknown');
+  // Refusée pour de bon : le dire, sans laisser croire que le volume a peut-être changé.
+  assert.equal(result.status, 'failed');
   assert.equal(player.mirrorView()?.volume, 6);
   fake.options.serviceStatus = 200;
   await player.conversation(false);

@@ -16,6 +16,8 @@ FEATURES = ROOT / "models" / "openwakeword"
 MAX_IDLE = 4
 # Fenêtre du diagnostic de l’administration, en secondes.
 DIAGNOSTIC_WINDOW = 5.0
+# Son brut gardé par flux, en échantillons : bien plus que ce qu’une trame relit.
+RAW_SAMPLES = 4000
 # Sous ce niveau, une trame est tenue pour du silence numérique.
 SILENCE_DBFS = -96.0
 
@@ -56,7 +58,8 @@ class WakeDetector:
         self.detail = None
         self.idle = []
         if not self.path.is_file():
-            self.detail = "Modèle absent : placez Cornelius dans models/cornelius.onnx."
+            self.detail = ("Modèle du mot d’appel absent (" + self.path.name + "). "
+                           "Mettez à jour ou réinstallez Cornelius, puis redémarrez-le.")
             return False
         if not self.mel.is_file() or not self.embedding.is_file():
             self.detail = wake_installation_help()
@@ -80,12 +83,16 @@ class WakeDetector:
 
     def load(self):
         from openwakeword.model import Model
-        return Model(
+        model = Model(
             wakeword_models=[str(self.path)],
             inference_framework="onnx",
             melspec_model_path=str(self.mel),
             embedding_model_path=str(self.embedding),
         )
+        # openWakeWord 0.6.0 garde 10 s de son et les recopie en entier à chaque trame de 80 ms,
+        # pour n’en relire que les 1 760 derniers échantillons : la moitié du calcul.
+        model.preprocessor.raw_data_buffer = deque(maxlen=RAW_SAMPLES)
+        return model
 
     def status(self):
         return {"type": "wake_status", "ready": self.model is not None, "detail": self.detail,

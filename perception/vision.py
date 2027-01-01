@@ -17,6 +17,11 @@ MAX_POSE = 0.35
 MIN_SHARPNESS = 20
 MIN_DETECTION = 0.9
 DEFAULT_ENGAGEMENT = {"poseTolerance": 0.3, "minFaceRatio": 0.14}
+# Personne devant la caméra : une image réduite suffit à voir arriver quelqu’un, et coûte quatre
+# fois moins de calcul, jour et nuit. L’image entière reste cherchée une fois par seconde, pour
+# les visages lointains.
+IDLE_DETECTION_WIDTH = 640
+IDLE_FULL_EVERY = 10
 
 
 @dataclass
@@ -116,14 +121,26 @@ def profile_similarity(first, second):
     return float(np.mean(best))
 
 
+def face_model(create, path, *options):
+    """Modèle OpenCV lu sur le disque.
+
+    Sous Windows, OpenCV n’ouvre pas un chemin accentué (« C:\\Users\\Jérôme\\… ») : le fichier
+    passe alors par la mémoire.
+    """
+    if str(path).isascii():
+        return create(str(path), "", *options)
+    return create("onnx", np.fromfile(path, np.uint8), np.empty(0, np.uint8), *options)
+
+
 class Vision:
     def __init__(self, models: Path, threshold=0.42, *, min_face_pixels=MIN_FACE_PIXELS):
         if min_face_pixels not in (48, MIN_FACE_PIXELS):
             raise ValueError("Taille de visage invalide.")
         self.min_face_pixels = min_face_pixels
         cv2.setNumThreads(1)
-        self.detector = cv2.FaceDetectorYN.create(str(models / "yunet.onnx"), "", (640, 480), 0.85, 0.3, 100)
-        self.recognizer = cv2.FaceRecognizerSF.create(str(models / "sface.onnx"), "")
+        self.detector = face_model(
+            cv2.FaceDetectorYN.create, models / "yunet.onnx", (640, 480), 0.85, 0.3, 100)
+        self.recognizer = face_model(cv2.FaceRecognizerSF.create, models / "sface.onnx")
         # Angle de la tête : modèle dédié s’il est installé, sinon calcul sur les cinq repères.
         try:
             self.head_pose = HeadPose(models / "headpose.onnx") if (models / "headpose.onnx").exists() else None
@@ -139,6 +156,7 @@ class Vision:
         self.identity_hold = HOLD
         # Petite machine : largeur de l’image où chercher les visages ; None : image entière.
         self.detection_width = None
+        self.idle_frames = 0
         self.lock = threading.RLock()
 
     def configure(self, threshold):
@@ -172,12 +190,25 @@ class Vision:
             self.detection_width = width
 
     def detect(self, frame):
+        """Visages à suivre : sur l’image entière dès qu’il y en a un, sinon surtout sur la réduite."""
+        if self.detection_width:
+            return self._detect(frame, self.detection_width)
+        if not self.tracks:
+            self.idle_frames = (self.idle_frames + 1) % IDLE_FULL_EVERY
+            return self._detect(frame, IDLE_DETECTION_WIDTH if self.idle_frames else None)
+        faces = self._detect(frame)
+        if faces is None and frame.shape[1] > IDLE_DETECTION_WIDTH:
+            # Un visage tout près de la caméra peut n’être trouvé que sur l’image réduite.
+            return self._detect(frame, IDLE_DETECTION_WIDTH)
+        return faces
+
+    def _detect(self, frame, limit=None):
         """Visages YuNet aux coordonnées de `frame`, cherchés au besoin sur une copie réduite."""
         height, width = frame.shape[:2]
         scale = 1.0
-        if self.detection_width and width > self.detection_width:
-            scale = self.detection_width / width
-            frame = cv2.resize(frame, (self.detection_width, max(1, round(height * scale))),
+        if limit and width > limit:
+            scale = limit / width
+            frame = cv2.resize(frame, (limit, max(1, round(height * scale))),
                                interpolation=cv2.INTER_AREA)
         self.detector.setInputSize((frame.shape[1], frame.shape[0]))
         _, faces = self.detector.detect(frame)
@@ -247,10 +278,10 @@ class Vision:
     def _analyze(self, frame, enrolling=False):
         now = time.monotonic()
         width = frame.shape[1]
-        faces = self.detect(frame)
         people, embeddings, engaged = [], [], False
         # Retain matching information across short occlusions, never emit an unseen person.
         self.tracks = {key: track for key, track in self.tracks.items() if now - track.last_seen <= self.tracking_grace}
+        faces = self.detect(frame)
         available = dict(self.tracks)
         for face in ([] if faces is None else faces[:8]):
             center = np.array([face[0] + face[2] / 2, face[1] + face[3] / 2])

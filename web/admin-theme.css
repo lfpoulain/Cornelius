@@ -633,9 +633,6 @@
   justify-content: space-between;
   align-items: center;
 }
-.admin-mode-top .admin-eyebrow {
-  color: var(--primary);
-}
 .admin-mode-card strong {
   display: block;
   margin: 14px 0 7px;
@@ -1440,18 +1437,6 @@
   }
 }
 
-.admin-shell [data-slot='card-header'] > .admin-eyebrow {
-  margin: 0 0 2px;
-  color: var(--primary);
-}
-/* Pas de « margin: 0 » ici : il écraserait l’espacement space-y des conteneurs. */
-.admin-knowhow {
-  padding-left: 18px;
-  list-style: disc;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--muted-foreground);
-}
 .admin-prompt {
   overflow: hidden;
   border: 1px solid var(--border);
@@ -1523,18 +1508,6 @@
   color: var(--foreground);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-
-/* Messages interchangeables superposés (voir StableMessage). */
-.admin-swap {
-  display: grid;
-}
-.admin-swap > * {
-  grid-area: 1 / 1;
-  min-width: 0;
-}
-.admin-swap > [data-active='false'] {
-  visibility: hidden;
 }
 
 /* Membres du foyer */

@@ -95,10 +95,6 @@ export class HlsSessions {
   keepOnly(playing: (id: string) => boolean) {
     for (const id of this.sessions.keys()) if (!playing(id)) this.sessions.delete(id);
   }
-
-  get count(): number {
-    return this.sessions.size;
-  }
 }
 
 // --- Réécriture de la liste --------------------------------------------------------------

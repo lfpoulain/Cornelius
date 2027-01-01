@@ -158,9 +158,8 @@ export function AlarmSettings({
   action?: ReactNode;
 }) {
   const load = useCallback(() => api.alarms(), []);
-  const { data, error: loadError, loading, reload } = useAdminResource<AlarmsView>(load);
-  const [view, setView] = useState<AlarmsView | null>(null);
-  const current = view ?? data;
+  const resource = useAdminResource<AlarmsView>(load);
+  const { data: current, error: loadError, loading, reload } = resource;
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -198,7 +197,7 @@ export function AlarmSettings({
     );
 
   const show = (next: AlarmsView) => {
-    setView(next);
+    resource.replace(next);
     setAddError(null);
   };
   const edit = (patch: Partial<Draft>) => {
@@ -428,7 +427,14 @@ export function AlarmSettings({
               'Échéance ajoutée.',
               async () => {
                 show(await api.createAlarm(request(draft)));
-                setDraft({ ...emptyDraft, kind: draft.kind, profileId: draft.profileId });
+                // Sans heure ni durée, un double clic n’ajoute pas un second réveil à 7 h.
+                setDraft({
+                  ...emptyDraft,
+                  kind: draft.kind,
+                  profileId: draft.profileId,
+                  time: '',
+                  minutes: '',
+                });
               },
               { onError: (failure) => setAddError(errorMessage(failure)) },
             )
@@ -443,19 +449,12 @@ export function AlarmSettings({
           <h4 id="alarms-list" className="font-medium">
             Échéances
           </h4>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading}
-            onClick={() => {
-              setView(null);
-              void reload();
-            }}
-          >
+          <Button variant="outline" size="sm" disabled={loading} onClick={() => void reload()}>
             <RefreshCw className={loading ? 'animate-spin' : undefined} />
             Actualiser
           </Button>
         </div>
+        {loadError && <LoadError error={loadError} loading={loading} onRetry={reload} stale />}
         {current.alarms.length === 0 ? (
           <p className="text-sm text-muted-foreground">Aucune échéance.</p>
         ) : (

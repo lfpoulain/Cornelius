@@ -31,7 +31,10 @@ export function useVoice(state: MirrorState | null, fresh: boolean) {
   // Conversation d’un satellite : elle se tient dans une autre pièce, ce navigateur n’y prend
   // aucune part (ni micro, ni son, ni connexion OpenAI).
   const scope = state?.session.satellite ? undefined : state?.session;
-  const advancedBuffer = state?.advancedAudioBuffer ?? false;
+  // Mistral et xAI reçoivent le son par le serveur : le tampon avancé, propre à WebRTC, y
+  // obligerait à rouvrir le micro juste après « Cornelius ».
+  const advancedBuffer =
+    usesLiveProtocol(state?.voiceProvider ?? 'openai') && (state?.advancedAudioBuffer ?? false);
   // Un arrêt manuel n’éteint pas la veille : dire « Cornelius » le lève côté serveur.
   const listenForWake = !!(
     fresh &&
@@ -164,7 +167,7 @@ export function useVoice(state: MirrorState | null, fresh: boolean) {
     if (!listenForWake && modeChanged) releaseWarmAudioConnection();
     if (canWarm || listenForWake) {
       try {
-        const connection = warmAudioConnection(true, advancedBuffer);
+        const connection = warmAudioConnection(advancedBuffer);
         if (
           advancedBuffer &&
           !state?.wakeWord.enabled &&
@@ -172,7 +175,7 @@ export function useVoice(state: MirrorState | null, fresh: boolean) {
           (firstWarm || peopleChanged || modeChanged)
         ) {
           connection.resetAudio();
-          if (state && state.presence.peopleCount > 0) connection.triggerAudio(true);
+          if (state && state.presence.peopleCount > 0) connection.triggerAudio();
         }
       } catch (error) {
         reportDiagnostic('error', 'préparation audio locale', error);

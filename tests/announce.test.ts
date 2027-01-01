@@ -168,6 +168,19 @@ test('file de cinq au plus : la plus ancienne part', async () => {
   assert.ok(!spoken.includes('Annonce 2'));
 });
 
+test('une annonce en échec n’arrête pas la file', async () => {
+  let failures = 1;
+  const f = setup({
+    record: () => {
+      if (failures-- > 0) throw new Error('base occupée');
+    },
+  });
+  f.announcer.submit({ text: 'Première' });
+  f.announcer.submit({ text: 'Seconde' });
+  await nextPlaying(f.announcer);
+  assert.deepEqual(f.spoken, ['Première', 'Seconde']);
+});
+
 test('source : courte et sur une ligne', () => {
   assert.equal(announceSource(undefined), 'home-assistant');
   assert.equal(announceSource('  porte\n d’entrée '), 'porte d’entrée');

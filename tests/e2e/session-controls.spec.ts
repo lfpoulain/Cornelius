@@ -130,6 +130,25 @@ test('une configuration incomplète est dite telle quelle, avec le chemin vers l
   ).toBeVisible();
 });
 
+test('une conversation qui n’a pas pu s’ouvrir est expliquée partout, avec le chemin du remède', async ({
+  page,
+}) => {
+  const reason = 'Conversation refusée par OpenAI (401). Vérifiez la clé, le modèle et le quota.';
+  await simulate(page, {
+    ...baseline,
+    session: {
+      ...baseline.session,
+      failure: { reason, at: Date.now(), opened: false, provider: true, satellite: null },
+    },
+  });
+  await login(page, '/admin#modules');
+  const session = page.getByRole('region', { name: 'Conversation', exact: true });
+  await expect(session).toContainText('La dernière conversation n’a pas pu s’ouvrir');
+  await expect(session).toContainText(reason);
+  await session.getByRole('link', { name: 'Modèle de conversation' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Modèle de conversation');
+});
+
 test('« Cornelius » pour tout le monde : la caméra est dite en veille', async ({ page }) => {
   await simulate(page, {
     ...baseline,

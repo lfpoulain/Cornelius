@@ -1,4 +1,5 @@
 import { refFromText } from '../../../shared/addons';
+import { stripAccents } from '../../../shared/text';
 import type { MirrorState, Profile } from '../../../shared/types';
 import type { AddonInstanceView } from './types';
 
@@ -24,7 +25,7 @@ export function parseDecimal(text: string): number {
 }
 
 /** 1.5 s’affiche « 1,5 » dans un champ : le séparateur décimal français. */
-export function decimalText(value: number): string {
+export function decimalText(value: number | string): string {
   return String(value).replace('.', ',');
 }
 
@@ -172,9 +173,7 @@ export function timeZoneGroups(
 
 /** Texte comparable : sans accents ni majuscules, apostrophes et tirets en espaces. */
 export function normalizeSearch(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
+  return stripAccents(value)
     .toLocaleLowerCase('fr-FR')
     .replace(/[^a-z0-9]+/gu, ' ')
     .trim();
@@ -189,6 +188,15 @@ export function matchesSearch(query: string, ...texts: (string | null | undefine
   if (words.length === 0) return true;
   const haystack = ' ' + normalizeSearch(texts.filter(Boolean).join(' ')) + ' ';
   return words.every((word) => haystack.includes(' ' + word));
+}
+
+/** Nom du site d’une adresse, pour dire où mène un lien. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
 }
 
 export function formatWhen(value: number | string | null): string {

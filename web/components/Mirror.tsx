@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { Mic, MicOff, TriangleAlert } from 'lucide-react';
+import { CARD_COUNT_MAX } from '../../shared/cards';
 import { mirrorBlocker, type MirrorBlockerId } from '../../shared/readiness';
 import type { DisplayCard, SessionPhase, VoiceActivity } from '../../shared/types';
 import type { MirrorConnection } from '../useMirror';
@@ -271,6 +272,37 @@ function useCursorIdle() {
   return idle;
 }
 
+/** Temps d’affichage, sur le miroir, d’une conversation perdue. */
+const FAILURE_SHOWN_MS = 20_000;
+
+/** Vrai pendant `durationMs` après `at` : au repos, aucun nouvel état ne vient l’effacer. */
+function useRecently(at: number | null, now: number, durationMs: number): boolean {
+  const [over, setOver] = useState<number | null>(null);
+  const left = at === null ? 0 : at + durationMs - now;
+  useEffect(() => {
+    if (at === null || left <= 0) return;
+    const timer = setTimeout(() => setOver(at), left);
+    return () => clearTimeout(timer);
+    // Un seul décompte par panne, à partir de son heure.
+  }, [at]);
+  return left > 0 && over !== at;
+}
+
+/** Temps d’affichage de « Dites « Cornelius » ». */
+const WAKE_HINT_MS = 12_000;
+
+/** Vrai un moment après que `active` le devient ou que `key` change. */
+function useBriefly(active: boolean, key: unknown, durationMs: number): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    setShown(active);
+    if (!active) return;
+    const timer = setTimeout(() => setShown(false), durationMs);
+    return () => clearTimeout(timer);
+  }, [active, key, durationMs]);
+  return active && shown;
+}
+
 export function Mirror({ connection }: { connection: MirrorConnection }) {
   const { state, fresh, now, interrupted, reconnect } = connection;
   // Seul le miroir actif peut se recharger. Sinon, un ancien onglet reprendrait la main.
@@ -322,7 +354,7 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
               card.contextVersion === state.session.contextVersion &&
               (!card.profileId || card.profileId === state.activeProfile?.id),
           )
-          .slice(0, 3)
+          .slice(0, CARD_COUNT_MAX)
       : [];
   // Reconnu par la voix, caméra encore éteinte : le prénom s’affiche tout de suite. Quand la
   // caméra s’allume, la même personne (même profil) prend le relais sans clignoter.
@@ -345,6 +377,11 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
   // Une seule ligne d’état, en langage courant ; le bouton « Activer la voix » dit déjà le
   // motif « voice », et l’onglet supplanté a son propre message dans le pied de page.
   const blocker = fresh && state ? mirrorBlocker(state, { fresh }) : null;
+  const lost =
+    fresh && phase === 'idle' && !state?.session.failure?.satellite
+      ? (state?.session.failure ?? null)
+      : null;
+  const failure = useRecently(lost?.at ?? null, now, FAILURE_SHOWN_MS) ? lost : null;
   const line = interrupted
     ? null
     : !fresh
@@ -353,7 +390,16 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
         : null
       : blocker && blocker.id !== 'voice'
         ? { text: blocker.reason, admin: adminRemedies.has(blocker.id) }
-        : null;
+        : failure
+          ? {
+              text: !failure.provider
+                ? failure.reason
+                : failure.opened
+                  ? 'La conversation a été interrompue. La raison est dans l’administration.'
+                  : 'La conversation n’a pas pu s’ouvrir. La raison est dans l’administration.',
+              admin: failure.provider,
+            }
+          : null;
   const waitingForWakeWord =
     fresh && phase === 'idle' && !blocker && state?.wakeWord.enabled && state.wakeWord.ready;
   // Même règle que l’orbe : une activité vocale expirée vaut le repos.
@@ -380,6 +426,9 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
       .map((person) => person.trackId),
   );
   const activationShown = (!preparation.ready || audioLocked) && fresh && !state?.openaiBlocked;
+  // À l’ouverture du miroir, après une conversation et à l’arrivée de quelqu’un : sinon, rien à
+  // l’écran ne dit quoi faire.
+  const wakeHint = useBriefly(!!waitingForWakeWord && !activationShown, present, WAKE_HINT_MS);
   // Peintures tant que l’orbe n’a pas à s’éveiller (voir screensaverWoken) et que rien n’attend
   // un regard (carte, image en cours). Le bouton « Activer la voix » ne sert qu’à une personne
   // présente : sa venue le fait revenir.
@@ -410,6 +459,7 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
   );
   const mainCard = cards[0];
   const secondaryCards = cards.slice(1);
+  const sleeping = !present && !voiceOnlyActive;
   const cursorIdle = useCursorIdle();
   const layout = useMirrorLayout();
 
@@ -471,7 +521,8 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
       )}
       <div className="mirror-orb-anchor" data-testid="mirror-orb" />
       <Orb
-        fullscreen
+        paused={screensaverScene === 'on'}
+        resting={sleeping && phase === 'idle' && !announcement && cards.length === 0}
         readAudio={readAudio}
         phase={phase}
         activity={
@@ -482,7 +533,7 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
               : null
         }
         now={now}
-        presence={!present && !voiceOnlyActive ? 'sleeping' : recognizedId ? 'recognized' : 'aware'}
+        presence={sleeping ? 'sleeping' : recognizedId ? 'recognized' : 'aware'}
         recognitionKey={recognizedId}
         webSearchActive={fresh && state?.webSearchActive === true}
       />
@@ -495,6 +546,11 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
         >
           {paused ? <MicOff size="1.05em" /> : listening ? <Mic size="1.05em" /> : null}
           {voiceLabel}
+        </p>
+      )}
+      {wakeHint && !voiceLabel && (
+        <p className="mirror-voice-state" aria-hidden="true">
+          Dites « Cornelius »
         </p>
       )}
       <p className="sr-only" role="status">
@@ -539,9 +595,10 @@ export function Mirror({ connection }: { connection: MirrorConnection }) {
         <div className="mirror-footer">
           <BrowserCamera config={connection.cameraConfig} active={fresh && !interrupted} />
           {interrupted && (
-            // Le serveur a donné la main à un autre onglet : ne la reprendre qu’à la demande.
+            // Le serveur a donné la main à un autre écran : elle revient ici quand il se ferme, ou
+            // tout de suite à la demande.
             <div className="mirror-hint">
-              <p role="status">Ce miroir est affiché dans un autre onglet.</p>
+              <p role="status">Le miroir est affiché sur un autre écran.</p>
               <button className="mirror-activate" onClick={reconnect}>
                 Afficher ici
               </button>

@@ -34,7 +34,7 @@ La **perception** est le programme local que les scripts lancent avec Cornelius.
 
 Revenez dans **Mise en route** et cliquez sur **Activer et ouvrir le miroir**. Autorisez le micro dans la fenêtre du miroir. Si **Activer la voix** apparaît, touchez ce bouton pour autoriser le micro et le son. Cette action ne mémorise aucune empreinte. Conservez la même adresse dans ce navigateur, car `localhost` et `127.0.0.1` ont des autorisations distinctes.
 
-Dites « Cornelius » ou regardez le miroir selon votre choix. Attendez **Je vous écoute…**, puis demandez « Quelle est la hauteur de la tour Eiffel ? ». Essayez de l’interrompre en parlant. Passez en plein écran avec F11 si vous le souhaitez.
+Dites « Cornelius » ou regardez le miroir selon votre choix. Attendez que l’orbe s’allume en bleu, puis demandez « Quelle est la hauteur de la tour Eiffel ? ». Essayez de l’interrompre en parlant. Passez en plein écran avec F11 si vous le souhaitez.
 
 **Arrêter la session** ferme la conversation. Si le mot d’appel est actif, dire « Cornelius » peut la relancer. **Bloquer les services IA** dans **Quand il écoute** suspend les conversations. **Autoriser les services IA** les rétablit.
 

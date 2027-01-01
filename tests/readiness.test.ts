@@ -191,7 +191,7 @@ test('premier lancement : ni clé ni perception, rien ne se dit prêt', () => {
 
   assert.deepEqual(mirrorBlocker(state, { fresh: true }), {
     id: 'openai-key',
-    reason: 'Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur.',
+    reason: 'Cornelius n’est pas encore configuré : terminez la mise en route.',
   });
   const blockers = adminBlockers(state, null);
   assert.deepEqual(
@@ -277,7 +277,7 @@ test('« Cornelius » pour tout le monde sans caméra : caméra facultative, per
   assert.equal(pending.statuses['wake-word'], 'blocked');
   assert.equal(
     mirrorBlocker(stopped, { fresh: true })?.reason,
-    'Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur.',
+    'Écoute du mot « Cornelius » arrêtée. Si cela dure, redémarrez Cornelius.',
   );
   // Le démarrage manuel peut se passer du mot d’appel, mais la fin de parole exige le service.
   const blockers = adminBlockers(stopped);
@@ -321,7 +321,7 @@ test('mot d’appel exigé mais modèle absent : signalé avec sa raison et sa d
   });
   assert.equal(
     mirrorBlocker(state, { fresh: true })?.reason,
-    'Mot d’appel indisponible : son modèle n’est pas prêt sur cet ordinateur.',
+    'Mot d’appel indisponible : son modèle n’est pas prêt.',
   );
   const blockers = adminBlockers(state);
   assert.deepEqual(
@@ -427,7 +427,7 @@ test('le miroir explique chaque blocage, dans l’ordre de l’administration', 
       'openai-key',
       mirror(gaze, { setup: { openaiKey: false, perception: false }, openaiBlocked: true }),
       { fresh: true },
-      'Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur.',
+      'Cornelius n’est pas encore configuré : terminez la mise en route.',
     ],
     [
       'openai-blocked',
@@ -460,7 +460,7 @@ test('le miroir explique chaque blocage, dans l’ordre de l’administration', 
         presence: { health: 'unavailable', state: 'absent', peopleCount: 0 },
       }),
       { fresh: true },
-      'Service caméra arrêté : relancez Cornelius sur cet ordinateur.',
+      'Service caméra arrêté. Si cela dure, redémarrez Cornelius.',
     ],
     [
       'camera',
@@ -478,7 +478,7 @@ test('le miroir explique chaque blocage, dans l’ordre de l’administration', 
       'wake-word',
       mirror(voiceMembers, { wakeWord: { ready: false } }),
       { fresh: true },
-      'Mot d’appel indisponible : son modèle n’est pas prêt sur cet ordinateur.',
+      'Mot d’appel indisponible : son modèle n’est pas prêt.',
     ],
     [
       'session',

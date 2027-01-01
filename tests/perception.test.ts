@@ -646,6 +646,53 @@ test('la progression accepte les cinq positions, haut et bas compris', (t) => {
   );
 });
 
+test('menton levé et baissé : chaque vue se compare à la plus proche, pas à la première', (t) => {
+  const f = fixture(t);
+  const profile = f.profiles.create('Test');
+  /** Vue tournée de `degrees` par rapport à la vue de face. */
+  const view = (degrees: number) => {
+    const vector = Array<number>(128).fill(0);
+    vector[0] = Math.cos((degrees * Math.PI) / 180);
+    vector[1] = Math.sin((degrees * Math.PI) / 180);
+    return vector;
+  };
+  const enrolled = (angles: number[]) => {
+    f.bridge.enroll(profile.id);
+    const { id } = f.worker.last().enrollment;
+    f.worker.message({ type: 'enrolled', id, templates: angles.map(view) });
+    return f.bridge.snapshot().enrollmentResult?.outcome;
+  };
+  // 75° donne 0,26 avec la vue de face, assez pour la perception ; l’autre sens est encore plus loin.
+  assert.equal(enrolled([0, 0, 30, 30, -30, -30, 75, 75, -75, -75]), 'saved');
+  // Deux personnes : rien de commun entre les deux groupes de vues.
+  assert.equal(enrolled([0, 0, 90, 90]), 'rejected');
+});
+
+test('les empreintes de tout un foyer tiennent dans un message raisonnable', (t) => {
+  const f = fixture(t);
+  const random = (size: number) => {
+    const vector = Array.from({ length: size }, () => Math.random() - 0.5);
+    const norm = Math.hypot(...vector);
+    return vector.map((value) => value / norm);
+  };
+  for (const name of ['Un', 'Deux', 'Trois', 'Quatre']) {
+    const { id } = f.profiles.create(name);
+    f.db
+      .prepare(
+        'INSERT INTO profile_faces (profile_id, embedding, templates, enrolled_at) VALUES (?, ?, ?, 1)',
+      )
+      .run(id, '[]', JSON.stringify(Array.from({ length: 36 }, () => random(128))));
+  }
+  f.bridge.refreshProfiles();
+  const message = f.worker.sent.findLast(
+    (value) => typeof value === 'string' && value.includes('"type":"profiles"'),
+  ) as string;
+  // Cinq décimales au lieu de dix-sept : 180 Ko au lieu de 400.
+  assert.ok(message.length < 200_000, String(message.length));
+  const [first] = (JSON.parse(message) as { profiles: { templates: number[][] }[] }).profiles;
+  assert.ok(Math.abs(Math.hypot(...first!.templates[0]!) - 1) < 1e-4);
+});
+
 test('réglage depuis l’administration : la caméra reste allumée, puis la règle reprend', (t) => {
   const f = fixture(t);
   f.bridge.setCameraPolicy(() => false);
@@ -753,7 +800,7 @@ test('voix : mémorisation par le flux de veille, empreintes vérifiées, oubli'
   const f = fixture(t);
   const luc = f.profiles.create('Luc');
   f.worker.message({ type: 'wake_status', ready: true, detail: null });
-  assert.throws(() => f.bridge.enrollVoice(luc.id), /indisponible/);
+  assert.throws(() => f.bridge.enrollVoice(luc.id), /non installée/);
   f.worker.message({ type: 'voice_status', ready: true, detail: null });
   assert.throws(() => f.bridge.enrollVoice(luc.id), /micro du miroir/);
   f.bridge.startWakeStream('mirror', () => {});

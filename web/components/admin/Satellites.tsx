@@ -15,6 +15,7 @@ import { ConfirmAction, Field, OwnerSelect, ResourceState } from './shared';
 import type { RunAction } from './types';
 import { useUnsavedChanges } from './unsaved';
 import { useAdminResource } from './useAdminResource';
+import { useRequested, useSettled } from './useRequested';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
@@ -54,7 +55,9 @@ export function Satellites({
   const { reload } = resource;
   // Satellites en ligne, satellites neufs qui attendent : la liste suit sans recharger la page.
   useEffect(() => {
-    const timer = setInterval(() => void reload(), 4_000);
+    const timer = setInterval(() => {
+      if (!document.hidden) void reload();
+    }, 4_000);
     return () => clearInterval(timer);
   }, [reload]);
   const pending = resource.data?.pending ?? [];
@@ -265,6 +268,7 @@ function SatelliteCard({
     recognize !== !!satellite.cameraRecognition || low !== !!satellite.lowResolutionCamera;
   const changed =
     name.trim() !== satellite.name || profileId !== (satellite.profileId ?? '') || cameraChanged;
+  useUnsavedChanges(changed);
   const id = 'satellite-' + satellite.id;
   const save = async () => {
     const ok = await run('Satellite enregistré.', () =>
@@ -460,41 +464,27 @@ function SatelliteCard({
 
 /**
  * Son et lumière d’un satellite : enregistrés aussitôt (les curseurs après une courte pause),
- * et appliqués par le satellite connecté sans redémarrer.
+ * et appliqués par le satellite connecté sans redémarrer. La liste rechargée fait foi : un volume
+ * changé à la voix (« parle moins fort ») s’y voit aussi.
  */
 function SatelliteSettingsPanel({ satellite, run }: { satellite: SatelliteView; run: RunAction }) {
   const id = 'satellite-' + satellite.id;
-  const [volume, setVolume] = useState(Math.round(satellite.volume / 10));
-  // Volume changé à la voix (« parle moins fort ») : la fiche suit la liste rechargée, sauf
-  // pendant un réglage au curseur pas encore enregistré.
-  const savedVolume = Math.round(satellite.volume / 10);
-  const [brightness, setBrightness] = useState(satellite.ledBrightness);
-  const [color, setColor] = useState(satellite.ledColor);
-  const [nightLight, setNightLight] = useState(satellite.nightLight);
-  const [attentive, setAttentive] = useState(satellite.attentive);
-  const [silence, setSilence] = useState(
+  const [volume, requestVolume] = useRequested(Math.round(satellite.volume / 10));
+  const [brightness, requestBrightness] = useRequested(satellite.ledBrightness);
+  const [color, requestColor] = useRequested(satellite.ledColor);
+  const [nightLight, requestNightLight] = useRequested(satellite.nightLight);
+  const [attentive, requestAttentive] = useRequested(satellite.attentive);
+  const [silence, requestSilence] = useRequested(
     satellite.silenceCloseMs === null ? 'household' : String(satellite.silenceCloseMs),
   );
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach((timer) => clearTimeout(timer));
-  }, []);
-  useEffect(() => {
-    if (!timers.current.has('volume')) setVolume(savedVolume);
-  }, [savedVolume]);
-  const save = (key: string, label: string, patch: Partial<SatelliteSettings>, delayMs = 0) => {
-    clearTimeout(timers.current.get(key));
-    const send = () => {
-      timers.current.delete(key);
-      void run(label, () => api.updateSatellite(satellite.id, patch), {
-        key: id + '-' + key,
-        payload: patch,
-      });
-    };
-    if (delayMs === 0) send();
-    else timers.current.set(key, setTimeout(send, delayMs));
-  };
+  const settledVolume = useSettled();
+  const settledBrightness = useSettled();
+  const settledColor = useSettled();
+  const save = (label: string, patch: Partial<SatelliteSettings>) =>
+    run(label, () => api.updateSatellite(satellite.id, patch), {
+      key: id + '-' + Object.keys(patch).join(),
+      payload: patch,
+    });
   const swatch = (value: string) => (
     <span
       className="inline-block size-4 rounded-full border border-border"
@@ -520,8 +510,9 @@ function SatelliteSettingsPanel({ satellite, run }: { satellite: SatelliteView; 
           aria-valuetext={`${volume} sur 10`}
           onChange={(event) => {
             const value = Number(event.target.value);
-            setVolume(value);
-            save('volume', `Volume : ${value} sur 10.`, { volume: value * 10 }, 400);
+            void requestVolume(value, () =>
+              settledVolume(() => save(`Volume : ${value} sur 10.`, { volume: value * 10 })),
+            );
           }}
         />
         <output htmlFor={id + '-volume'} className="w-10 text-right tabular-nums">
@@ -538,12 +529,11 @@ function SatelliteSettingsPanel({ satellite, run }: { satellite: SatelliteView; 
               size="sm"
               variant={color === preset.color ? 'default' : 'outline'}
               aria-pressed={color === preset.color}
-              onClick={() => {
-                setColor(preset.color);
-                save('color', `Couleur : ${preset.label.toLowerCase()}.`, {
-                  ledColor: preset.color,
-                });
-              }}
+              onClick={() =>
+                void requestColor(preset.color, () =>
+                  save(`Couleur : ${preset.label.toLowerCase()}.`, { ledColor: preset.color }),
+                )
+              }
             >
               {swatch(preset.color)}
               {preset.label}
@@ -557,8 +547,9 @@ function SatelliteSettingsPanel({ satellite, run }: { satellite: SatelliteView; 
               value={color}
               onChange={(event) => {
                 const value = event.target.value.toLowerCase();
-                setColor(value);
-                save('color', 'Couleur de l’anneau enregistrée.', { ledColor: value }, 400);
+                void requestColor(value, () =>
+                  settledColor(() => save('Couleur de l’anneau enregistrée.', { ledColor: value })),
+                );
               }}
             />
             Autre…
@@ -584,12 +575,13 @@ function SatelliteSettingsPanel({ satellite, run }: { satellite: SatelliteView; 
           aria-valuetext={brightness === 0 ? 'alertes seulement' : `${brightness} sur 10`}
           onChange={(event) => {
             const value = Number(event.target.value);
-            setBrightness(value);
-            save(
-              'brightness',
-              value === 0 ? 'Anneau éteint, sauf alertes.' : `Luminosité : ${value} sur 10.`,
-              { ledBrightness: value },
-              400,
+            void requestBrightness(value, () =>
+              settledBrightness(() =>
+                save(
+                  value === 0 ? 'Anneau éteint, sauf alertes.' : `Luminosité : ${value} sur 10.`,
+                  { ledBrightness: value },
+                ),
+              ),
             );
           }}
         />
@@ -604,12 +596,11 @@ function SatelliteSettingsPanel({ satellite, run }: { satellite: SatelliteView; 
         <Switch
           id={id + '-night'}
           checked={nightLight}
-          onCheckedChange={(enabled) => {
-            setNightLight(enabled);
-            save('night', enabled ? 'Veilleuse allumée.' : 'Veilleuse éteinte.', {
-              nightLight: enabled,
-            });
-          }}
+          onCheckedChange={(enabled) =>
+            void requestNightLight(enabled, () =>
+              save(enabled ? 'Veilleuse allumée.' : 'Veilleuse éteinte.', { nightLight: enabled }),
+            )
+          }
         />
       </div>
       <div className="space-y-1">
@@ -621,14 +612,13 @@ function SatelliteSettingsPanel({ satellite, run }: { satellite: SatelliteView; 
             id={id + '-attentive'}
             aria-describedby={id + '-attentive-help'}
             checked={attentive}
-            onCheckedChange={(enabled) => {
-              setAttentive(enabled);
-              save(
-                'attentive',
-                enabled ? 'Écoute attentive activée.' : 'Écoute attentive désactivée.',
-                { attentive: enabled },
-              );
-            }}
+            onCheckedChange={(enabled) =>
+              void requestAttentive(enabled, () =>
+                save(enabled ? 'Écoute attentive activée.' : 'Écoute attentive désactivée.', {
+                  attentive: enabled,
+                }),
+              )
+            }
           />
         </div>
         <p id={id + '-attentive-help'} className="text-xs text-muted-foreground">
@@ -649,14 +639,14 @@ function SatelliteSettingsPanel({ satellite, run }: { satellite: SatelliteView; 
           value={silence}
           onChange={(event) => {
             const value = event.target.value;
-            setSilence(value);
             const silenceCloseMs = value === 'household' ? null : Number(value);
-            save(
-              'silence',
-              silenceCloseMs === null
-                ? 'Fin de parole : comme le foyer.'
-                : 'Fin de parole : après ' + silenceCloseMs / 1000 + ' s de silence.',
-              { silenceCloseMs },
+            void requestSilence(value, () =>
+              save(
+                silenceCloseMs === null
+                  ? 'Fin de parole : comme le foyer.'
+                  : 'Fin de parole : après ' + silenceCloseMs / 1000 + ' s de silence.',
+                { silenceCloseMs },
+              ),
             );
           }}
         >

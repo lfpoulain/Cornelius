@@ -18,6 +18,7 @@ import {
   cardFragmentShader,
   listeningLineFragmentShader,
 } from './orb-shaders';
+import { CARD_COUNT_MAX } from '../../shared/cards';
 import type { SessionPhase, VoiceActivity } from '../../shared/types';
 
 import { createPresenceMotion, type PresencePose } from './orb-presence';
@@ -178,7 +179,7 @@ export function createOrbRenderer(canvas: HTMLCanvasElement) {
   halo.renderOrder = -2;
   scene.add(halo);
   const cardGeometry = new PlaneGeometry(1, 1);
-  const cards = Array.from({ length: 3 }, (_, index) => {
+  const cards = Array.from({ length: CARD_COUNT_MAX }, (_, index) => {
     const cardUniforms = {
       uTime: uniforms.uTime,
       uColor: uniforms.uColor,

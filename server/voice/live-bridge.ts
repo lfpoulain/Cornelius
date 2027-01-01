@@ -25,9 +25,13 @@ const record = (value: unknown): Record<string, unknown> =>
 function connectionErrorMessage(error: unknown, name = 'Mistral'): string {
   const value = record(error);
   const status = value.statusCode ?? value.status;
-  return typeof status === 'number'
-    ? `${name} a refusé la création de la session (${status}).`
-    : `Connexion à la session vocale ${name} impossible.`;
+  if (typeof status !== 'number') return `Connexion à la session vocale ${name} impossible.`;
+  const check = [401, 403].includes(status)
+    ? ' Vérifiez la clé.'
+    : [402, 429].includes(status)
+      ? ' Vérifiez le crédit et les limites du compte.'
+      : '';
+  return `${name} a refusé la création de la session (${status}).${check}`;
 }
 /** Compatibility boundary: existing authorization, tool dispatch and card handling stay local. */
 /** Trames gardées entre « connected » et la connexion rendue : le son d’avant le mot, rejoué. */

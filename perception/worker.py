@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 import numpy as np
 from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, WebSocketException
 from vision import DEFAULT_ENGAGEMENT, Vision
 from vad import Vad
 from wake import WakeDetector, WakeDiagnostic
@@ -17,11 +17,18 @@ from camera import Camera
 from browser_camera import BrowserCamera
 from satellite_camera import SatelliteCamera
 from enrollment import Enrollment
-from scene import MODEL_DIRECTORY, VISION_MODEL, SceneCaptioner, SceneWorker
+from scene import MODEL_DIRECTORY, VISION_MODEL, SceneCaptioner, SceneWorker, env_int
 from speaker import RequestConfirmation, SpeakerRecognizer, VoiceEnrollment, WakeHistory
 
 ROOT = Path(__file__).resolve().parent.parent
 VISION_DEVICES = {"auto", "gpu", "cpu"}
+# Le message des profils porte les empreintes de tout le foyer (visages et voix) : 400 Ko à deux.
+# Le lien reste sur la machine et exige la clé de perception.
+MAX_MESSAGE = 16 * 1024 * 1024
+# Mot d’appel en panne : délai entre deux nouveaux essais, en secondes.
+WAKE_RETRY = 30
+# Une caméra qui se ferme normalement rend la main bien avant, réouvertures comprises.
+CAMERA_CLOSE_TIMEOUT = 45
 
 def load_environment():
     path = ROOT / ".env"
@@ -108,7 +115,7 @@ class Worker:
         self.tracking_grace_ms = 8000
         self.identity_hold_ms = 8000
         self.detection_width = None
-        self.vision_device = os.getenv("CORNELIUS_VISION_DEVICE", "auto")
+        self.vision_device = os.getenv("CORNELIUS_VISION_DEVICE") or "auto"
         if self.vision_device not in VISION_DEVICES:
             self.vision_device = "auto"
         self.captioner = SceneCaptioner(ROOT / "models" / MODEL_DIRECTORY, device=self.vision_device)
@@ -126,8 +133,12 @@ class Worker:
         self.reported = set()
 
     def enable_camera(self, preferred=None, mode=None):
-        status = self.camera.enable(preferred, mode)
-        self.camera_enabled = True
+        try:
+            status = self.camera.enable(preferred, mode)
+        finally:
+            # Même si la liste des caméras est illisible à cet instant : la lecture des images
+            # la redemande, alors qu’une caméra restée éteinte ne serait jamais réessayée.
+            self.camera_enabled = True
         if self.vision is None:
             # Gardé d’un allumage à l’autre (voir disable_camera) : YuNet et SFace ne sont lus
             # du disque qu’une fois. Tous les réglages s’appliquent à l’instance existante.
@@ -375,7 +386,8 @@ class Worker:
                     try:
                         score = await asyncio.to_thread(stream.process, message[2:])
                     except Exception as error:
-                        self.wake_failed("Inférence du mot d’appel indisponible (" + type(error).__name__ + ").")
+                        self.wake_failed("Écoute du mot « Cornelius » interrompue, nouvel essai dans un instant ("
+                                         + type(error).__name__ + ").")
                         await socket.send(json.dumps(self.wake.status()))
                         continue
                     if enrolling is not None:
@@ -463,6 +475,43 @@ class Worker:
         """Mot d’appel en panne : les flux restent inscrits, sans modèle, pour reprendre ensuite."""
         self.wake.fail(detail)
         self.wake_streams = {slot: (stream_id, None) for slot, (stream_id, _) in self.wake_streams.items()}
+
+    async def restore_wake(self, socket):
+        """Recharge le mot d’appel s’il manque, puis rend un modèle aux flux qui n’en ont pas."""
+        if getattr(self, "wake_lock", None) is None:
+            self.wake_lock = asyncio.Lock()
+        async with self.wake_lock:
+            if self.wake.model is None:
+                detail = self.wake.detail
+                ready = await asyncio.to_thread(self.wake.prepare)
+                if ready or self.wake.detail != detail:
+                    await socket.send(json.dumps(self.wake.status()))
+                if not ready:
+                    return
+            try:
+                for key, (stream_id, stream) in list(self.wake_streams.items()):
+                    if stream is not None:
+                        continue
+                    fresh = await asyncio.to_thread(self.wake.stream)
+                    if self.wake_streams.get(key) == (stream_id, None):
+                        self.wake_streams[key] = (stream_id, fresh)
+                    else:
+                        # Flux terminé ou remplacé pendant le chargement.
+                        await asyncio.to_thread(self.wake.release, fresh)
+            except Exception as error:
+                self.wake_failed("Modèle Cornelius illisible (" + type(error).__name__ + ").")
+                await socket.send(json.dumps(self.wake.status()))
+
+    async def watch_wake(self, socket):
+        """Panne d’inférence ou modèle posé après coup : nouvel essai régulier.
+
+        Le miroir n’envoie plus de son tant que le mot d’appel est annoncé en panne : attendre
+        son prochain flux laisserait Cornelius sourd jusqu’au redémarrage.
+        """
+        while True:
+            await asyncio.sleep(WAKE_RETRY)
+            if self.wake.model is None:
+                await self.restore_wake(socket)
 
     async def voice_enrollment_audio(self, socket, slot, pcm):
         enrollment = self.voice_enrollment
@@ -579,11 +628,12 @@ class Worker:
                 self.configure_vision()
             request = event.get("enrollment")
             if request is None or self.enrollment is None or self.enrollment.request["id"] != request["id"]:
-                self.enrollment = self.start_enrollment(request) if request and self.camera_enabled else None
+                self.enrollment = self.start_enrollment(request) if request else None
                 self.last_progress = None
         elif event["type"] == "enroll":
-            if self.camera_enabled:
-                self.enrollment, self.last_progress = self.start_enrollment(event["enrollment"]), None
+            # Même si la caméra s’ouvre encore en tâche de fond : la demande serait perdue, et
+            # l’administration attendrait 90 s pour rien. disable_camera() l’oublie.
+            self.enrollment, self.last_progress = self.start_enrollment(event["enrollment"]), None
         elif event["type"] == "recognition_debug":
             self.debug_until = time.monotonic() + 5
         elif event["type"] == "wake_debug":
@@ -625,22 +675,7 @@ class Worker:
                 await self.release_wake_streams([previous])
             # Inscrit même sans modèle : le flux reprendra dès qu’un chargement réussira.
             self.wake_streams[slot] = (event["streamId"], None)
-            if self.wake.model is None:
-                # Après une panne d’inférence ou un modèle posé après coup : on retente ici, au
-                # lieu de rester sans mot d’appel jusqu’au redémarrage du processus.
-                detail = self.wake.detail
-                ready = await asyncio.to_thread(self.wake.prepare)
-                if ready or self.wake.detail != detail:
-                    await socket.send(json.dumps(self.wake.status()))
-                if not ready:
-                    return
-            try:
-                for key, (stream_id, stream) in list(self.wake_streams.items()):
-                    if stream is None:
-                        self.wake_streams[key] = (stream_id, await asyncio.to_thread(self.wake.stream))
-            except Exception as error:
-                self.wake_failed("Modèle Cornelius illisible (" + type(error).__name__ + ").")
-                await socket.send(json.dumps(self.wake.status()))
+            await self.restore_wake(socket)
         elif event["type"] == "wake_end":
             ended = [entry for entry in self.wake_streams.values() if entry[0] == event.get("streamId")]
             for slot, entry in self.wake_streams.items():
@@ -667,8 +702,8 @@ class Worker:
             except Exception:
                 status = {"type": "camera_status", "selectedId": None, "devices": []}
             status["error"] = (str(error) if isinstance(error, VisionUnavailable)
-                               else "Commande de caméra en échec (" + type(error).__name__ + "). "
-                                    "Consultez le journal de la perception.")
+                               else "La caméra ne répond pas. Rebranchez-la puis réessayez, sinon "
+                                    "redémarrez Cornelius. (" + type(error).__name__ + ")")
             if "requestId" in event:
                 status["requestId"] = event["requestId"]
             await socket.send(json.dumps(status))
@@ -710,15 +745,21 @@ class Worker:
         url = urlparse(origin)
         if url.scheme != "http" or url.hostname not in ("localhost", "127.0.0.1"):
             raise ValueError("La perception exige un serveur HTTP sur la boucle locale.")
+        failure = None
         while True:
             try:
                 # The server decides whether to warm vision and open the camera on connection.
                 headers = {"Authorization": "Bearer " + token,
                            "X-Cornelius-Vision-Auto": self.captioner.auto_variant()}
+                if os.getenv("CORNELIUS_KEEP_ALIVE") == "1":
+                    # Lancée par les scripts : le serveur la relance si ce processus disparaît.
+                    headers["X-Cornelius-Pid"] = str(os.getpid())
                 async with connect("ws://" + url.netloc + "/perception", origin=origin,
                                    additional_headers=headers,
-                                   # Un JPEG satellite de 250 000 octets encodé en base64, plus son enveloppe.
-                                   max_size=340_000, max_queue=4, open_timeout=5) as socket:
+                                   max_size=MAX_MESSAGE, max_queue=4, open_timeout=5,
+                                   # Jamais par le proxy du système : le serveur est sur cette machine.
+                                   proxy=None) as socket:
+                    failure = None
                     self.enrollment, self.last_progress, self.interaction = None, None, None
                     self.voice_enrollment, self.confirmation = None, None
                     # Le serveur réinscrit ses flux de veille : leurs modèles retournent en réserve.
@@ -733,7 +774,8 @@ class Worker:
                     await socket.send(json.dumps(await asyncio.to_thread(self.speaker.status)))
                     tasks = [asyncio.create_task(self.observations(socket)),
                              asyncio.create_task(self.commands(socket)),
-                             asyncio.create_task(self.vision_events(socket))]
+                             asyncio.create_task(self.vision_events(socket)),
+                             asyncio.create_task(self.watch_wake(socket))]
                     try:
                         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                         for task in done:
@@ -747,23 +789,42 @@ class Worker:
                         self.satellite_camera = None
                         self.satellite_job = None
                         self.camera_lock = None
+                        self.wake_lock = None
                         if self.scene:
                             self.scene.cancel("Perception déconnectée.")
-                        await asyncio.to_thread(self.disable_camera)
+                        await self.close_camera()
                         self.vision_queue = None
                         self.loop = None
             except Exception as error:
-                # No images, embeddings, tokens or transcript content in logs.
-                print("Perception déconnectée : " + type(error).__name__, flush=True)
+                # Jamais d’image, d’empreinte, de clé ni de texte entendu dans le journal : le
+                # détail n’est gardé que pour une panne du lien lui-même. Une ligne par cause.
+                line = "Perception déconnectée : " + type(error).__name__
+                if isinstance(error, (OSError, WebSocketException)):
+                    line += " (" + str(error)[:200] + ")"
+                if line != failure:
+                    print(line, flush=True)
+                failure = line
                 await asyncio.sleep(2)
+
+    async def close_camera(self):
+        """Éteint la caméra à la déconnexion.
+
+        Un pilote qui ne rend jamais la main garderait le verrou : le processus resterait vivant
+        sans plus jamais se reconnecter, et rien ne le relancerait. Il s’arrête alors.
+        """
+        try:
+            await asyncio.wait_for(asyncio.to_thread(self.disable_camera), CAMERA_CLOSE_TIMEOUT)
+        except asyncio.TimeoutError:
+            print("Caméra bloquée par son pilote : la perception s’arrête pour être relancée.",
+                  file=sys.stderr, flush=True)
+            os._exit(1)
 
 def main():
     load_environment()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--camera", type=int, default=int(os.getenv("CORNELIUS_CAMERA_INDEX", "0")))
-    parser.add_argument("--model", choices=[VISION_MODEL], default=VISION_MODEL, help=argparse.SUPPRESS)
+    parser.add_argument("--camera", type=int, default=env_int("CORNELIUS_CAMERA_INDEX", 0))
     parser.add_argument("--device", choices=sorted(VISION_DEVICES),
-                        default=os.getenv("CORNELIUS_VISION_DEVICE", "auto"),
+                        default=os.getenv("CORNELIUS_VISION_DEVICE") or "auto",
                         help="Calcul de vision : auto, gpu ou cpu.")
     parser.add_argument("--check", action="store_true", help="Vérifie la caméra et les modèles sans serveur ni cloud.")
     parser.add_argument("--with-vision", action="store_true",

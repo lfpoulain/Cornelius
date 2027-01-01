@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, RefreshCw } from 'lucide-react';
-import type { CoreUpdateView } from '../../../shared/module-store';
 import { api, errorMessage } from '../../api';
 import type { RunAction } from './types';
 import { formatWhen, plural } from './format';
@@ -16,15 +15,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui
  * suivie sinon. L'application arrête le serveur le temps de l'installation.
  */
 export function CoreUpdateCard({ run }: { run: RunAction }) {
-  const { data, error, loading, reload } = useAdminResource(api.coreUpdate);
-  const [view, setView] = useState<CoreUpdateView | null>(null);
-  useEffect(() => setView(data), [data]);
+  const { data: current, error, loading, reload, replace } = useAdminResource(api.coreUpdate);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const rechecked = useRef(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const current = view ?? data;
   // Lecture locale uniquement. Le script peut refuser la mise à jour avant tout redémarrage,
   // ou écrire son résultat juste après le retour du serveur.
   useEffect(() => {
@@ -58,7 +54,7 @@ export function CoreUpdateCard({ run }: { run: RunAction }) {
         commit ? 'Mise à jour lancée.' : 'Recherche terminée.',
         async () => {
           const next = commit ? await api.applyCoreUpdate(commit) : await api.checkCoreUpdate();
-          setView(next);
+          replace(next);
           if (next.error) throw new Error(next.error);
         },
         {
@@ -66,6 +62,7 @@ export function CoreUpdateCard({ run }: { run: RunAction }) {
             setFailure(errorMessage(reason));
             void reload();
           },
+          apart: true,
         },
       );
     } finally {
@@ -134,7 +131,10 @@ export function CoreUpdateCard({ run }: { run: RunAction }) {
                 <Alert variant="destructive">
                   <AlertDescription>
                     Des fichiers de Cornelius ont été modifiés à la main : la mise à jour les
-                    écraserait. Annulez-les (git status) ou mettez à jour à la main.
+                    écraserait.{' '}
+                    {current.modified?.length
+                      ? `Annulez d’abord ces changements : ${current.modified.join(', ')}.`
+                      : 'Annulez d’abord ces changements (git status).'}
                   </AlertDescription>
                 </Alert>
               )}

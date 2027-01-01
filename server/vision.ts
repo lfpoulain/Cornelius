@@ -175,8 +175,11 @@ export class VisionBridge {
     // déclencher une description au milieu d’une réponse.
     this.syncInteraction(this.controller.scope());
     this.sceneRequestedInteractionId = this.trackedInteractionId;
-    if (mode === 'off') this.send({ type: 'vision_cancel' });
-    else if (wasOff || this.deferredLoad) this.configureModel();
+    if (mode === 'off') {
+      this.send({ type: 'vision_cancel' });
+      // Le modèle chargé occupe plus de deux gigaoctets : l’éteindre les rend à la machine.
+      this.configureModel(true);
+    } else if (wasOff || this.deferredLoad) this.configureModel();
     this.changed();
   }
 

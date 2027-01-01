@@ -68,6 +68,11 @@ body {
   color: inherit;
   text-decoration: none;
 }
+.loading-screen button {
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 999px;
+  padding: 10px 22px;
+}
 .loading-screen .brand {
   font-size: 25px;
   font-weight: 500;
@@ -1294,6 +1299,9 @@ body {
   .mirror-card-rail-secondary[data-count='1'] {
     grid-template-columns: minmax(0, 1fr);
   }
+  .mirror-card-rail-secondary[data-count='3'] > :last-child {
+    grid-column: 1 / -1;
+  }
   .mirror-card-slot {
     align-items: stretch;
   }
@@ -1701,6 +1709,17 @@ body {
 .mirror-page .mirror-alarm-hint {
   font-size: var(--mirror-text);
   color: #bfccc3;
+}
+.mirror-alarm-stop {
+  pointer-events: auto;
+  cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--mirror-amber) 55%, transparent);
+  border-radius: 999px;
+  padding: calc(10 * var(--mirror-scale)) calc(28 * var(--mirror-scale));
+  background: rgb(0 0 0 / 55%);
+  font: inherit;
+  font-size: calc(18 * var(--mirror-scale));
+  color: var(--mirror-amber);
 }
 @keyframes mirror-alarm-pulse {
   50% {

@@ -54,16 +54,19 @@ Sous le nom « cornelius / », une phrase couleur ambre apparaît seulement quan
 
 | Phrase affichée | Que faire |
 |---|---|
-| « Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur. » | Dans **Modèle de conversation → Voix de Cornelius**, vérifiez le fournisseur et sa clé, si le service en demande une. |
+| « Cornelius n’est pas encore configuré : terminez la mise en route. » | Dans **Modèle de conversation → Voix de Cornelius**, vérifiez le fournisseur et sa clé, si le service en demande une. |
 | « Accès aux services IA bloqué depuis l’administration. » | Utilisez « Autoriser les services IA » dans l’administration. |
 | « Conversation arrêtée depuis l’administration. » | Utilisez « Démarrer la session » dans l’administration. Si le mot d’appel est prêt, la phrase se termine par « dites « Cornelius » pour reprendre » : le dire suffit. |
-| « Service caméra arrêté : relancez Cornelius sur cet ordinateur. » | Le service caméra (perception) ne tourne pas. Voir [Dépannage](depannage.md). |
-| « Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur. » | Le même service reconnaît aussi le mot d’appel, même quand la caméra est éteinte en veille. |
+| « Service caméra arrêté. Si cela dure, redémarrez Cornelius. » | Le service caméra (perception) ne tourne pas. Voir [Dépannage](depannage.md). |
+| « Écoute du mot « Cornelius » arrêtée. Si cela dure, redémarrez Cornelius. » | Le même service reconnaît aussi le mot d’appel, même quand la caméra est éteinte en veille. |
 | « Caméra du miroir indisponible : vérifiez-la dans l’administration. » | Choisissez ou rebranchez la caméra dans « Caméra et reconnaissance ». |
 | « Conversation en pause : plusieurs personnes devant le miroir. » | Le mode vie privée est actif. La conversation reprend quand une seule personne reste. |
-| « Mot d’appel indisponible : son modèle n’est pas prêt sur cet ordinateur. » | Le modèle du mot « Cornelius » manque. Voir [Le mot d’appel](../fonctionnalites/mot-d-appel.md). |
+| « Mot d’appel indisponible : son modèle n’est pas prêt. » | Le modèle du mot « Cornelius » manque. Voir [Le mot d’appel](../fonctionnalites/mot-d-appel.md). |
 | « Cornelius est momentanément indisponible : voir l’administration. » | Le détail est dans le panneau Conversation de l’administration. |
+| « La conversation n’a pas pu s’ouvrir. La raison est dans l’administration. » ou « La conversation a été interrompue… » | Le service de conversation a refusé ou coupé l’échange : clé, crédit, réseau. Le panneau Conversation de l’administration dit lequel, jusqu’à la conversation suivante. Sur le miroir, la phrase s’efface au bout de vingt secondes. |
+| « Microphone ou lecture audio indisponible. Vérifiez les autorisations du navigateur. » | Le miroir a perdu son micro ou son haut-parleur pendant l’ouverture. Vérifiez le branchement et les autorisations du site. |
 | « Connexion au serveur perdue, nouvelle tentative… » | Le serveur ne répond plus depuis plus de 5 secondes. La page se reconnecte seule dès qu’il revient. |
+| « L’affichage a rencontré un problème. Il redémarre tout seul dans un instant. » | La page du miroir se recharge d’elle-même au bout de quelques secondes. Si le message revient, redémarrez Cornelius. |
 
 Quand la voix n’est pas encore autorisée, la ligne reste vide : c’est le bouton « Activer la voix » qui le dit.
 
@@ -185,12 +188,12 @@ Avec le **mode vie privée** (rubrique « Quand il écoute », désactivé par d
 
 La caméra et le mot d’appel sont analysés sur l’ordinateur de Cornelius. Pendant la conversation, le fournisseur vocal choisi reçoit le son. Après la conversation, les propos admissibles peuvent être transmis au fournisseur de mémoire configuré. Le détail est dans [Confidentialité](../reference/confidentialite.md).
 
-## Miroir ouvert dans un autre onglet
+## Miroir ouvert sur un autre écran
 
-Le dernier onglet ouvert prend la main. L’onglet précédent libère son micro, arrête ses lectures et affiche « Ce miroir est affiché dans un autre onglet. » avec un bouton **Afficher ici**.
+Le dernier écran ouvert prend la main, qu’il s’agisse d’un autre onglet, d’un téléphone ou d’une tablette. Le précédent libère son micro, arrête ses lectures et affiche « Le miroir est affiché sur un autre écran. » avec un bouton **Afficher ici**.
 
-- Pour garder le miroir là où il est, fermez simplement l’autre onglet.
-- Pour le reprendre dans cet onglet, touchez « Afficher ici ». L’autre onglet passe à son tour en attente. Il peut falloir activer à nouveau la voix.
+- Fermez l’autre écran : le miroir revient tout seul sur le premier, en une dizaine de secondes.
+- Pour le reprendre tout de suite, touchez « Afficher ici ». L’autre écran passe à son tour en attente. Il peut falloir activer à nouveau la voix.
 
 Dans l’administration, « Voir le miroir » et « Activer et ouvrir le miroir » ouvrent le miroir dans sa propre fenêtre et laissent l’administration ouverte ; si cette fenêtre est déjà ouverte, elle revient au premier plan sans être rechargée. Un miroir déjà ouvert dans un autre onglet passe alors en attente.
 

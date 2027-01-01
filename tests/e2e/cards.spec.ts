@@ -17,8 +17,16 @@ test('le module Cartes règle le nombre de cartes, leur durée et leur taille', 
     await expect(compact).toBeChecked();
     await compact.click();
     await expect(compact).not.toBeChecked();
+    // La page montre le choix tout de suite ; il n’est acquis qu’à la réponse du serveur.
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/api/admin/cards') &&
+        response.request().postDataJSON()?.maxCards === 1,
+    );
     await page.getByLabel('Cartes à l’écran').selectOption('1');
     await expect(compact).toBeDisabled();
+    await expect(summary).toContainText('1 carte · 5 minutes');
+    expect((await saved).ok()).toBe(true);
     await page.reload();
     await page.getByRole('button', { name: 'Modules', exact: true }).click();
     await expect(page.locator('#module-cards > summary')).toContainText('1 carte · 5 minutes');

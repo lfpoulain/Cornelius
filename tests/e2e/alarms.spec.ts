@@ -27,11 +27,8 @@ test('un minuteur créé dans l’administration sonne sur le miroir puis s’ar
     await expect(ringing).toContainText('Minuteur', { timeout: 15_000 });
     await expect(ringing).toContainText('pâtes');
     await page.screenshot({ path: `${screenshots}/alarme-miroir.png` });
-    const stopped = await page.request.post(`/api/admin/alarms/${timer.id}/stop`, {
-      headers: { origin },
-      data: {},
-    });
-    expect(stopped.ok()).toBe(true);
+    // Sans Internet ni micro, toucher le miroir suffit.
+    await ringing.getByRole('button', { name: 'Arrêter' }).click();
     await expect(ringing).toHaveCount(0);
   } finally {
     await page.request.delete(`/api/admin/alarms/${timer.id}`, { headers: { origin } });

@@ -95,7 +95,8 @@ export class Announcer {
     if (!settings.enabled)
       return {
         status: 403,
-        error: 'Annonces désactivées : Home Assistant → Annonces dans l’administration.',
+        error:
+          'Annonces désactivées. Activez-les dans l’administration : Modules → Home Assistant → Annonces et déclenchement à distance.',
       };
     if (this.options.blocked())
       return { status: 503, error: 'Services IA bloqués : les annonces sont refusées.' };
@@ -125,7 +126,15 @@ export class Announcer {
     if (this.running) return;
     this.running = true;
     try {
-      while (this.queue.length) await this.play(this.queue.shift()!);
+      while (this.queue.length) {
+        const item = this.queue.shift()!;
+        try {
+          await this.play(item);
+        } catch (error) {
+          // Une annonce en échec ne retient pas les suivantes.
+          this.log('warn', 'Annonce en échec', { source: item.source, error });
+        }
+      }
     } finally {
       this.running = false;
     }

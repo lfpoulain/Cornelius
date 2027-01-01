@@ -96,6 +96,20 @@ export function explicitlySupervised(env: NodeJS.ProcessEnv = process.env): bool
 }
 
 /**
+ * Lancé par systemd, qui le relancera. INVOCATION_ID ne suffit pas à le dire : un terminal de
+ * bureau (Konsole, kitty) le transmet à tout ce qu’il ouvre, et un redémarrage demandé depuis
+ * l’administration éteignait alors Cornelius pour de bon. SYSTEMD_EXEC_PID nomme le processus
+ * réellement lancé par systemd (depuis sa version 248).
+ */
+export function startedBySystemd(
+  env: NodeJS.ProcessEnv = process.env,
+  pid: number = process.pid,
+): boolean {
+  if (!env.INVOCATION_ID) return false;
+  return !env.SYSTEMD_EXEC_PID || Number(env.SYSTEMD_EXEC_PID) === pid;
+}
+
+/**
  * CORNELIUS_LIVE_BASE_URL : http(s), sans identifiants, requête ni fragment ; la barre finale
  * est retirée. Vide : OpenAI. Une valeur invalide arrête le démarrage plutôt que d’être ignorée.
  */
@@ -162,7 +176,7 @@ export function loadConfig(): AppConfig & { port: number } {
     ),
     timeZone: process.env.CORNELIUS_TIMEZONE?.trim() || undefined,
     machine: detectMachine(),
-    supervised: Boolean(process.env.INVOCATION_ID) || explicitlySupervised(),
+    supervised: startedBySystemd() || explicitlySupervised(),
     trustLoopback: !['0', 'false', 'non', 'no'].includes(
       (process.env.CORNELIUS_TRUST_LOOPBACK ?? '1').trim().toLowerCase(),
     ),

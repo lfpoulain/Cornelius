@@ -79,6 +79,17 @@ test('routes Home Assistant : authentification, origine, validation et secret c√
     payload: { revision: 1, selected: ['camera.entree'] },
   });
   assert.equal(invalid.statusCode, 400);
+  // Cent appareils aux identifiants longs : plus que la limite commune de 16 Ko, et pourtant lus.
+  const long = await app.inject({
+    method: 'PUT',
+    url: root + '/selection',
+    headers,
+    payload: {
+      revision: 0,
+      selected: Array.from({ length: 100 }, (_, i) => 'light.' + String(i).padStart(200, 'x')),
+    },
+  });
+  assert.equal(long.statusCode, 409, long.body);
   // La s√©lection ne transporte plus les autorisations : chacune a son propre appel.
   const mixed = await app.inject({
     method: 'PUT',

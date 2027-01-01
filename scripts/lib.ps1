@@ -83,6 +83,9 @@ function Test-CorneliusService {
 function Stop-CorneliusTree {
   param([int]$ProcessId, [string]$Name, [switch]$Tracked)
   if (-not (Test-CorneliusService -ProcessId $ProcessId -Name $Name -Tracked:$Tracked)) { return $false }
+  # Un processus déjà parti fait écrire taskkill sur sa sortie d'erreur : en mode Stop
+  # (update.ps1), ce seul message interromprait la mise à jour.
+  $ErrorActionPreference = 'Continue'
   & taskkill.exe /PID $ProcessId /T /F 2>&1 | Out-Null
   return $LASTEXITCODE -eq 0
 }
@@ -95,10 +98,13 @@ function Get-CorneliusPortOwner {
   return 0
 }
 
+# Processus de cette installation, trouvés par leur commande : même après une relance faite par
+# le serveur, et même sans port ouvert.
 function Get-CorneliusWorkerPids {
   param([string]$Name = 'perception')
   $workerPids = @()
-  $processes = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue
+  $image = if ($Name -eq 'backend') { 'node.exe' } else { 'python.exe' }
+  $processes = Get-CimInstance Win32_Process -Filter "Name = '$image'" -ErrorAction SilentlyContinue
   foreach ($process in $processes) {
     if (Test-CorneliusCommand -Process $process -Name $Name) {
       $workerPids += [int]$process.ProcessId
@@ -381,17 +387,35 @@ function Start-CorneliusPerception {
     Write-Host "Perception déjà active (PID $($workerPids -join ', '))."
     return
   }
-  $process = Start-CorneliusService -Name 'perception' -FilePath $python `
-    -Arguments @("`"$(Join-Path $Root 'perception\worker.py')`"") -WorkingDirectory $Root
+  # Ici, aucun superviseur : le serveur relance cette perception si elle s'arrête.
+  $env:CORNELIUS_KEEP_ALIVE = '1'
+  try {
+    $process = Start-CorneliusService -Name 'perception' -FilePath $python `
+      -Arguments @("`"$(Join-Path $Root 'perception\worker.py')`"") -WorkingDirectory $Root
+  } finally {
+    Remove-Item Env:CORNELIUS_KEEP_ALIVE
+  }
   $State['perception'] = $process.Id
   Write-Host "Perception lancée (PID $($process.Id))."
+}
+
+# Le serveur répond, mais la perception a pu s'arrêter entre-temps (Python, caméra, modèles) :
+# sans elle, ni regard ni « Cornelius ».
+function Test-CorneliusPerceptionAlive {
+  param([hashtable]$State)
+  if (-not $State.ContainsKey('perception')) { return }
+  if (Get-Process -Id $State['perception'] -ErrorAction SilentlyContinue) { return }
+  Write-Warning "La perception (caméra et mot d'appel) s'est arrêtée au démarrage."
+  Show-CorneliusLogTail -Name 'perception'
 }
 
 # Attend /api/health ; en cas d'échec, dit si le serveur s'est arrêté et affiche son journal.
 function Wait-CorneliusBackend {
   param([int]$Port, [int]$TimeoutSeconds = 60, [System.Diagnostics.Process]$Process = $null)
   if (Wait-CorneliusHttp -Url "http://127.0.0.1:$Port/api/health" -TimeoutSeconds $TimeoutSeconds -Process $Process) {
-    Write-Host "Backend  prêt : http://127.0.0.1:$Port"
+    Write-Host 'Cornelius est prêt.'
+    Write-Host "  Miroir         : http://127.0.0.1:$Port/"
+    Write-Host "  Administration : http://127.0.0.1:$Port/admin"
     return $true
   }
   if ($Process -and $Process.HasExited) {

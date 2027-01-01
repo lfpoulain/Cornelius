@@ -58,7 +58,7 @@ import type { MailRecipient, MailSettings, MailView } from '../shared/mail';
 import type { AlarmRequest, AlarmSettings, AlarmsView } from '../shared/alarms';
 import type { MemoryView, MemoryEdit } from '../shared/memory';
 import type { HouseholdGuidance, PersonalityView } from '../shared/personality';
-import type { PendingSatelliteView, SatelliteView } from '../shared/satellites';
+import type { PendingSatelliteView, SatelliteSettings, SatelliteView } from '../shared/satellites';
 import type { ScreensaverImage, ScreensaverSettings, ScreensaverView } from '../shared/screensaver';
 import type { CoreUpdateView, ModuleStoreView } from '../shared/module-store';
 
@@ -86,12 +86,20 @@ export class RequestTimeoutError extends Error {
   override name = 'TimeoutError';
 }
 
+/** Adresse WebSocket du serveur qui a servi cette page, chiffrée comme elle. */
+export function webSocketUrl(path: string): string {
+  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${path}`;
+}
+
+/** AbortSignal.timeout manque aux navigateurs anciens : sans lui, pas de délai. */
+export function timeoutSignal(timeoutMs: number): AbortSignal | undefined {
+  return typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { timeoutMs = REQUEST_TIMEOUT_MS, ...init } = options;
-  // AbortSignal.timeout et AbortSignal.any manquent aux navigateurs anciens : sans eux, la
-  // demande garde seulement le signal de l’appelant.
-  const timeout =
-    typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
+  // Sans AbortSignal.any (navigateur ancien), la demande garde seulement le signal de l’appelant.
+  const timeout = timeoutSignal(timeoutMs);
   const signal =
     timeout && init.signal
       ? typeof AbortSignal.any === 'function'
@@ -352,6 +360,7 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ scale }),
     }),
+  // Google répond parfois en plus de quinze secondes.
   googlePhotos: () => request<GooglePhotosView>('/api/admin/screensaver/google-photos'),
   saveGooglePhotos: (settings: GooglePhotosSettings) =>
     request<GooglePhotosView>('/api/admin/screensaver/google-photos', {
@@ -359,7 +368,7 @@ export const api = {
       body: JSON.stringify(settings),
     }),
   refreshGooglePhotos: () =>
-    post<GooglePhotosView>('/api/admin/screensaver/google-photos/refresh', {}),
+    post<GooglePhotosView>('/api/admin/screensaver/google-photos/refresh', {}, slow),
   screensaverImages: () =>
     request<{ images: ScreensaverImage[]; fallback?: ScreensaverImage[] }>('/api/screensaver'),
   screensaver: () => request<ScreensaverView>('/api/admin/screensaver'),
@@ -557,13 +566,7 @@ export const api = {
     post<{ satellite: SatelliteView; token: string }>('/api/admin/satellites', { name }),
   updateSatellite: (
     id: string,
-    patch: {
-      name?: string;
-      profileId?: string | null;
-      volume?: number;
-      cameraRecognition?: boolean;
-      lowResolutionCamera?: boolean;
-    },
+    patch: Partial<SatelliteSettings> & { name?: string; profileId?: string | null },
   ) =>
     request<{ satellite: SatelliteView }>('/api/admin/satellites/' + encodeURIComponent(id), {
       method: 'PATCH',
@@ -622,10 +625,10 @@ export const api = {
     ),
   installModule: (repository: string, module: string) =>
     post<ModuleStoreView>('/api/admin/module-store/install', { repository, module }),
-  uninstallModule: (id: string, deleteSources = false) =>
+  uninstallModule: (id: string) =>
     post<ModuleStoreView>(
       '/api/admin/module-store/modules/' + encodeURIComponent(id) + '/uninstall',
-      { deleteSources },
+      {},
     ),
   coreUpdate: () => request<CoreUpdateView>('/api/admin/core-update'),
   /** `git fetch` vers le dépôt de Cornelius : jusqu’à une minute et demie. */

@@ -294,13 +294,13 @@ test('le miroir garde son orbe centré et propose uniquement l’activation init
   }
 });
 
-test('un miroir ouvert dans un autre onglet le dit et ne reprend la main qu’à la demande', async ({
+test('un miroir affiché sur un autre écran le dit, et revient quand celui-ci se ferme', async ({
   context,
 }) => {
   const first = await context.newPage();
   const second = await context.newPage();
   const notice = (page: Page) =>
-    page.getByRole('status').filter({ hasText: 'Ce miroir est affiché dans un autre onglet.' });
+    page.getByRole('status').filter({ hasText: 'Le miroir est affiché sur un autre écran.' });
   try {
     await first.goto('/');
     await expect(first.getByTestId('mirror-orb')).toBeVisible();
@@ -321,6 +321,11 @@ test('un miroir ouvert dans un autre onglet le dit et ne reprend la main qu’à
     await expect(first.getByRole('button', { name: 'Afficher ici' })).toHaveCount(0);
     await expect(notice(second)).toBeVisible();
     await expect(second.getByRole('button', { name: 'Afficher ici' })).toBeVisible();
+    // « Voir le miroir » depuis un téléphone, puis fermé : le miroir du mur revient sans qu’on
+    // le touche.
+    await first.close();
+    await expect(notice(second)).toHaveCount(0, { timeout: 25_000 });
+    await expect(second.getByTestId('mirror-orb')).toBeVisible();
   } finally {
     await first.close();
     await second.close();
@@ -450,7 +455,8 @@ test('une alarme locale reste audible quand la conversation est indisponible', a
       };
     });
     await expect(page.locator('body')).toHaveAttribute('data-rang', 'yes');
-    await expect(page.getByRole('alert')).toContainText('Alarmes et rappels');
+    // Sans voix pour l’arrêter, il reste le doigt.
+    await expect(page.getByRole('alert').getByRole('button', { name: 'Arrêter' })).toBeVisible();
   } finally {
     fixture.close();
   }
@@ -466,7 +472,7 @@ test('une seule ligne d’état dit en clair ce qui empêche Cornelius de répon
   try {
     await page.goto('/');
     await expect(line).toHaveText(
-      `Cornelius n’est pas encore configuré : ouvrez l’administration sur cet ordinateur. Adresse : ${origin}/admin`,
+      `Cornelius n’est pas encore configuré : terminez la mise en route. Adresse : ${origin}/admin`,
     );
     await expect(line).toHaveAttribute('role', 'status');
     // L’adresse est du texte : aucun lien ni champ sur le miroir.
@@ -1091,6 +1097,207 @@ test('écran de veille : une peinture quand personne n’est là, l’orbe revie
     await expect(mirror).toHaveAttribute('data-screensaver', 'off');
     await expect(page.locator('.orb-fullscreen')).toHaveCSS('opacity', '1');
     await expect(page.locator('.mirror-top')).toHaveCSS('opacity', '1');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('l’orbe ne dessine plus derrière la peinture, et presque plus quand personne n’est là', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    const counter = { frames: 0, last: -1 };
+    Object.assign(window, { orbFrames: () => counter.frames });
+    for (const name of ['drawArrays', 'drawElements'] as const) {
+      const draw = WebGL2RenderingContext.prototype[name] as (...args: unknown[]) => void;
+      (WebGL2RenderingContext.prototype as unknown as Record<string, unknown>)[name] = function (
+        this: WebGL2RenderingContext,
+        ...args: unknown[]
+      ) {
+        // Plusieurs appels par image : une seule est comptée par instant de dessin.
+        const now = Math.floor(performance.now() / 10);
+        if ((this.canvas as HTMLCanvasElement).closest?.('.orb') && now !== counter.last) {
+          counter.last = now;
+          counter.frames++;
+        }
+        return draw.apply(this, args);
+      };
+    }
+  });
+  const fixture = await mirrorFixture(page, (state) => {
+    state.presence = { ...state.presence, state: 'absent', peopleCount: 0, people: [] };
+  });
+  await routeScreensaverImages(page);
+  /** Images de l’orbe dessinées pendant une seconde et demie. */
+  const drawn = async () => {
+    const count = () =>
+      page.evaluate(() => (window as unknown as { orbFrames(): number }).orbFrames());
+    const before = await count();
+    await page.waitForTimeout(1_500);
+    return (await count()) - before;
+  };
+  try {
+    await page.goto('/');
+    await expect(page.locator('.orb')).toHaveAttribute('data-presence', 'sleeping');
+    // Les transitions d’abord, puis quatre images par seconde.
+    await page.waitForTimeout(3_500);
+    const resting = await drawn();
+    expect(resting).toBeGreaterThan(1);
+    expect(resting).toBeLessThan(10);
+    fixture.publish((state) => {
+      state.screensaver = screensaverState('presence');
+    });
+    await expect(page.locator('.mirror-page')).toHaveAttribute('data-screensaver', 'on');
+    expect(await drawn()).toBe(0);
+    fixture.publish((state) => {
+      state.presence = {
+        ...state.presence,
+        state: 'present',
+        peopleCount: 1,
+        people: [{ trackId: 'one', profileId: null, engaged: false }],
+      };
+    });
+    await expect(page.locator('.mirror-page')).toHaveAttribute('data-screensaver', 'off');
+    expect(await drawn()).toBeGreaterThan(10);
+  } finally {
+    fixture.close();
+  }
+});
+
+test('une conversation qui ne s’ouvre pas le dit, puis le message s’efface seul', async ({
+  page,
+}) => {
+  const fixture = await mirrorFixture(page, () => {});
+  const line = page.locator('.mirror-line');
+  const fail = (failure: Partial<NonNullable<StateEvent['state']['session']['failure']>>) =>
+    fixture.publish((state) => {
+      state.session.failure = {
+        reason: 'Conversation refusée par OpenAI (401). Vérifiez la clé, le modèle et le quota.',
+        at: Date.now(),
+        opened: false,
+        provider: true,
+        satellite: null,
+        ...failure,
+      };
+    });
+  try {
+    await page.goto('/');
+    await expect(page.getByTestId('mirror-orb')).toBeVisible();
+    // Il y a seize secondes : plus que quatre à l’écran.
+    fail({ at: Date.now() - 16_000 });
+    await expect(line).toContainText('La conversation n’a pas pu s’ouvrir.');
+    await expect(line).toContainText(`${origin}/admin`);
+    await expect(line).toBeEmpty();
+    // Le micro du miroir : la raison se lit ici, c’est ici qu’on y remédie.
+    fail({
+      provider: false,
+      reason: 'Microphone ou lecture audio indisponible.',
+      at: Date.now() + 21_000,
+    });
+    await expect(line).toContainText('Microphone ou lecture audio indisponible.');
+    // La conversation d’un satellite se tenait ailleurs.
+    fail({ satellite: 'Cuisine', at: Date.now() + 22_000 });
+    await expect(line).toBeEmpty();
+  } finally {
+    fixture.close();
+  }
+});
+
+test('au mot d’appel, le miroir dit quoi dire, un moment seulement', async ({ page }) => {
+  const fixture = await mirrorFixture(page, (state) => {
+    state.opening = { trigger: 'voice', audience: 'everyone', recognizeVoice: false };
+    state.wakeWord = { enabled: true, ready: true, detail: null };
+    state.session.mode = 4;
+    state.presence = { ...state.presence, state: 'absent', peopleCount: 0, people: [] };
+  });
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () =>
+      new AudioContext().createMediaStreamDestination().stream;
+  });
+  await page.routeWebSocket('**/wake-audio', () => {});
+  const hint = page.locator('.mirror-voice-state');
+  try {
+    await page.goto('/');
+    const activate = page.getByRole('button', { name: 'Activer la voix' });
+    await expect(activate).toBeVisible();
+    await expect(hint).toHaveCount(0);
+    await activate.click();
+    await expect(hint).toHaveText('Dites « Cornelius »');
+    await expect(hint).toHaveCount(0, { timeout: 15_000 });
+    // Quelqu’un arrive : le rappel revient.
+    fixture.publish((state) => {
+      state.presence = {
+        ...state.presence,
+        state: 'present',
+        peopleCount: 1,
+        people: [{ trackId: 'one', profileId: null, engaged: false }],
+      };
+    });
+    await expect(hint).toHaveText('Dites « Cornelius »');
+  } finally {
+    fixture.close();
+  }
+});
+
+test('une erreur d’affichage laisse un message et un bouton, jamais un écran noir', async ({
+  page,
+}) => {
+  const fixture = await mirrorFixture(page, converse);
+  try {
+    await page.goto('/');
+    await expect(page.getByTestId('mirror-orb')).toBeVisible();
+    fixture.publish((state) => {
+      const card = answerCard(state, 'illisible', 'Carte d’un serveur plus récent');
+      (card.content as unknown as { items: null }).items = null;
+      state.cards = [card];
+    });
+    await expect(page.getByRole('alert')).toContainText('L’affichage a rencontré un problème');
+    fixture.publish((state) => {
+      state.cards = [];
+    });
+    await page.getByRole('button', { name: 'Recharger maintenant' }).click();
+    await expect(page.getByTestId('mirror-orb')).toBeVisible();
+  } finally {
+    fixture.close();
+  }
+});
+
+test('quatre cartes, le maximum réglable, sont toutes visibles sur un miroir', async ({ page }) => {
+  const fixture = await mirrorFixture(page, (state) => {
+    converse(state);
+    // Sans l’invite « Activer la voix », qui prend la place des cartes secondaires sur un téléphone.
+    state.openaiBlocked = true;
+    state.cards = ['Météo', 'Prochain bus', 'Agenda', 'Courses'].map((title, index) =>
+      answerCard(state, String(index), title),
+    );
+  });
+  try {
+    await page.goto('/');
+    for (const [width, height, name] of [
+      [1440, 900, 'paysage'],
+      [1080, 1920, 'portrait'],
+      [390, 844, 'telephone'],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const cards = page.locator('.display-card');
+      await expect(cards).toHaveCount(4);
+      await page.waitForTimeout(600);
+      const boxes = await cards.evaluateAll((all) =>
+        all.map((card) => card.getBoundingClientRect().toJSON() as DOMRect),
+      );
+      // Un téléphone peut garder toute la place pour la réponse en cours ; un miroir montre tout.
+      const shown = name === 'telephone' ? boxes.filter((box) => box.height) : boxes;
+      expect(boxes[0]!.height, name).toBeGreaterThan(100);
+      for (const box of shown) {
+        expect(box.top, name).toBeGreaterThanOrEqual(0);
+        expect(box.left, name).toBeGreaterThanOrEqual(0);
+        expect(box.right, name).toBeLessThanOrEqual(width + 1);
+        expect(box.bottom, name).toBeLessThanOrEqual(height + 1);
+        expect(box.height, name).toBeGreaterThan(30);
+      }
+      await page.screenshot({ path: `${screenshots}/mirror-four-cards-${name}.png` });
+    }
   } finally {
     fixture.close();
   }

@@ -7,8 +7,12 @@ import {
   coreVersion,
   externalAddonsRoot,
   loadAddons,
+  reservedAddonIds,
   validateAddonDefinition,
 } from '../server/addons/registry.js';
+import { END_CONVERSATION_TOOL } from '../server/live/conversation-end.js';
+import { PLAYER_CONTROL_TOOL } from '../server/player.js';
+import { SATELLITE_VOLUME_TOOL } from '../server/satellite-volume.js';
 
 const clockDirectory = resolve(import.meta.dirname, '..', 'addons', 'clock');
 
@@ -66,6 +70,16 @@ test('un module ne prend pas le nom d’un outil du cœur (mail, image, http…)
       ['mail', 'identifiant réservé à un outil de Cornelius.'],
     ],
   );
+});
+
+test('chaque outil du cœur a son préfixe réservé : deux outils du même nom feraient refuser la conversation', () => {
+  const core = [
+    PLAYER_CONTROL_TOOL,
+    SATELLITE_VOLUME_TOOL,
+    END_CONVERSATION_TOOL,
+    'ui__show_luna_card',
+  ];
+  for (const name of core) assert.ok(reservedAddonIds.has(name.split('__')[0]!), name);
 });
 
 test('un module externe ne remplace jamais un module livré', async (t) => {

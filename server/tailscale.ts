@@ -5,8 +5,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { PortableState, PortableStatus } from '../shared/portable.js';
 import { isLoopback } from './network.js';
 
-export type { PortableDevice, PortableState, PortableStatus } from '../shared/portable.js';
-
 /** Ce qui désigne la machine elle-même : ses noms et les adresses de ses interfaces. */
 export interface MachineIdentity {
   names: string[];
@@ -188,6 +186,10 @@ export class TailscalePortable {
         },
         (res) => {
           const chunks: Buffer[] = [];
+          // Réponse coupée en route : ni « end » ni erreur de la requête, l’appel attendrait
+          // pour toujours, et le démarrage avec lui.
+          res.on('error', reject);
+          res.on('aborted', () => reject(new Error('Réponse de Tailscale interrompue.')));
           res.on('data', (chunk: Buffer) => chunks.push(chunk));
           res.on('end', () =>
             resolve({

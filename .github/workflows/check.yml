@@ -11,9 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # La plus ancienne version admise ici (package.json, engines) ; la dernière version 24,
+      # celle de .nvmrc, dans le travail Windows.
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: 24.2.0
           cache: npm
       - run: npm ci
       - run: npm run format:check

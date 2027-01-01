@@ -1750,6 +1750,29 @@ test('mesure de clôture : acquittée ou libérée par le chien de garde, prête
   );
 });
 
+test('une réponse dont la fin n’arrive jamais ne garde pas la conversation ouverte sans limite', (t) => {
+  const f = fixture(t);
+  f.controller.setSessionMode(4);
+  f.controller.setWakeWordAvailability(true, null);
+  f.controller.heartbeat();
+  assert.equal(f.controller.wakeDetected(), true);
+  const scope = f.ready();
+  f.controller.setAssistantBusy(scope, true);
+  // Une image peut prendre trois minutes : la conversation l’attend.
+  f.advance(3 * 60_000);
+  assert.equal(f.state().session.phase, 'ready');
+  // Un nouveau signe de travail repart pour un délai entier.
+  f.controller.setAssistantBusy(scope, true);
+  f.advance(3 * 60_000);
+  assert.equal(f.state().session.phase, 'ready');
+  // Plus aucun signe depuis quatre minutes : le silence recompte, et ferme.
+  f.advance(60_000);
+  assert.equal(f.state().session.phase, 'ready');
+  f.advance(f.state().silenceClose!.delayMs);
+  assert.equal(f.state().session.phase, 'closing');
+  assert.equal(f.state().session.reason, 'Fin de conversation après silence.');
+});
+
 test('mot de fin : réglage conservé, refusé tant qu’il est désactivé', (t) => {
   const f = fixture(t);
   assert.equal(f.state().endWord, false);

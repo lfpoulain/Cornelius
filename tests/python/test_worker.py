@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "perception"))
+import download_models
 from worker import Worker, load_environment
 
 
@@ -55,9 +56,30 @@ class InstalledModelTests(unittest.TestCase):
         with patch("worker.connect", side_effect=asyncio.CancelledError) as connect:
             with self.assertRaises(asyncio.CancelledError):
                 asyncio.run(worker.run("http://localhost:3000", "test-token"))
-        headers = connect.call_args.kwargs["additional_headers"]
+        options = connect.call_args.kwargs
+        headers = options["additional_headers"]
         self.assertEqual(headers["X-Cornelius-Vision-Auto"], "cpu")
         self.assertEqual(headers["Authorization"], "Bearer test-token")
+        # Un foyer de quatre personnes, visages et voix enregistrés, tient dans un message ; et le
+        # proxy du système ne reçoit jamais ce lien, interne à la machine.
+        self.assertGreaterEqual(options["max_size"], 4 * 1024 * 1024)
+        self.assertIsNone(options["proxy"])
+
+    def test_empty_optional_settings_do_not_stop_the_perception(self):
+        from scene import SceneCaptioner, env_int
+        empty = {"CORNELIUS_CAMERA_INDEX": "", "CORNELIUS_VISION_DEVICE_ID": " ", "CORNELIUS_VISION_DEVICE": ""}
+        with patch.dict(os.environ, empty):
+            self.assertEqual(env_int("CORNELIUS_CAMERA_INDEX", 0), 0)
+            captioner = SceneCaptioner(Path("models"))
+            self.assertEqual((captioner.device, captioner.device_id), ("auto", 0))
+            # Le script de téléchargement aussi : un refus laissait l’installation sans visages.
+            with patch("sys.argv", ["download_models.py", "--no-vision"]), \
+                    patch("download_models.resolve_variant", side_effect=KeyboardInterrupt) as variant, \
+                    self.assertRaises(KeyboardInterrupt):
+                download_models.main()
+            variant.assert_called_once_with("auto")
+        with patch.dict(os.environ, {"CORNELIUS_CAMERA_INDEX": "2"}):
+            self.assertEqual(env_int("CORNELIUS_CAMERA_INDEX", 0), 2)
 
     def test_installation_reloads_the_same_model_on_the_existing_thread(self):
         worker = Worker.__new__(Worker)
@@ -178,6 +200,57 @@ class CameraCommandTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*worker.camera_tasks)
         self.assertTrue(any('"camera_status"' in value for value in sent if isinstance(value, str)))
         self.assertTrue(worker.camera_enabled)
+
+    async def test_a_face_asked_while_the_camera_opens_is_not_lost(self):
+        import time
+        worker = self.failing_worker()
+        worker.enrollment = worker.last_progress = None
+        worker.profile_templates = []
+
+        def slow_enable(preferred=None, mode=None):
+            time.sleep(0.2)
+            worker.camera_enabled = True
+            return {"type": "camera_status", "selectedId": "one", "devices": [], "error": None}
+
+        worker.enable_camera = slow_enable
+        enrollment = {"id": "e1", "profileId": "sacha", "expiresAt": 0, "mode": "replace"}
+
+        class Socket:
+            async def send(self, value):
+                pass
+
+            async def __aiter__(self):
+                # Caméra éteinte en veille : l’administration l’allume et lance aussitôt l’étape.
+                yield json.dumps({"type": "camera_enabled", "enabled": True})
+                yield json.dumps({"type": "enroll", "enrollment": enrollment})
+
+        await worker.commands(Socket())
+        self.assertFalse(worker.camera_enabled)
+        await asyncio.gather(*worker.camera_tasks)
+        self.assertEqual(worker.enrollment.request["id"], "e1")
+        worker.disable_camera()
+        self.assertIsNone(worker.enrollment)
+
+    def test_a_camera_list_in_error_is_read_again_later(self):
+        worker = self.failing_worker()
+        worker.camera.enable.side_effect = OSError("énumération")
+        with self.assertRaises(OSError):
+            worker.enable_camera()
+        self.assertTrue(worker.camera_enabled)
+
+    async def test_a_driver_that_never_answers_stops_the_process(self):
+        import threading
+        worker = self.failing_worker()
+        released = threading.Event()
+        worker.disable_camera = lambda: released.wait(5)
+        try:
+            with patch("worker.CAMERA_CLOSE_TIMEOUT", 0.05), patch("worker.print"), \
+                    patch("worker.os._exit", side_effect=SystemExit) as stop:
+                with self.assertRaises(SystemExit):
+                    await worker.close_camera()
+            stop.assert_called_once_with(1)
+        finally:
+            released.set()
 
     def failing_worker(self):
         worker = Worker.__new__(Worker)
@@ -390,6 +463,43 @@ class WakeCommandTests(unittest.IsolatedAsyncioTestCase):
         models = [entry[1].model for entry in worker.wake_streams.values()]
         self.assertIsNot(models[0], models[1])
         self.assertNotIn(loaded[0], models)
+
+    async def test_a_failed_wake_word_comes_back_without_a_new_stream(self):
+        worker = self.worker(Mock(model=None, detail="panne"))
+        worker.wake_streams = {0: ("miroir", None)}
+
+        def prepare():
+            worker.wake.model = object()
+            return True
+
+        worker.wake.prepare.side_effect = prepare
+        worker.wake.status.return_value = {"type": "wake_status", "ready": True}
+        socket = Mock(send=AsyncMock())
+        with patch("worker.WAKE_RETRY", 0.01):
+            watch = asyncio.create_task(worker.watch_wake(socket))
+            for _ in range(200):
+                await asyncio.sleep(0.01)
+                if worker.wake_streams[0][1] is not None:
+                    break
+            watch.cancel()
+        # Le miroir attend cette annonce pour reprendre l’envoi du son.
+        self.assertEqual(json.loads(socket.send.await_args.args[0])["ready"], True)
+        self.assertIsNotNone(worker.wake_streams[0][1])
+        worker.wake.prepare.assert_called_once()
+
+    async def test_a_stream_ended_while_the_model_loads_does_not_come_back(self):
+        worker = self.worker(Mock(model=object(), detail=None))
+        worker.wake_streams = {0: ("miroir", None)}
+
+        def load():
+            # Le miroir se ferme pendant la lecture du modèle sur le disque.
+            worker.wake_streams = {}
+            return "flux"
+
+        worker.wake.stream.side_effect = load
+        await worker.restore_wake(Mock(send=AsyncMock()))
+        self.assertEqual(worker.wake_streams, {})
+        worker.wake.release.assert_called_once_with("flux")
 
     async def test_wake_diagnostic_is_sent_only_while_the_admin_reads_it(self):
         from wake import WakeStream

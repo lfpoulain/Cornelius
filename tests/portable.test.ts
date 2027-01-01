@@ -15,6 +15,8 @@ async function fakeTailscaled(t: TestContext) {
     tun: true,
     /** Réponse de `status` : 503 simule un démon qui ne répond pas encore. */
     statusCode: 200,
+    /** Coupe la réponse au milieu, comme un démon arrêté pendant qu’il répond. */
+    cut: false,
     authUrl: '' as string,
     prefs: {} as Record<string, unknown>,
     serve: {} as Record<string, any>,
@@ -32,6 +34,12 @@ async function fakeTailscaled(t: TestContext) {
         res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
         res.end(value === undefined ? '' : JSON.stringify(value));
       };
+      if (state.cut) {
+        res.writeHead(200, { 'Content-Length': '1000' });
+        res.write('{');
+        setTimeout(() => res.destroy(), 20);
+        return;
+      }
       if (req.url === '/localapi/v0/status' && state.statusCode !== 200)
         return send(state.statusCode, { error: 'indisponible' });
       if (req.url === '/localapi/v0/status')
@@ -114,6 +122,20 @@ test('tailscaled injoignable : état « unavailable » avec la raison, sans exce
   const portable = new TailscalePortable(join(tmpdir(), 'absent-tailscaled.sock'), target, 500);
   const status = await portable.status();
   assert.equal(status.configured, true);
+  assert.equal(status.state, 'unavailable');
+  assert.ok(status.error);
+});
+
+test('réponse de tailscaled coupée en route : raison donnée, jamais d’attente sans fin', async (t) => {
+  const { state, socket } = await fakeTailscaled(t);
+  state.cut = true;
+  const portable = new TailscalePortable(socket, target, 60_000);
+  const status = await Promise.race([
+    portable.status(),
+    new Promise<never>((_resolve, reject) =>
+      setTimeout(() => reject(new Error('Toujours en attente.')), 5_000).unref(),
+    ),
+  ]);
   assert.equal(status.state, 'unavailable');
   assert.ok(status.error);
 });

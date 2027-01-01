@@ -6,6 +6,61 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
+### Stabilité et simplicité
+
+> **Mise à jour depuis la 0.5.0 sous Linux, avec les services systemd et Node.js installé par fnm ou nvm.** Le bouton de l’administration peut échouer une dernière fois : lancez `scripts/update.sh` dans un terminal. Les suivantes passeront par l’administration.
+
+**Le miroir tient dans la durée**
+
+- Chaque conversation laissait environ 3 Mo en mémoire et un peu de calcul, jusqu’au rechargement de la page. Le miroir les rend maintenant à la fin de chaque conversation.
+- Après une coupure du Wi-Fi ou du courant, le miroir pouvait sembler normal et ne plus rien entendre. Il repère la liaison morte en dix secondes et se reconnecte.
+- Une erreur d’affichage ne laisse plus un écran noir : la page le dit et se recharge seule.
+- Ouvert ailleurs, par exemple avec « Voir le miroir » depuis un téléphone, il revient tout seul sur l’écran du mur quand l’autre se ferme.
+- Le micro de veille, un flux radio ou une photo de l’écran de veille qui ne répondent plus sont repris ou signalés.
+- Au repos, l’orbe dessine quatre images par seconde, et aucune derrière l’écran de veille. Les quatre cartes proposées dans **Modules → Cartes** s’affichent toutes.
+
+**Cornelius repart seul**
+
+- Le serveur se relance après une panne imprévue, de moins en moins souvent si elle persiste. Un redémarrage relit vraiment le fichier `.env`. Un port déjà pris pour les autres appareils n’empêche plus le miroir de cet ordinateur de fonctionner.
+- La perception lancée par les scripts est relancée si elle s’arrête.
+- Une caméra occupée, absente au démarrage ou qui change de numéro sous Linux est reprise dès qu’elle répond. Une résolution qu’elle ne fournit pas ne la bloque plus.
+- À plusieurs, avec visages et voix enregistrés, la perception se reconnectait sans fin : corrigé. Un proxy du système ne la gêne plus.
+- Une mise à jour qui échoue rend la version précédente avec sa base et ses dépendances. Un téléchargement de modèle coupé reprend où il s’était arrêté.
+
+**Conversation et voix**
+
+- Une conversation qui ne s’ouvre pas le dit sur le miroir, et l’administration donne la raison : clé refusée, crédit, réseau.
+- Avec Mistral et xAI, le micro ne garde plus le retard pris pendant l’ouverture.
+- Au mot d’appel, le miroir affiche un moment « Dites « Cornelius » ».
+- Une réponse dont la fin n’arrive jamais ne garde plus la conversation ouverte, et facturée.
+
+**Réveils, musique et maison**
+
+- Une alarme s’arrête aussi en touchant **Arrêter** sur le miroir. « Annule celui de 8 h » n’annule plus un autre réveil, et deux réveils proches ne sont plus pris pour un doublon.
+- Une enceinte baissée pendant la conversation retrouve son volume après « arrête la musique » ou un changement de station. Son volume ne change plus celui du miroir, et recharger le miroir ne l’arrête plus.
+- « Reprends » et « plus fort » respectent la réserve aux personnes reconnues.
+- Home Assistant ne reste plus affiché « connecté » sur une liaison coupée, et accepte les grandes installations.
+
+**Visages**
+
+- « Mémoriser le visage » fonctionne aussi quand la caméra est éteinte en veille, et ne refuse plus à la fin un visage dont toutes les étapes étaient acceptées.
+
+**Administration**
+
+- Arrêter la session ou bloquer les services IA n’attend plus la fin d’un réglage long. Une erreur reste affichée, et une valeur refusée revient à celle du serveur.
+- Les messages nomment le bon réglage et le bon remède. Une clé manquante pour la mémoire, une sélection Home Assistant non autorisée ou un jeton à inventer sont signalés là où ils se règlent.
+- Le certificat du réseau local n’est plus recréé quand la box rend une ancienne adresse : un appareil ne revoit plus l’avertissement.
+
+**Installation**
+
+- Un compte Windows avec un accent (« Jérôme ») ne bloque plus l’installation ni la reconnaissance des visages.
+- Avec les services systemd, `start.sh` et `stop.sh` passent par eux au lieu de lancer un second serveur.
+- Une installation interrompue se répare en relançant le script. Sous Linux, un échec du téléchargement de la vision n’arrête plus le reste. Cinq paquets Python inutiles (80 Mo) ne sont plus installés.
+
+**Performances**
+
+- Personne devant la caméra, la recherche de visages demande trois fois moins de calcul. Désactiver la vision locale rend ses deux gigaoctets de mémoire. Le serveur au repos utilise près de quatre fois moins de processeur.
+
 ### V1 en bêta
 
 - **Pause du micro avec Localive.** Quand une seule conversation est ouverte, la case de Cornelius suffit. À plusieurs, la pause imposée par Localive reste prioritaire. Cette règle demande une version à jour des deux applications.

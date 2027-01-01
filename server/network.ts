@@ -44,11 +44,15 @@ export function machineHostnames(): string[] {
   return name ? [name, name.endsWith('.local') ? name : name + '.local'] : [];
 }
 
+/** Cartes réseau virtuelles (WSL, Docker, machines virtuelles) : aucun appareil n'y habite. */
+const VIRTUAL_INTERFACE =
+  /^(vEthernet \((Default Switch|WSL)|docker\d|br-[0-9a-f]{12}$|veth|virbr\d)/iu;
+
 /** Adresses IP de la machine sur le réseau local (pour le certificat et l'affichage). */
-export function localAddresses(): string[] {
+export function localAddresses(interfaces = networkInterfaces()): string[] {
   const addresses: string[] = [];
-  for (const entries of Object.values(networkInterfaces()))
-    for (const entry of entries ?? [])
+  for (const [name, entries] of Object.entries(interfaces))
+    for (const entry of VIRTUAL_INTERFACE.test(name) ? [] : (entries ?? []))
       if (!entry.internal && entry.family === 'IPv4' && isPrivateAddress(entry.address))
         addresses.push(entry.address);
   return [...new Set(addresses)];
@@ -68,6 +72,9 @@ export function allowedHostname(hostname: string, lan: boolean, extra: readonly 
     machineHostnames().includes(host) || extra.map((item) => item.toLowerCase()).includes(host)
   );
 }
+
+/** Délai laissé au premier octet d'une connexion du réseau local. */
+const FIRST_BYTE_MS = 30_000;
 
 /**
  * Port du réseau local partagé entre HTTPS et une redirection HTTP : quelqu'un qui tape
@@ -96,7 +103,11 @@ export function tlsWithHttpRedirect(
   });
   return createNetServer((socket) => {
     socket.on('error', () => socket.destroy());
+    // Une connexion qui n'envoie jamais rien resterait ouverte pour toujours.
+    socket.setTimeout(FIRST_BYTE_MS, () => socket.destroy());
     socket.once('data', (head) => {
+      socket.setTimeout(0);
+      socket.removeAllListeners('timeout');
       socket.pause();
       socket.unshift(head);
       (head[0] === 0x16 ? tls : redirect).emit('connection', socket);
@@ -104,6 +115,9 @@ export function tlsWithHttpRedirect(
     });
   });
 }
+
+/** Adresses gardées dans le certificat, les plus récentes d'abord. */
+const MAX_ADDRESSES = 16;
 
 export interface Certificate {
   key: string;
@@ -120,9 +134,11 @@ export interface Certificate {
 
 /**
  * Certificat HTTPS du réseau local. Un fichier fourni (CORNELIUS_TLS_CERT et _KEY) est utilisé
- * tel quel ; sinon un certificat autosigné est créé dans data/tls et recréé si les adresses de
- * la machine changent. Le navigateur demande de l'accepter une fois par appareil : c'est le prix
- * d'un accès chiffré sans nom de domaine, indispensable pour que le micro fonctionne à distance.
+ * tel quel ; sinon un certificat autosigné est créé dans data/tls. Il sert tant qu'il couvre les
+ * adresses de la machine ; une adresse nouvelle s'ajoute aux anciennes, pour qu'une box qui les
+ * fait tourner ne redemande pas de l'accepter à chaque fois. Le navigateur le demande une fois
+ * par appareil : c'est le prix d'un accès chiffré sans nom de domaine, indispensable pour que le
+ * micro fonctionne à distance.
  */
 export async function ensureCertificate(options: {
   directory: string;
@@ -143,13 +159,7 @@ export async function ensureCertificate(options: {
     };
   }
   const names = [...new Set(['localhost', ...(options.names ?? machineHostnames())])];
-  const addresses = [...new Set(['127.0.0.1', ...(options.addresses ?? localAddresses())])];
-  // La signature compte : un ancien certificat SHA-1 (refusé par les satellites) est recréé.
-  const wanted = JSON.stringify({
-    names: [...names].sort(),
-    addresses: [...addresses].sort(),
-    signature: 'sha256',
-  });
+  let addresses = [...new Set(['127.0.0.1', ...(options.addresses ?? localAddresses())])];
   const certFile = join(options.directory, 'cert.pem');
   const keyFile = join(options.directory, 'key.pem');
   const metaFile = join(options.directory, 'cert.json');
@@ -159,7 +169,18 @@ export async function ensureCertificate(options: {
         subject: string;
         notAfter: number;
       };
-      if (meta.subject === wanted && meta.notAfter > Date.now() + 30 * 24 * 3600 * 1000) {
+      const covered = JSON.parse(meta.subject) as {
+        names: string[];
+        addresses: string[];
+        signature?: string;
+      };
+      if (
+        // Un ancien certificat SHA-1 (refusé par les satellites) est recréé.
+        covered.signature === 'sha256' &&
+        names.every((name) => covered.names.includes(name)) &&
+        addresses.every((address) => covered.addresses.includes(address)) &&
+        meta.notAfter > Date.now() + 30 * 24 * 3600 * 1000
+      ) {
         const cert = readFileSync(certFile, 'utf8');
         const key = readFileSync(keyFile, 'utf8');
         return {
@@ -170,6 +191,7 @@ export async function ensureCertificate(options: {
           generated: false,
         };
       }
+      addresses = [...new Set([...addresses, ...covered.addresses])].slice(0, MAX_ADDRESSES);
     } catch {
       /* Métadonnées illisibles : un nouveau certificat est créé. */
     }
@@ -201,7 +223,8 @@ export async function ensureCertificate(options: {
   writeFileSync(keyFile, pems.private, { mode: 0o600 });
   chmodSync(keyFile, 0o600);
   writeFileSync(certFile, pems.cert);
-  writeFileSync(metaFile, JSON.stringify({ subject: wanted, notAfter: notAfter.getTime() }));
+  const subject = JSON.stringify({ names, addresses, signature: 'sha256' });
+  writeFileSync(metaFile, JSON.stringify({ subject, notAfter: notAfter.getTime() }));
   return {
     cert: pems.cert,
     key: pems.private,

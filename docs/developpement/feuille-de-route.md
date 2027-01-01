@@ -1,24 +1,26 @@
 # Feuille de route
 
-Cette page fait le point sur ce qui reste à faire dans Cornelius : les fonctions écrites et testées automatiquement mais pas encore validées sur le miroir réel, puis les chantiers ouverts. Elle s’adresse aux personnes qui contribuent au code ou qui préparent une livraison. Ce qui a déjà été fait, et quand, est dans `CHANGELOG.md`.
+Cette page suit les essais sur le miroir final et les chantiers encore ouverts. Pour distinguer ce qui conditionne la livraison des idées à plus long terme, voir la [préparation de la V1](preparation-v1.md). L’historique des changements reste dans [CHANGELOG.md](../../CHANGELOG.md).
 
 ## Fait, à valider sur le matériel
 
-Ces fonctions sont en place et couvertes par les tests automatiques. Il manque une validation sur le miroir final (mini-PC, verre, caméra, micro et haut-parleurs prévus), avec la [recette guidée](tests-et-recette.md#recette-guidée) :
+Les fonctions ci-dessous sont en place. Les tests automatiques en couvrent une partie. Pour valider le matériel final, utilisez la [recette guidée](tests-et-recette.md#recette-guidée) sur le mini-PC, le verre, la caméra, le micro et les haut-parleurs prévus.
 
-- **Critères de livraison.** Aucun n’a encore été mesuré en conditions réelles (registre ci-dessous).
+- **Critères de livraison.** Le registre ci-dessous attend les mesures en conditions réelles.
 - **Alarmes et rappels.** Réglage, liste et annulation à la voix avec de vraies formulations (« demain », « en semaine », « dans 20 minutes ») ; sonnerie audible du miroir, montée du volume, coupure à l’ouverture d’une conversation, « arrête » et « encore dix minutes » ; annonce d’un rappel manqué à son propriétaire.
 - **Conversation et modules.** Météo, transports, heure et commandes HTTP à la voix, avec l’affichage de la carte du module et la même information à l’oral.
-- **Ouverture et présence.** Les six réglages d’ouverture, le mode vie privée, la fin de parole, le maintien de l’identité et la réouverture après un départ. Les gains de l’ouverture plus rapide, les faux déclenchements et la charge du processeur restent à mesurer avec `npm run mesures`.
-- **Mot d’appel.** Détection de « Cornelius » avec un modèle produit par le générateur, et reconnaissance de la personne au mot d’appel.
-- **Mémoire.** Un souvenir retenu revient à la conversation suivante, avec la vraie reconnaissance des visages et sans changer de propriétaire.
-- **Vision locale.** Qualité des descriptions sur de vraies scènes ; délais des modèles 1,6B et 3B, sur processeur et sur GPU. Une installation réussie ne prouve pas que l’analyse tient dans le délai de 10 s.
+- **Fournisseurs vocaux.** Vérifier le son, les interruptions, les outils et les reconnexions avec OpenAI GPT Live, un serveur Live compatible, Mistral Voxtral 3 et xAI Grok Voice. Contrôler que la clé du fournisseur choisi suffit pour parler et que son absence est signalée sans bascule vers un autre fournisseur.
+- **Ouverture et présence.** Vérifier les trois déclencheurs pour les deux publics, le mode vie privée, la fin de parole, le maintien de l’identité et la réouverture après un départ. Mesurer les délais avec `npm run mesures`. Relever les faux déclenchements et la charge du processeur sur la machine.
+- **Mot d’appel.** Dire « Cornelius » sans empreinte vocale avec le modèle fourni. Tester séparément l’identification par la voix, la confirmation du visage et l’option de caméra éteinte en veille. Refaire les essais avec la caméra du navigateur.
+- **Mémoire.** Retrouver un souvenir à la conversation suivante sans changer de propriétaire. Vérifier le cas d’une identité vocale provisoire et l’absence d’extraction sur le miroir quand le visage n’a pas été reconnu. Tester le fournisseur de mémoire séparément de la voix.
+- **Vision locale.** Qualité des descriptions sur de vraies scènes ; délais de LFM3-VL-2B, sur processeur et sur GPU. Une installation réussie ne prouve pas que l’analyse tient dans le délai de 10 s.
 - **Génération d’images.** Demande, interruption et réaffichage à la voix ; mémoire GPU des différents modèles.
-- **Home Assistant.** Commandes et lectures à la voix avec les noms réels des appareils, et les repères personnels qui y renvoient.
+- **Home Assistant.** Commandes, lectures et repères personnels avec les vrais noms des appareils. Vérifier aussi les annonces hors conversation, l’interruption du lecteur et la restitution du volume sur les enceintes autorisées.
 - **Agents Hermes.** Une tâche lancée à la voix, suivie après le départ du miroir, puis restituée à son propriétaire.
 - **Informations permanentes.** Affichage dès la reconnaissance, masquage en mode vie privée, sur le miroir réel.
 - **GPU.** NVIDIA, Radeon avec ROCm et Ryzen AI à mémoire partagée, pour la vision comme pour les images.
-- **Installation.** `scripts/install-linux.sh` sur une machine neuve de chaque distribution ; les commandes Windows de la documentation sur un poste neuf ; l’accès depuis le réseau local (certificat, pare-feu Windows et `ufw`, tablette en miroir).
+- **Installation et mise à jour.** Tester [les deux installateurs](../../scripts/README.md) sur des machines neuves, puis le passage d’une bêta à la version visée sur une copie de test. Vérifier la conservation des réglages et des données, le redémarrage, l’accès depuis le réseau local, le certificat, les pare-feu Windows et `ufw` et la tablette en miroir.
+- **Développement.** Le proxy Vite relaie désormais le mot d’appel, le son de Mistral et de xAI et la caméra du navigateur. Vérifier ces parcours sur le port de développement et sur l’interface compilée.
 
 ### Registre de recette
 
@@ -47,7 +49,7 @@ l’association de l’écran, le choix des albums, la gestion des autorisations
 
 ### Interpellation
 
-Cornelius ne parle aujourd’hui que lorsqu’on s’adresse à lui (en dehors de l’accueil par le prénom). L’interpellation lui permettrait d’annoncer de lui-même une information utile et fraîche (un bus qui arrive, une minuterie terminée), une fois qu’une personne le regarde et que la conversation est prête :
+Les alarmes et les [annonces de Home Assistant](../fonctionnalites/home-assistant.md) sont déjà disponibles. L’interpellation envisagée consisterait à choisir automatiquement une information utile et fraîche, par exemple un bus qui arrive, quand une personne regarde le miroir et que la conversation est prête.
 
 - une annonce au plus par engagement, jamais en boucle ;
 - renoncer si la personne a déjà commencé à parler, et rester interruptible ;
@@ -66,25 +68,27 @@ Aujourd’hui, seules les deux copies faites avant une migration de la base exis
 
 ### Mise à jour des outils pendant une conversation
 
-Modifier la personnalité, les repères, la mémoire, un profil, la recherche web, la vision, la génération d’images, Home Assistant ou un agent rouvre la conversation en cours avec les nouveaux outils. Ajouter, modifier ou supprimer une **source de module** ou une **commande HTTP** ne le fait pas encore : la conversation en cours garde l’ancienne liste jusqu’à la suivante. Les droits restent vérifiés à chaque appel, donc rien d’interdit ne s’exécute ; seule une nouvelle source n’est pas proposée tout de suite.
+Un changement du contexte actif (personnalité, repères, mémoire, profil, recherche web, génération d’images, Home Assistant ou agent) peut faire reprendre la conversation du miroir avec de nouveaux outils. Modifier une **source de module** ou une **commande HTTP** provoque aujourd’hui une actualisation de l’affichage (`registerAddons` dans `server/app.ts`). La liste d’outils de la session peut rester ancienne jusqu’à la conversation suivante. Étudier une actualisation immédiate en conservant la vérification des droits à chaque appel.
 
 ### Types partagés de l’administration
 
 Les vues de l’administration recopient encore plusieurs types du serveur (`web/components/admin/types.ts`). Les partager dans `shared/`, ou les dériver des schémas, éviterait qu’un champ ajouté côté serveur soit oublié côté interface.
 
-### Installateur Windows
+### Démarrage avec la session Windows
 
-Sous Windows, l’installation se fait à la main ([installation Windows](../installation/windows.md)). Un installateur équivalent à `scripts/install-linux.sh` (Node, Python 3.12, environnement de la perception, modèles, démarrage avec la session) reste à écrire.
+[L’installateur Windows](../installation/windows.md) vérifie Node.js et Python, prépare l’environnement, installe les dépendances et télécharge les modèles choisis. Le démarrage automatique à l’ouverture de session reste à étudier.
 
-### Petites corrections
+### Tests Windows
 
-- Le serveur de développement Vite ne relaie pas `/wake-audio` : le mot d’appel ne fonctionne pas sur le port 5173 (`vite.config.ts`).
+La vérification automatique s’exécute sous Ubuntu ; un travail séparé lance sous Windows les tests PowerShell de `tests/scripts.test.ts`. La recette sur une vraie machine Windows reste à faire à la main.
 
 ### Idées pour plus tard
 
 Agenda, état du trafic routier, outils MCP, diagnostic guidé dans l’administration. Aucune ne conditionne une livraison.
 
-**Messages en direct pendant une session** (idée gardée de côté). Pousser une information à Cornelius depuis Home Assistant ou une adresse HTTP, selon trois modes : contexte (il la reçoit sans la dire), annonce (il la dit à la prochaine pause, ou tout de suite si urgent) et carte (affichée sans parole). Sources envisagées : un événement Home Assistant `cornelius_message` écouté sur la connexion déjà ouverte, et `POST /api/messages` avec un jeton dédié, réservé au réseau local. Garde-fous : texte traité comme une donnée, jamais comme une consigne ; présence devant le miroir, mode vie privée et heures calmes respectés ; message personnel seulement pour la personne reconnue ; limite de fréquence, dédoublonnage et historique dans l’administration. Sans conversation ouverte : le contexte attend la suivante (historique de départ de l’API Live) et la carte s’affiche aussitôt. Reste à choisir pour une annonce : ouvrir une courte conversation (voix de Cornelius, facturée), un carillon et une carte, ou une voix de synthèse locale. À vérifier d’abord : l’ajout d’un message et la demande de réponse en cours de conversation avec l’API Live.
+**Messages en direct pendant une session** (idée gardée de côté). Aujourd’hui, `POST /api/announce` met un texte en attente pour le lire sur le miroir hors conversation. Un éventuel `POST /api/messages` ou un événement Home Assistant `cornelius_message` pourrait aussi fournir du contexte silencieux, annoncer une information à la prochaine pause ou afficher une carte. Aucune de ces deux interfaces n’est implémentée.
+
+Il resterait à tester l’ajout de contexte et la demande de parole avec chaque fournisseur. Prévoir un jeton dédié, une restriction au réseau local, un traitement du texte comme donnée, des limites de fréquence et un historique. Tenir compte de la présence, des heures calmes, des doublons, du mode vie privée et de la personne autorisée. Définir aussi le sort d’un message en l’absence de conversation, le coût d’une annonce et le caractère interruptible de la lecture.
 
 ## Voir aussi
 

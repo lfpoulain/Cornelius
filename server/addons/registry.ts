@@ -10,6 +10,7 @@ import {
   type AddonToolArgument,
 } from '../../shared/addons.js';
 import type { DiagnosticLog } from '../logs.js';
+import { compareVersions } from '../versions.js';
 import { compile } from '../../shared/validation.js';
 import './core-imports.js';
 
@@ -51,12 +52,14 @@ const idPattern = /^[a-z][a-z0-9_]{0,31}$/;
 export const reservedAddonIds: ReadonlySet<string> = new Set([
   'agents',
   'alarms',
-  'date',
+  'conversation',
   'home_assistant',
   'http',
   'image',
   'mail',
   'memory',
+  'player',
+  'satellite',
   'ui',
   'vision',
   'web',
@@ -72,16 +75,6 @@ const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
 export function externalAddonsRoot(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env.CORNELIUS_MODULES_DIR?.trim();
   return configured ? resolve(configured) : resolve(repository, '..', 'cornelius-modules');
-}
-
-function compareVersions(a: string, b: string): number {
-  const left = a.split('.').map(Number);
-  const right = b.split('.').map(Number);
-  for (let index = 0; index < 3; index += 1) {
-    const delta = (left[index] ?? 0) - (right[index] ?? 0);
-    if (delta !== 0) return delta;
-  }
-  return 0;
 }
 
 function describe(error: unknown): string {

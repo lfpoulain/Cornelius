@@ -4,20 +4,13 @@ import type { SecretView } from '../../../shared/types';
 import { secretValueError } from '../../../shared/secrets';
 import { api } from '../../api';
 import type { RunAction } from './types';
+import { hostOf } from './format';
 import { ConfirmAction, ResourceState } from './shared';
 import { useAdminResource } from './useAdminResource';
 import { useUnsavedChanges } from './unsaved';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
-}
 
 function status(secret: SecretView): string {
   const end = secret.hint ? ` (se termine par ${secret.hint})` : '';
@@ -115,6 +108,9 @@ export function SecretField({
         <p className="text-xs text-muted-foreground">
           La nouvelle valeur aura priorité sur le fichier .env.
         </p>
+      )}
+      {editing && secret.note && (
+        <p className="text-xs leading-relaxed text-muted-foreground">{secret.note}</p>
       )}
       {editing && (
         <form className="flex flex-wrap gap-2" onSubmit={(event) => void save(event)}>

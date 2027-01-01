@@ -240,8 +240,4 @@ export function registerPlayer(
   app.post('/api/admin/player/stop', { preHandler: services.requireAdmin }, async () => ({
     ok: player.stop('administration'),
   }));
-
-  app.get('/api/admin/player', { preHandler: services.requireAdmin }, async () => ({
-    player: player.mirrorView(),
-  }));
 }

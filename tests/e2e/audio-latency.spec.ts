@@ -265,6 +265,8 @@ async function fixture(page: Page, wake = false, signal = false, advanced = fals
         await window.audioProbe.signalAudio?.context.close();
         window.audioProbe.remote?.close();
       });
+      // Une offre encore en cours de traitement ne doit pas faire échouer un test terminé.
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
     },
   };
 }

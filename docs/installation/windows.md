@@ -155,7 +155,7 @@ Le script :
 2. compile l’interface si elle n’existe pas encore ou si le code a changé depuis la dernière compilation ;
 3. arrête une instance précédente de Cornelius ;
 4. lance le serveur et la perception en arrière-plan, sans fenêtre ;
-5. attend que le serveur réponde et affiche son adresse : `Backend  prêt : http://127.0.0.1:3000`.
+5. attend que le serveur réponde, puis affiche « Cornelius est prêt. » et les adresses du miroir et de l’administration. Si la perception s’est arrêtée entre-temps, il le dit et montre la fin de son journal.
 
 Options : `-Build` recompile l’interface même si elle est à jour, `-NoPerception` ne lance pas la perception, `-TimeoutSeconds 60` change l’attente du serveur.
 
@@ -212,7 +212,7 @@ Le script ne vérifie pas que la perception reste lancée. Si elle s’arrête, 
 
 ## Mettre à jour
 
-Dans l’administration, choisissez **État du système → Mettre à jour vers …**. Le journal est dans `data\run\logs\update.log`. Sur `main`, Cornelius suit les versions publiées (`vX.Y.Z`). Sur une autre branche, il suit la branche distante. Des fichiers suivis modifiés ou un historique divergent bloquent la mise à jour. Pour lancer le même script depuis le terminal, utilisez la commande ci-dessous. Ajoutez `-Check` pour voir seulement la version proposée.
+Dans l’administration, ouvrez **État du système**, cliquez sur **Rechercher une mise à jour**, puis sur **Mettre à jour vers …**. Le journal est dans `data\run\logs\update.log`. Sur `main`, Cornelius suit les versions publiées (`vX.Y.Z`). Sur une autre branche, il suit la branche distante. Des fichiers suivis modifiés ou un historique divergent bloquent la mise à jour. Pour lancer le même script depuis le terminal, utilisez la commande ci-dessous. Ajoutez `-Check` pour voir seulement la version proposée.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\update.ps1

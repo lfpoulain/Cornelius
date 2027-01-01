@@ -91,6 +91,61 @@ test('l’admin installe un modèle puis le worker démarre et s’arrête autom
   }
 });
 
+test('un générateur qui meurt au lancement est relancé de plus en plus rarement', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cornelius-image-runtime-'));
+  const python = join(
+    root,
+    '.venv-image',
+    process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python',
+  );
+  mkdirSync(join(python, '..'), { recursive: true });
+  writeFileSync(python, 'test');
+  const model = join(root, 'models', 'image-generation', 'sdxl-turbo');
+  mkdirSync(model, { recursive: true });
+  writeFileSync(join(model, '.cornelius-ready'), 'test');
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const workers: ReturnType<typeof child>[] = [];
+  const runtime = new ImageGenerationRuntime(
+    {
+      snapshot: () => ({ enabled: true, model: 'sdxl-turbo', provider: 'local' }),
+    } as unknown as ImageGeneration,
+    () => {},
+    'secret',
+    'http://127.0.0.1:3000',
+    root,
+    () => child() as unknown as ChildProcess,
+    () => {
+      workers.push(child());
+      return workers.at(-1) as unknown as ChildProcess;
+    },
+  );
+  try {
+    runtime.sync();
+    /** Attente avant la relance qui suit la mort du générateur courant. */
+    const wait = () => {
+      const count = workers.length;
+      workers.at(-1)!.emit('close', 1);
+      let seconds = 0;
+      while (workers.length === count && seconds < 1000) {
+        t.mock.timers.tick(1000);
+        seconds++;
+      }
+      return seconds;
+    };
+    assert.deepEqual(Array.from({ length: 9 }, wait), [2, 4, 8, 16, 32, 64, 128, 256, 300]);
+    // Une panne après dix minutes de service n’a rien à voir avec les précédentes.
+    t.mock.timers.tick(10 * 60_000);
+    assert.equal(wait(), 2);
+    assert.equal(wait(), 4);
+    // Un réglage change : essai immédiat, et le compte repart de zéro.
+    runtime.sync(true);
+    assert.equal(wait(), 2);
+  } finally {
+    runtime.dispose();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('un échec d’installation garde la fin de la sortie Python, celle qui porte l’erreur', () => {
   const root = mkdtempSync(join(tmpdir(), 'cornelius-image-runtime-'));
   const installers: ReturnType<typeof child>[] = [];

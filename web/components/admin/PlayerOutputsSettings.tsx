@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   PLAYER_ROOM_MAX_LENGTH,
   playerOutputsProblem,
@@ -6,58 +6,87 @@ import {
   type PlayerOutputsView,
 } from '../../../shared/player-outputs';
 import { api } from '../../api';
-import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
+import { LoadError, SaveBar } from './shared';
 import type { RunAction } from './types';
+import { useAdminResource } from './useAdminResource';
+
+/** Brouillon : la sortie par défaut suit l’enceinte, même pendant que sa pièce change de nom. */
+interface Draft {
+  outputs: PlayerOutputSettings['outputs'];
+  defaultId: string | null;
+}
+
+/** Réglage enregistré, sans les enceintes décochées depuis : le serveur les refuserait. */
+function savedDraft(view: PlayerOutputsView): Draft {
+  const ticked = new Set(view.available.map((entity) => entity.id));
+  const outputs = view.outputs.filter((output) => ticked.has(output.entityId));
+  return {
+    outputs,
+    defaultId: outputs.find((output) => output.room === view.defaultRoom)?.entityId ?? null,
+  };
+}
+
+function settingsOf({ outputs, defaultId }: Draft): PlayerOutputSettings {
+  return {
+    outputs,
+    defaultRoom: outputs.find((output) => output.entityId === defaultId)?.room ?? null,
+  };
+}
 
 /**
  * Home Assistant → Enceintes du lecteur : la radio ou le podcast d’un module peut jouer sur une
  * enceinte cochée dans la sélection (Sonos, Google Cast…), nommée par sa pièce.
  */
-export function PlayerOutputsSettings({ run }: { run: RunAction }) {
-  const [view, setView] = useState<PlayerOutputsView | null>(null);
-  const [draft, setDraft] = useState<PlayerOutputSettings | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void api
-      .playerOutputs()
-      .then((next) => {
-        if (cancelled) return;
-        setView(next);
-        setDraft({ outputs: next.outputs, defaultRoom: next.defaultRoom });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  if (!view || !draft) return null;
+export function PlayerOutputsSettings({
+  run,
+  revision,
+  enabled,
+}: {
+  run: RunAction;
+  /** Change à chaque enregistrement dans Home Assistant : les enceintes cochées sont relues. */
+  revision: number;
+  /** Cornelius est autorisé à utiliser la sélection. */
+  enabled: boolean;
+}) {
+  const load = useCallback(() => api.playerOutputs(), [revision]);
+  const resource = useAdminResource<PlayerOutputsView>(load);
+  const view = resource.data;
+  const [edited, setEdited] = useState<Draft | null>(null);
+  if (!view)
+    return resource.error ? (
+      <LoadError error={resource.error} loading={resource.loading} onRetry={resource.reload} />
+    ) : null;
   if (!view.available.length)
     return (
       <section className="space-y-1 rounded-md border p-4">
         <Label>Enceintes du lecteur</Label>
         <p className="text-xs text-muted-foreground">
-          Cochez une enceinte (`media_player`) dans la sélection ci-dessus pour y faire jouer la
-          radio ou les podcasts des modules. Sans enceinte, le miroir joue.
+          {enabled
+            ? 'Cochez une enceinte (`media_player`) dans la sélection ci-dessus pour y faire jouer la radio ou les podcasts des modules. Sans enceinte, le miroir joue.'
+            : 'Activez d’abord « Autoriser Cornelius à utiliser la sélection », puis cochez une enceinte. En attendant, le miroir joue.'}
         </p>
       </section>
     );
+  const saved = savedDraft(view);
+  const draft = edited ?? saved;
   const roomOf = (id: string) => draft.outputs.find((output) => output.entityId === id)?.room;
   const setRoom = (id: string, room: string | null) => {
-    const outputs = draft.outputs.filter((output) => output.entityId !== id);
-    if (room !== null) outputs.push({ entityId: id, room });
-    const defaultRoom =
-      draft.defaultRoom && outputs.some((output) => output.room === draft.defaultRoom)
-        ? draft.defaultRoom
-        : null;
-    setDraft({ outputs, defaultRoom });
+    const known = roomOf(id) !== undefined;
+    setEdited({
+      outputs:
+        room === null
+          ? draft.outputs.filter((output) => output.entityId !== id)
+          : known
+            ? draft.outputs.map((output) => (output.entityId === id ? { ...output, room } : output))
+            : [...draft.outputs, { entityId: id, room }],
+      defaultId: room === null && draft.defaultId === id ? null : draft.defaultId,
+    });
   };
-  const problem = playerOutputsProblem(draft);
-  const dirty =
-    JSON.stringify(draft) !==
-    JSON.stringify({ outputs: view.outputs, defaultRoom: view.defaultRoom });
+  const settings = settingsOf(draft);
+  const dirty = JSON.stringify(settings) !== JSON.stringify(settingsOf(saved));
   return (
     <section className="space-y-3 rounded-md border p-4" aria-labelledby="player-outputs-title">
       <div className="space-y-1">
@@ -99,32 +128,29 @@ export function PlayerOutputsSettings({ run }: { run: RunAction }) {
         <Label htmlFor="player-default-room">Sans pièce précisée, jouer sur</Label>
         <NativeSelect
           id="player-default-room"
-          value={draft.defaultRoom ?? ''}
-          onChange={(event) => setDraft({ ...draft, defaultRoom: event.target.value || null })}
+          value={draft.defaultId ?? ''}
+          onChange={(event) => setEdited({ ...draft, defaultId: event.target.value || null })}
         >
           <NativeSelectOption value="">Le miroir</NativeSelectOption>
-          {draft.outputs
-            .filter((output) => output.room.trim())
-            .map((output) => (
-              <NativeSelectOption key={output.entityId} value={output.room}>
-                {output.room}
-              </NativeSelectOption>
-            ))}
+          {draft.outputs.map((output) => (
+            <NativeSelectOption key={output.entityId} value={output.entityId}>
+              {output.room.trim() || '…'}
+            </NativeSelectOption>
+          ))}
         </NativeSelect>
       </div>
-      {problem && dirty && <p className="text-xs text-destructive">{problem}</p>}
-      <Button
-        disabled={!dirty || !!problem}
-        onClick={() =>
+      <SaveBar
+        label="Enceintes du lecteur"
+        count={dirty ? 1 : 0}
+        error={playerOutputsProblem(settings)}
+        onCancel={() => setEdited(null)}
+        onSave={() =>
           void run('Enceintes du lecteur enregistrées.', async () => {
-            const saved = await api.setPlayerOutputs(draft);
-            setView(saved);
-            setDraft({ outputs: saved.outputs, defaultRoom: saved.defaultRoom });
+            resource.replace(await api.setPlayerOutputs(settings));
+            setEdited(null);
           })
         }
-      >
-        Enregistrer les enceintes
-      </Button>
+      />
     </section>
   );
 }

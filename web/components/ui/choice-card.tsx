@@ -80,10 +80,8 @@ export function ChoiceGroup<T extends string>({
   value,
   options,
   onValueChange,
-  onChoose,
   disabled,
   compact = false,
-  className,
   describedBy,
 }: {
   /** Nom du groupe : légende, visible ou réservée aux lecteurs d’écran. */
@@ -94,12 +92,9 @@ export function ChoiceGroup<T extends string>({
   options: readonly ChoiceOption<T>[];
   /** Enregistre le choix : au clic tout de suite, aux flèches une fois la sélection posée. */
   onValueChange: (value: T) => ChoiceResult;
-  /** Appelé à chaque choix, sans attendre (aperçu d’un son, par exemple). */
-  onChoose?: (value: T) => void;
   disabled?: boolean;
   /** Pastilles sur une ligne, pour des choix courts (durées, préréglages). */
   compact?: boolean;
-  className?: string;
   /** Explication commune au groupe. */
   describedBy?: string;
 }) {
@@ -132,7 +127,7 @@ export function ChoiceGroup<T extends string>({
 
   return (
     <fieldset
-      className={cn('min-w-0', className)}
+      className="min-w-0"
       disabled={disabled}
       aria-describedby={describedBy}
       onKeyDown={(event) => {
@@ -172,7 +167,6 @@ export function ChoiceGroup<T extends string>({
               const source = keyboard.current ? 'keyboard' : 'pointer';
               keyboard.current = false;
               setShown(option.value);
-              onChoose?.(option.value);
               commit.pick(option.value, source);
             }}
           />

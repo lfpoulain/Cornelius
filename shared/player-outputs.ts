@@ -1,3 +1,4 @@
+import { stripAccents } from './text.js';
 /**
  * Sorties du lecteur audio : le miroir (par défaut) ou une enceinte de Home Assistant
  * (`media_player`) cochée dans la sélection, nommée par sa pièce (« cuisine »).
@@ -31,11 +32,7 @@ export interface PlayerOutputsView extends PlayerOutputSettings {
 
 /** Pièce comparée sans casse ni accents : « Cuisine » et « cuisine » sont la même. */
 export function roomKey(room: string): string {
-  return room
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .trim()
-    .toLowerCase();
+  return stripAccents(room).trim().toLowerCase();
 }
 
 export function playerOutputsProblem(value: unknown): string | null {

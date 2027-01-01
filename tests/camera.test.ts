@@ -156,4 +156,14 @@ test('browser resolution acknowledgements preserve the previously selected serve
     requestId: f.sent.at(-1)!.requestId,
   });
   assert.equal(f.camera.savedDevice(), 'two');
+  // Miroir pas encore ouvert sur la tablette : la caméra du serveur n’est pas « absente ».
+  f.camera.connect(() => undefined);
+  const waiting = 'Activez la caméra dans le navigateur du miroir.';
+  f.camera.receive({
+    type: 'camera_status',
+    selectedId: null,
+    devices: [{ id: 'browser', label: 'Browser' }],
+    error: waiting,
+  });
+  assert.equal(f.camera.snapshot().error, waiting);
 });

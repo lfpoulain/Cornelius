@@ -22,6 +22,8 @@ import {
 import { compile } from '../shared/validation.js';
 import { readBounded, safeUrl } from './addons/http.js';
 import { defaultTimeZone } from './addons/runtime.js';
+import { formatClock } from './alarms.js';
+import { stripAccents } from '../shared/text.js';
 import type { DiagnosticLog } from './logs.js';
 import type { Player } from './player.js';
 import { HomeAssistantRepository, type HomeAssistantConfig } from './home-assistant-store.js';
@@ -106,17 +108,6 @@ const defaultExposedClasses: Record<string, Set<string>> = {
   ]),
 };
 const maxSelection = 100;
-/** Heure murale « HH:MM » dans le fuseau du foyer ; un formateur par fuseau suffit. */
-const localTimes = new Map<string, Intl.DateTimeFormat>();
-function localTime(at: number, timeZone: string): string {
-  let format = localTimes.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone });
-    localTimes.set(timeZone, format);
-  }
-  return format.format(new Date(at));
-}
-
 /** Durée « H:MM:SS » d’une minuterie Home Assistant, en secondes. */
 function clockSeconds(value: unknown): number | null {
   if (typeof value !== 'string') return null;
@@ -159,7 +150,7 @@ export function sensorReading(
   return {
     endsAt: endsAt === null ? null : new Date(endsAt).toISOString(),
     // Dans le fuseau du foyer, comme les alarmes : la voix redit cette heure telle quelle.
-    endsAtLocal: endsAt === null ? null : localTime(endsAt, timeZone),
+    endsAtLocal: endsAt === null ? null : formatClock(endsAt, timeZone),
     // Négatif : l’échéance est passée depuis autant de minutes.
     remainingMinutes,
     durationMinutes,
@@ -267,9 +258,7 @@ export const mediaSchema = {
 const validMedia = compile<HomeAssistantMediaCommand>(mediaSchema);
 
 function normalizeLabel(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
+  return stripAccents(value)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
@@ -325,7 +314,8 @@ function mediaConfirmed(
     case 'pause':
       return after.state === 'paused';
     case 'stop':
-      return ['idle', 'off', 'standby'].includes(after.state);
+      // Une enceinte Sonos arrêtée se dit « en pause ».
+      return !['playing', 'buffering'].includes(after.state);
     case 'toggle':
       return after.state === (before.state === 'playing' ? 'paused' : 'playing');
     case 'next':
@@ -773,6 +763,10 @@ export class HomeAssistant {
           this.logs?.write('warn', 'home-assistant', 'Lecture des champs des scripts indisponible');
         }
       }
+      // Alias et scripts sont facultatifs, leurs échecs sont tolérés ci-dessus. Mais si la
+      // liaison est tombée entre-temps, l’activer afficherait « connecté » pour toujours : sa
+      // fermeture a déjà eu lieu, rien ne la relancerait.
+      if (!socket.alive) throw new HomeAssistantError('unavailable', HOME_ASSISTANT_CUT);
       return {
         socket,
         entities,
@@ -1196,7 +1190,8 @@ export class HomeAssistant {
       headers: { Authorization: 'Bearer ' + config.token },
       signal,
       timeoutMs: 3000,
-      maxBytes: 64 * 1024,
+      // Une enceinte liste parfois des centaines de favoris dans ses attributs.
+      maxBytes: 512 * 1024,
     });
     if (response.status !== 200)
       throw new HomeAssistantError(
@@ -2238,17 +2233,7 @@ export class HomeAssistant {
       const deadline = Date.now() + this.confirmWindowMs;
       let observed = await this.readState(config, entity.id, combined);
       while (!reached(observed) && Date.now() < deadline && permitted()) {
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 250);
-          combined.addEventListener(
-            'abort',
-            () => {
-              clearTimeout(timer);
-              resolve(undefined);
-            },
-            { once: true },
-          );
-        });
+        await delay(250, undefined, { signal: combined }).catch(() => undefined);
         const live = this.entities.get(entity.id);
         if (live && reached(live)) {
           observed = { ...live, aliases: live.aliases ?? [] };

@@ -2,6 +2,8 @@
 
 Cette page s’adresse aux personnes qui modifient le code de Cornelius. Elle décrit l’environnement de travail, le lancement en développement, les scripts, l’organisation du dépôt, les conventions et la vérification automatique. Pour installer le miroir et s’en servir au quotidien, voir plutôt [l’installation sous Linux](../installation/linux.md) ou [sous Windows](../installation/windows.md).
 
+Pour préparer une livraison, consultez la [préparation de la V1](preparation-v1.md) et les [critères de recette](tests-et-recette.md#critères-de-livraison).
+
 ## Environnement
 
 Cornelius assemble trois environnements, chacun dans son dossier :
@@ -9,32 +11,39 @@ Cornelius assemble trois environnements, chacun dans son dossier :
 | Partie | Outil | Où | Créé par |
 |---|---|---|---|
 | Serveur et interface | Node.js 24, version exacte dans `.nvmrc` (24.2 ou plus récent, moins de 25) | `node_modules/` | `npm ci` |
-| Perception (caméra, visages, voix, vision) | Python 3.12 | `.venv/` | `scripts/install-linux.sh`, ou à la main (voir ci-dessous) |
+| Perception (caméra, visages, parole, vision) | Python 3.12 | `.venv/` | [Installateur Windows ou Linux](../../scripts/README.md), ou à la main |
 | Génération d’images (facultative) | Python, PyTorch et Diffusers | `.venv-image/` | l’administration, **Modules → Génération d’image → Installer** (`image_generation/install.py`) |
 
 Les dépendances Node sont verrouillées dans `package-lock.json`, celles de Python dans `perception/requirements*.txt` et `image_generation/requirements.txt`. Les modèles téléchargés vont dans `models/`, la base et les journaux dans `data/`. Ces dossiers, `.env`, `.venv/` et `.venv-image/` restent hors du dépôt (voir `.gitignore`), sauf `models/cornelius.onnx` et sa licence, fournis avec le code.
 
-Préparer le dépôt sous Linux :
+Pour tester le miroir avec le mot d’appel, utilisez [la commande d’installation de votre système](../../scripts/README.md). Sous Linux, omettez `--systemd` sur le poste de développement pour laisser les ports libres à `scripts/dev.sh`. L’option `--wake` ou `-Wake` permet de dire « Cornelius ». Remplacez-la par `--voice` ou `-Voice` pour identifier aussi la personne qui parle.
+
+<details>
+<summary>Préparer à la main un environnement CPU pour les tests, sans mot d’appel ni téléchargement de modèles</summary>
+
+Sous Linux
 
 ```sh
 npm ci
 npm run setup
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r perception/requirements.txt
-.venv/bin/python perception/download_models.py
 ```
 
-Sous Windows :
+Sous Windows
 
 ```powershell
 npm ci
 npm run setup
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r perception\requirements.txt
-.venv\Scripts\python.exe perception\download_models.py
 ```
 
-`npm run setup` crée `.env` (port, base, mot de passe administrateur par défaut, jeton de la perception, clé OpenAI vide) ou complète un fichier existant. Ajoutez ensuite `OPENAI_API_KEY` et, si besoin, les autres variables décrites dans [la configuration](../reference/configuration.md). `.venv/bin/python perception/worker.py --check` vérifie la caméra et les modèles sans serveur ni cloud.
+Pour tester la présence sur une vraie caméra, lancez ensuite `perception/download_models.py --no-vision` avec le Python de `.venv`. Avec le même interpréteur, `perception/worker.py --check` vérifie la caméra et les modèles sans serveur.
+
+</details>
+
+`npm run setup` crée ou complète `.env`. Les tests automatiques ne demandent aucune clé. Pour une conversation réelle, configurez le [fournisseur vocal](../fonctionnalites/fournisseur-vocal.md) dans **Modèle de conversation**. Les autres variables sont décrites dans [la configuration](../reference/configuration.md).
 
 ## Lancer en développement
 
@@ -48,7 +57,7 @@ scripts/dev.sh
 powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
 ```
 
-L’interface de développement est alors sur `http://127.0.0.1:5173` (miroir) et `http://127.0.0.1:5173/admin` (administration) ; si un autre projet occupe déjà ce port, choisissez-en un autre avec `CORNELIUS_DEV_PORT` dans `.env`. Vite relaie `/api/`, `/events` et `/audio` vers le serveur, qui suit le `PORT` de `.env` (3000 par défaut). Arrêtez tout avec `scripts/stop.sh` ou `scripts\stop.ps1`.
+L’interface de développement sert le miroir sur `http://127.0.0.1:5173` et l’administration sur `http://127.0.0.1:5173/admin`. Si une autre application occupe un port, choisissez une autre valeur de `CORNELIUS_DEV_PORT` (Vite, 5173) ou de `PORT` (serveur, 3000) dans `.env`. Une valeur exportée dans le terminal est prioritaire. Arrêtez les processus de cette installation avec `scripts/stop.sh` ou `scripts\stop.ps1`.
 
 Options : `--no-frontend`, `--no-perception` et `--timeout SECONDES` sous Linux ; `-NoFrontend`, `-NoPerception` et `-TimeoutSeconds` sous Windows.
 
@@ -60,7 +69,7 @@ npm run dev:web
 .venv/bin/python perception/worker.py
 ```
 
-Le mot d’appel passe par `/wake-audio`, que Vite ne relaie pas : pour l’essayer, ouvrez le miroir sur le port du serveur après `npm run build`.
+Le proxy de `vite.config.ts` relaie les routes HTTP `/api/` et les WebSocket du navigateur `/events`, `/audio`, `/wake-audio`, `/voice-audio` et `/camera-stream`, paramètres de requête compris. Conservez les correspondances exactes pour éviter d’intercepter les imports de `web/api.ts` et `web/audio/`. Vous pouvez tester le mot d’appel directement sur le port de Vite. La perception Python se connecte au port du serveur.
 
 ## Scripts
 
@@ -68,41 +77,36 @@ Scripts npm (`package.json`) :
 
 | Commande | Effet |
 |---|---|
-| `npm start` | Lance le serveur (`server/index.ts`) avec `.env`, sur `127.0.0.1` et le `PORT` choisi. Sert l’interface compilée si `dist/web` existe. |
+| `npm start` | Lance le serveur (`server/index.ts`) avec `.env`. Il sert `dist/web` en HTTP local et, par défaut, en HTTPS sur le réseau local. |
 | `npm run dev:web` | Lance Vite sur `127.0.0.1:5173` (ou `CORNELIUS_DEV_PORT`). |
 | `npm run build` | Vérifie les types (`tsc --noEmit`) puis compile l’interface dans `dist/web`. |
 | `npm run check` | Vérifie les types seulement. |
 | `npm test` | Tests TypeScript (`tests/*.test.ts` et `addons/*/*.test.ts`). |
 | `npm run test:e2e` | Tests navigateur Playwright (`tests/e2e`). |
+| `npm run test:modules` | Tests du dépôt de modules externe. |
 | `npm run format` | Formate le code avec Prettier. |
 | `npm run format:check` | Vérifie le formatage sans rien modifier (lancé par la vérification automatique). |
 | `npm run setup` | Crée ou complète `.env`. |
+| `npm run password` | Change le mot de passe de l’administration. |
+| `npm run notices` | Met à jour les notices npm dans `THIRD_PARTY_NOTICES.md`. |
 | `npm run recette` | Guide la recette manuelle sur le matériel. |
 | `npm run mesures` | Résume les mesures enregistrées dans le journal. |
 
-Scripts du dossier `scripts/` :
-
-| Linux | Windows | Effet |
-|---|---|---|
-| `dev.sh` | `dev.ps1` | Développement : serveur, Vite et perception. |
-| `start.sh` | `start.ps1` | Production : compile l’interface si elle manque ou si le code a changé (`--build` ou `-Build` pour forcer), arrête une instance précédente, puis lance serveur et perception sur le seul port du serveur. |
-| `stop.sh` | `stop.ps1` | Arrête serveur, Vite, perception et worker d’images. |
-| `restart.sh` | `restart.ps1` | `stop` puis `start`, avec les mêmes options que `start`. |
-| `install-linux.sh` | | Installation complète sous Debian, Ubuntu ou Arch (options dans `scripts/install-linux.sh --help`). |
-| `lib.sh` | `lib.ps1` | Fonctions partagées par les scripts ci-dessus. |
-
-Les scripts Linux écrivent leurs fichiers de suivi et leurs journaux dans `data/run/` et `data/run/logs/`. `scripts/setup.ts`, `scripts/recette.ts`, `scripts/recette-lib.ts`, `scripts/mesures.ts` et `scripts/wait-server.mjs` (attente du serveur) servent les commandes npm et les scripts de lancement.
-
-Les satellites audio (en développement) ont trois outils, lancés avec `npx tsx` : `scripts/satellite-ajouter.ts` crée un satellite et affiche son jeton, `scripts/satellite-sim.ts` simule un satellite sans matériel, `scripts/satellite-sonde.ts` vérifie une session Live en PCM 16 kHz. Le dialogue avec le firmware est décrit dans [le protocole des satellites](satellites-protocole.md).
+Le [guide du dossier scripts](../../scripts/README.md) regroupe les commandes d’installation, d’arrêt, de mise à jour et de test des [satellites](satellites-protocole.md). Les scripts de lancement écrivent leur état dans `data/run/` et leurs journaux dans `data/run/logs/`. Ajoutez les nouveaux scripts à ce guide pour que `tests/scripts.test.ts` les retrouve.
 
 ## Organisation du dépôt
 
 ```text
 server/              serveur Fastify : état, sessions, outils, données
-  index.ts           point d’entrée (écoute sur 127.0.0.1)
+  index.ts           point d’entrée HTTP local et HTTPS du réseau local
   app.ts             routes HTTP, WebSocket, sécurité, assemblage des services
   controller.ts      contrôleur : présence, profil actif, ouverture et fermeture
-  live/              session vocale OpenAI (configuration.ts : prompts et outils ; transport.ts)
+  live/              session, outils, transport partagé et passerelle Live
+  voice/             choix du fournisseur, routes de réglage, adaptateurs Mistral et xAI
+  hardware.ts        média, liaison à la perception et commandes des périphériques
+  module-store/      catalogue et mises à jour des modules
+  core-update.ts     mise à jour du cœur et lecture du résultat des scripts
+  web-build.ts       empreinte de l’interface servie au miroir
   addons/            chargement des modules, exécution, cache, affichage permanent
   storage.ts         base SQLite et migrations ; backups.ts : copies avant migration
   memory*.ts         mémoire personnelle ; vision.ts ; image-generation*.ts
@@ -114,8 +118,8 @@ web/                 interface React (miroir et administration)
   components/        Mirror.tsx, Orb.tsx, Admin.tsx
     admin/           une carte ou un réglage par fichier
     ui/              composants de base shadcn/ui
-  audio/             micro, WebRTC, son d’ouverture, mot d’appel, mesures
-perception/          worker Python : caméra, visages, détection de parole, vision, mot d’appel
+  audio/             micro, WebRTC, flux PCM, mot d’appel, annonces et mesures
+perception/          worker Python : caméra, visages, parole, vision, mot d’appel, empreintes vocales
 image_generation/    worker Python de génération d’images et son installateur
 addons/              modules livrés : clock, weather, transit, ragator (les autres : cornelius-modules)
 schemas/             contrats JSON ; examples/ : un exemple valide par contrat
@@ -135,28 +139,30 @@ L’administration (`web/components/Admin.tsx`) range ses rubriques dans l’adr
 |---|---|---|
 | **Pour commencer** | | |
 | Mise en route | `#start` | `GettingStarted.tsx`, d’après `shared/readiness.ts` : les étapes seulement |
-| Clés et accès | `#access` | `Secrets.tsx`, `ServerControls.tsx` (`AdminPasswordCard`), `NetworkAccess.tsx` |
+| Accès et sécurité | `#access` | `Secrets.tsx`, `ServerControls.tsx` (`AdminPasswordCard`), `NetworkAccess.tsx`, `PortableAccess.tsx` |
 | **Conversation** | | |
 | Quand il écoute | `#voice` | `Devices.tsx` → `SessionMode.tsx`, `SilenceCloseSettings.tsx`, `PrivacyMode.tsx`, `GreetingSettings.tsx`, `AdmissionSoundSettings.tsx` ; dans **Réglages avancés** : `AdvancedAudioBuffer.tsx`, `PresenceTimingSettings.tsx` |
-| Voix et modèles | `#assistant` | `VoiceSettings.tsx` (avec `LiveEndpointSettings.tsx`), `DelegationSettings.tsx`, `VoiceUsage.tsx` |
+| Modèle de conversation | `#assistant` | `VoiceSettings.tsx`, `LiveEndpointSettings.tsx`, `DelegationSettings.tsx`, `MemoryProviderSettings.tsx`, `VoiceUsage.tsx` |
 | Personnaliser Cornelius | `#personality` | `Personality.tsx` |
 | **Les personnes** | | |
-| Le foyer et les visages | `#profiles` | `Profiles.tsx`, `FaceEnrollment.tsx` |
+| Membres du foyer | `#profiles` | `Profiles.tsx`, `FaceEnrollment.tsx`, `VoiceEnrollment.tsx` |
 | Mémoire | `#memory` | `Memory.tsx` |
 | **Ce qu’il sait faire** | | |
-| Modules | `#modules` | `Addons.tsx`, `AddonForm.tsx`, `WebSearchSettings.tsx`, `VisionSettings.tsx`, `ImageGenerationSettings.tsx`, `HomeAssistant.tsx`, `ModelInstall.tsx` |
-| Modules, module Commandes HTTP ouvert | `#modules/commandes` | `Actions.tsx`, `ActionForm.tsx` |
+| Modules | `#modules` | `Addons.tsx`, `ModuleToolbar.tsx`, `AddonForm.tsx`, `WebSearchSettings.tsx`, `VisionSettings.tsx`, `ImageGenerationSettings.tsx`, `ModelInstall.tsx`, `AlarmSettings.tsx`, `MailSettings.tsx`, `CardSettings.tsx` |
+| Modules → Commandes HTTP | `#modules/commandes` | `Actions.tsx`, `ActionForm.tsx` |
+| Modules → Home Assistant | `#modules` | `HomeAssistant.tsx`, `PlayerOutputsSettings.tsx`, `AnnounceSettings.tsx` |
+| Installer des modules | `#catalogue` | `ModuleStore.tsx` |
 | Agents | `#agents` | `Agents.tsx` |
 | **Le miroir** | | |
-| Micro et haut-parleurs | `#audio` | `Devices.tsx` → `AudioDevices.tsx` |
+| Micro et haut-parleurs | `#audio` | `Devices.tsx`, `AudioDevices.tsx`, `WakeDiagnostic.tsx` |
 | Caméra et reconnaissance | `#camera` | `Devices.tsx` → `Camera.tsx`, `RecognitionSettings.tsx`, `RecognitionTester.tsx`, `EngagementSettings.tsx` |
 | Orbe et écran de veille | `#screensaver` | `OrbScaleSettings.tsx`, `ScreensaverSettings.tsx`, `GooglePhotosSettings.tsx` |
 | Satellites audio | `#satellites` | `Satellites.tsx`, `SatelliteGestureSettings.tsx` |
 | **Diagnostic** | | |
-| État du système | `#diagnostic` | `ServerControls.tsx` (`RestartServerCard`), `Diagnostics.tsx` |
+| État du système | `#diagnostic` | `CoreUpdate.tsx`, `ServerControls.tsx` (`RestartServerCard`), `Diagnostics.tsx` |
 | Journal | `#logs` | `Logs.tsx`, `log-view.ts` |
 
-Les groupes et leur ordre sont la liste `sections` de `Admin.tsx` : une rubrique ne porte que ce que dit son titre. Un réglage nouveau rejoint la rubrique dont il partage le sujet, pas « Mise en route ».
+Les groupes et leur ordre sont la liste `sections` de `admin/navigation.ts` : une rubrique ne porte que ce que dit son titre. Un réglage nouveau rejoint la rubrique dont il partage le sujet, pas « Mise en route ».
 
 `shared.tsx`, `FineTuning.tsx` et `FormOptions.tsx` regroupent les éléments communs (sections repliables, sélecteur de personne, règle d’enregistrement des réglages). Le miroir lui-même est `web/components/Mirror.tsx`, avec l’orbe (`Orb.tsx`) et les informations permanentes (`AmbientModules.tsx`).
 
@@ -168,14 +174,16 @@ Les groupes et leur ordre sont la liste `sections` de `Admin.tsx` : une rubrique
 - **Noms des outils vocaux** : `<module>__<outil>`, avec deux tirets bas (par exemple `weather__read`, `vision__look`, `memory__recall`). L’identifiant d’un module respecte `^[a-z][a-z0-9_]{0,31}$`. Voir [la référence des modules](../modules/reference.md).
 - **Migrations SQLite** : la liste `migrations` de `server/storage.ts` est définitive. Une migration publiée n’est jamais modifiée ; la suivante s’ajoute à la fin. Écrivez-la rejouable (`CREATE TABLE IF NOT EXISTS`, `INSERT OR IGNORE`) et donnez des valeurs par défaut qui gardent le comportement existant. Le serveur copie la base avant de migrer (`server/backups.ts`).
 - **Contrats** : un format échangé entre parties a son schéma dans `schemas/` et un exemple dans `schemas/examples/`. Le serveur valide toujours ce qu’il reçoit, même si le modèle est déjà contraint.
-- **Secrets** : jamais dans le client ou les journaux. Le mot de passe et les jetons internes restent dans `.env` ; la clé OpenAI et les jetons des modules peuvent aussi être saisis dans l’administration (`server/secrets.ts`, table `secrets`), qui n’en renvoie que les quatre derniers caractères.
+- **Secrets.** Ne renvoyez aucune clé complète au client et ne la journalisez pas. Les valeurs de `SecretStore` saisies dans l’administration passent avant l’environnement. Le mot de passe défini dans l’administration ou avec `npm run password` est conservé sous forme d’empreinte. Voir [Accès et secrets](architecture.md#sécurité).
+- **Droits.** Pour les outils et les données personnelles, utilisez `controller.dataProfile()` et les contrôles du service concerné. Le prénom visible peut correspondre à une voix encore en attente de confirmation. Voir [Identité et droits](architecture.md#identité-et-droits).
 
 ## Vérification automatique
 
-`.github/workflows/check.yml` tourne à chaque envoi et à chaque demande de fusion, en deux parties :
+Le [workflow de vérification](../../.github/workflows/check.yml) s’exécute pour les demandes de fusion et les envois sur `main` ou `beta`. Il comprend trois tâches.
 
-- **check** : `npm ci`, `npm run format:check`, `npm test`, `npm run build`, installation de Chromium, `npm run test:e2e` ;
-- **perception** : Python 3.12, `pip install -r perception/requirements.txt`, tests de `tests/python`, puis `shellcheck` sur `scripts/*.sh`.
+- **check** exécute sous Ubuntu `npm ci`, `npm run format:check`, `npm test`, `npm run build`, l’installation de Chromium et `npm run test:e2e`.
+- **windows-scripts** vérifie sous Windows les scripts PowerShell et la gestion du catalogue avec `node --import tsx --test tests/scripts.test.ts tests/module-store.test.ts`.
+- **perception** installe les dépendances Python 3.12 sous Ubuntu, lance les tests de `tests/python` et vérifie les scripts avec `shellcheck -x scripts/*.sh tests/scripts-linux.sh`.
 
 Les mêmes commandes se lancent en local : voir [Tests et recette](tests-et-recette.md).
 
@@ -194,6 +202,7 @@ Une page décrit l’état actuel, sans date ni historique. Une valeur par défa
 - [Architecture](architecture.md)
 - [Tests et recette](tests-et-recette.md)
 - [Les prompts](prompts.md)
+- [Vérification de GPT-Live, Grok et Mistral](fournisseurs-vocaux.md)
 - [Feuille de route](feuille-de-route.md)
 - [Référence des modules](../modules/reference.md)
 - [Configuration](../reference/configuration.md)

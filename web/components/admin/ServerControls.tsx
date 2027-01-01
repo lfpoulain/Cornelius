@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { RotateCw } from 'lucide-react';
 import { api } from '../../api';
 import type { RunAction } from './types';
+import { useUnsavedChanges } from './unsaved';
 import { ConfirmAction } from './shared';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -19,6 +20,7 @@ export function AdminPasswordCard({
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
+  useUnsavedChanges(!!current || !!next || !!confirm);
   const mismatch = confirm.length > 0 && confirm !== next;
   const tooShort = next.length > 0 && next.length < 8;
   const submit = async (event: FormEvent) => {
@@ -38,8 +40,8 @@ export function AdminPasswordCard({
       <CardHeader>
         <CardTitle>Mot de passe administrateur</CardTitle>
         <CardDescription>
-          Remplace celui du fichier .env, sans redémarrer. Les autres navigateurs connectés devront
-          se reconnecter.
+          Remplace celui choisi à l’installation, sans redémarrer. Les autres navigateurs connectés
+          devront se reconnecter.
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -11,11 +11,9 @@ const examples = [
   ['lunaCard', 'luna-card'],
   ['moduleCard', 'module-card'],
   ['moduleCard', 'module-card-stale'],
-  ['presenceState', 'presence-state'],
   ['moduleSnapshot', 'module-snapshot'],
   ['moduleSnapshot', 'module-snapshot-first-error'],
   ['memoryChanges', 'memory-changes'],
-  ['visionObservation', 'vision-observation'],
 ] as const;
 
 test('les exemples publics respectent les contrats validés par le serveur', () => {
@@ -97,19 +95,6 @@ test('la portée foyer ne porte aucun propriétaire et une portée personnelle e
     }),
     true,
   );
-});
-
-test('un engagement exige un visage et une identification exige une correspondance', () => {
-  const presence = json('schemas/examples/presence-state.json');
-  for (const [field, value] of Object.entries({
-    engagementId: null,
-    primaryFace: null,
-    faceCount: 0,
-    match: null,
-    observedAt: 'hier',
-  })) {
-    assert.equal(validators.presenceState({ ...presence, [field]: value }), false, field);
-  }
 });
 
 test('les schémas d’addons valident leur configuration et les données normalisées', () => {

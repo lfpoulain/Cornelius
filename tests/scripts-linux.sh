@@ -7,7 +7,7 @@ mkdir 'copie de test %h'
 cd 'copie de test %h'
 export XDG_CONFIG_HOME="$PWD/configuration de test" USER=test
 mkdir -p scripts .git .venv/bin perception
-for name in update lib install-linux; do
+for name in update lib install-linux start stop; do
   tr -d '\r' <"$source_dir/$name.sh" >"scripts/$name.sh"
 done
 
@@ -28,7 +28,7 @@ git() {
     'symbolic-ref '*) echo main ;;
     'merge-base '*) [ "$3" = ancien ] ;;
     'merge '*) [ "$scenario" != git ] ;;
-    'diff '*) echo "perception/$scenario.txt" ;;
+    'diff '*) if [ "$scenario" = systemd-lock ]; then echo package-lock.json; else echo "perception/$scenario.txt"; fi ;;
   esac
 }
 systemctl() {
@@ -64,7 +64,7 @@ systemctl() {
 }
 wait_server() {
   echo health >>health.log
-  [ "$scenario" != systemd ] || [ "$(wc -l <health.log)" -gt 1 ]
+  case "$scenario" in systemd | systemd-lock) [ "$(wc -l <health.log)" -gt 1 ] ;; esac
 }
 loginctl() { echo yes; }
 sudo() { echo "sudo inattendu" >&2; exit 1; }
@@ -86,8 +86,12 @@ PYTHON
 printf '#!/usr/bin/env bash\necho restart >>restart.log\n' >scripts/restart.sh
 chmod +x .venv/bin/python scripts/restart.sh
 
+# Dépendances de la version installée, reconnaissables après un retour en arrière.
+mkdir -p node_modules/{tsx,typescript,vite,.bin}
+touch node_modules/{.package-lock.json,tsx/package.json,typescript/package.json,vite/package.json,.bin/tsc}
+echo ancien >node_modules/version
 export scenario
-for scenario in git requirements requirements-voice systemd systemd-restart systemd-crash systemd-broken; do
+for scenario in git requirements requirements-voice systemd systemd-restart systemd-crash systemd-lock; do
   : >git.log
   : >restart.log
   : >health.log
@@ -105,10 +109,11 @@ for scenario in git requirements requirements-voice systemd systemd-restart syst
     else
       [ "$(wc -l <health.log)" -eq 2 ]
     fi
-    if [ "$scenario" = systemd-broken ]; then
-      grep -q 'redémarrage impossible' data/run/update-result.json
-    else
-      grep -q 'version précédente' data/run/update-result.json
+    grep -q 'version précédente' data/run/update-result.json
+    if [ "$scenario" = systemd-lock ]; then
+      # Sans Internet, npm ci n’aurait rien remis : les dépendances d’avant reviennent telles quelles.
+      [ "$(cat node_modules/version)" = ancien ]
+      if [ -e data/run/node_modules.avant ]; then exit 1; fi
     fi
   else
     grep -q '^reset --keep --quiet ancien' git.log
@@ -117,7 +122,8 @@ for scenario in git requirements requirements-voice systemd systemd-restart syst
   fi
 done
 
-for scenario in systemd-active systemd-server-only; do
+# systemd-broken : une perception déjà en panne avant la mise à jour ne l’annule pas.
+for scenario in systemd-active systemd-server-only systemd-broken; do
   : >services.log
   bash scripts/update.sh
   grep -q '"ok":true' data/run/update-result.json
@@ -133,6 +139,10 @@ echo 'export PORT = "3100" # salon' >.env
 unset PORT
 if [ "$(bash -c '. scripts/lib.sh; server_port')" != 3100 ]; then exit 1; fi
 if [ "$(PORT=3200 bash -c '. scripts/lib.sh; server_port')" != 3200 ]; then exit 1; fi
+echo 'CORNELIUS_SMALL_MACHINE = "Oui" # boîtier' >>.env
+bash -c '. scripts/lib.sh; small_machine'
+if CORNELIUS_SMALL_MACHINE=0 bash -c '. scripts/lib.sh; small_machine'; then exit 1; fi
+sed -i '$d' .env
 echo 'onnxruntime==1' >perception/requirements.txt
 : >systemctl.log
 bash scripts/install-linux.sh --gpu cpu --no-build --wake --systemd >install.log
@@ -146,6 +156,19 @@ done
 grep -Fxq 'ExecStart="/dossier node %%h/bin/node" --env-file-if-exists=.env --import tsx server/index.ts' "$units/cornelius.service"
 grep -Fxq "ExecStart=\"$escaped_root/.venv/bin/python\" perception/worker.py" "$units/cornelius-perception.service"
 grep -Fxq -- '--user restart cornelius.service cornelius-perception.service' systemctl.log
+# Un Cornelius lancé à la main libère le port avant que le service démarre.
+[ "$(grep -n -- '^--user stop cornelius.service' systemctl.log | head -n 1 | cut -d: -f1)" -lt \
+  "$(grep -n -- '^--user restart cornelius.service' systemctl.log | head -n 1 | cut -d: -f1)" ]
+
+# Une fois les services en place, start.sh et stop.sh passent par eux.
+: >systemctl.log
+bash scripts/start.sh >start.log
+grep -Fxq -- '--user restart cornelius.service cornelius-perception.service' systemctl.log
+if grep -q 'lancé (PID' start.log; then echo 'Second serveur lancé à côté du service.' >&2; exit 1; fi
+: >systemctl.log
+bash scripts/stop.sh | grep -q 'services systemd'
+grep -Fxq -- '--user stop cornelius.service cornelius-perception.service' systemctl.log
+
 if perception_failed=1 bash scripts/install-linux.sh --gpu cpu --no-build --systemd >install.log 2>&1; then
   echo 'Succès inattendu sans démarrage de la perception.' >&2
   exit 1

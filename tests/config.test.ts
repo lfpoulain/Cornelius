@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { explicitlySupervised, loadConfig } from '../server/config.js';
+import { explicitlySupervised, loadConfig, startedBySystemd } from '../server/config.js';
 
 /** Lit la configuration avec ces seules variables de supervision, puis rend l’environnement. */
 function supervisedWith(env: { INVOCATION_ID?: string; CORNELIUS_SUPERVISED?: string }) {
   const saved = { ...process.env };
   try {
     delete process.env.INVOCATION_ID;
+    delete process.env.SYSTEMD_EXEC_PID;
     delete process.env.CORNELIUS_SUPERVISED;
     process.env.CORNELIUS_ADMIN_PASSWORD = 'mot-de-passe-test';
     Object.assign(process.env, env);
@@ -27,6 +28,13 @@ test('systemd ou CORNELIUS_SUPERVISED : un redémarrage n’a qu’à quitter', 
   assert.equal(supervisedWith({ INVOCATION_ID: 'b5c1a7' }), true);
   assert.equal(supervisedWith({ CORNELIUS_SUPERVISED: '1' }), true);
   assert.equal(supervisedWith({ CORNELIUS_SUPERVISED: ' Oui ' }), true);
+});
+
+test('un terminal lancé par systemd ne fait pas de Cornelius un service', () => {
+  assert.equal(startedBySystemd({}, 42), false);
+  assert.equal(startedBySystemd({ INVOCATION_ID: 'b5c1a7', SYSTEMD_EXEC_PID: '42' }, 42), true);
+  // Konsole ou kitty : variables héritées, mais systemd a lancé le terminal et non le serveur.
+  assert.equal(startedBySystemd({ INVOCATION_ID: 'b5c1a7', SYSTEMD_EXEC_PID: '7' }, 42), false);
 });
 
 test('la boucle locale reste de confiance, sauf CORNELIUS_TRUST_LOOPBACK=0', () => {

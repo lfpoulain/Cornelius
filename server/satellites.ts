@@ -380,7 +380,7 @@ export class SatelliteHub {
       Array.isArray(message.features) && message.features.includes('camera');
     connection.micToggle =
       Array.isArray(message.features) && message.features.includes('mic_toggle');
-    this.deps.store.seen(satellite.id);
+    this.seen(satellite.id);
     this.deps.logs.write('info', 'local', 'Satellite connecté', {
       satellite: satellite.name,
       firmware: message.firmware,
@@ -558,6 +558,17 @@ export class SatelliteHub {
     }
   }
 
+  /** Dernière visite : un disque plein ou une base occupée ne coupe pas la liaison. */
+  private seen(id: string) {
+    try {
+      this.deps.store.seen(id);
+    } catch (error) {
+      this.deps.logs.write('warn', 'local', 'Date de visite du satellite non enregistrée', {
+        error,
+      });
+    }
+  }
+
   private closed(connection: Connection) {
     if (connection.helloTimer) clearTimeout(connection.helloTimer);
     connection.camera?.stop();
@@ -568,7 +579,7 @@ export class SatelliteHub {
     this.connections.delete(connection.satellite.id);
     if (!connection.firmware) return;
     this.deps.controller.satelliteGone(connection.satellite.id);
-    this.deps.store.seen(connection.satellite.id);
+    this.seen(connection.satellite.id);
     // Ce qui sonnait ici retombe sur le miroir.
     if (connection.rings) this.alarms?.targetsChanged();
     this.deps.logs.write('info', 'local', 'Satellite déconnecté', {

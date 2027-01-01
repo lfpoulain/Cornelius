@@ -248,30 +248,6 @@ export function KeepHeight({ holdKey, children }: { holdKey: string; children: R
 }
 
 /**
- * Superpose les messages possibles dans une même cellule : la place réservée est celle du
- * plus long, et passer de l’un à l’autre ne décale plus la page.
- */
-export function StableMessage({
-  options,
-  active,
-  className,
-}: {
-  options: ReactNode[];
-  active: number;
-  className?: string;
-}) {
-  return (
-    <span className={cn('admin-swap', className)}>
-      {options.map((option, index) => (
-        <span key={index} data-active={index === active}>
-          {option}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/**
  * Libellé, contrôle, erreur et aide d’un champ. Avec un `id`, l’erreur (`${id}-error`) et
  * l’aide (`${id}-help`) sont reliées au contrôle par aria-describedby, et une erreur le
  * marque aria-invalid.
@@ -477,15 +453,12 @@ export function CollapsibleSection({
   title,
   description,
   defaultOpen = true,
-  as: Heading = 'h3',
   children,
 }: {
   icon?: LucideIcon;
   title: string;
   description: string;
   defaultOpen?: boolean;
-  /** h4 pour un repli rangé dans un autre (ModulePanel, « Réglages avancés »). */
-  as?: 'h3' | 'h4';
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -501,7 +474,7 @@ export function CollapsibleSection({
         ) : (
           <span className="admin-module-icon" aria-hidden="true" />
         )}
-        <Heading className="admin-module-title">{title}</Heading>
+        <h3 className="admin-module-title">{title}</h3>
         <span className="admin-module-subtitle">{description}</span>
         <ChevronDown className="admin-module-chevron" aria-hidden="true" />
       </summary>
@@ -601,22 +574,15 @@ export function PersonPicker({
   value,
   onChange,
   profiles,
-  options = [],
   description,
-  help,
-  disabled = false,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   profiles: readonly Profile[];
-  options?: readonly { value: string; label: string }[];
   /** Ce que règle la rubrique pour la personne choisie. */
   description: ReactNode;
-  /** Sous la liste : pourquoi elle est verrouillée, par exemple. */
-  help?: ReactNode;
-  disabled?: boolean;
 }) {
   return (
     <Card className="gap-0 py-5" data-person-picker="">
@@ -625,20 +591,14 @@ export function PersonPicker({
           <CardTitle>Pour qui ?</CardTitle>
           <CardDescription className="leading-relaxed">{description}</CardDescription>
         </div>
-        <Field id={id} label={label} help={help} className="w-full sm:w-72">
+        <Field id={id} label={label} className="w-full sm:w-72">
           <NativeSelect
             id={id}
             wrapperClassName="w-full"
             className="w-full"
             value={value}
-            disabled={disabled}
             onChange={(event) => onChange(event.target.value)}
           >
-            {options.map((option) => (
-              <NativeSelectOption key={option.value} value={option.value}>
-                {option.label}
-              </NativeSelectOption>
-            ))}
             {profiles.map((profile) => (
               <NativeSelectOption key={profile.id} value={profile.id}>
                 {profile.name}

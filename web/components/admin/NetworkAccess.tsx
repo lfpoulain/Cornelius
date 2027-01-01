@@ -30,7 +30,7 @@ export function NetworkAccess({
         <CardDescription>
           {network.lan
             ? 'Le miroir et l’administration s’ouvrent aussi depuis un autre appareil connecté à la même box.'
-            : 'Désactivé (CORNELIUS_LAN=0) : seul cet ordinateur ouvre Cornelius.'}
+            : 'Coupé : seul l’ordinateur de Cornelius l’ouvre. Pour l’ouvrir aux autres appareils, retirez CORNELIUS_LAN=0 du fichier .env, puis redémarrez.'}
         </CardDescription>
       </CardHeader>
       {network.lan && (

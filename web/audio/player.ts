@@ -5,10 +5,12 @@ import type { MirrorState } from '../../shared/types';
 import { request } from '../api';
 import { reportDiagnostic } from '../diagnostics';
 import { id3Title } from './id3';
-import { audioPreferences } from './preferences';
+import { chooseSpeaker } from './preferences';
 
 /** Durée des fondus de volume : ni claquement à la baisse, ni retour brutal. */
 const FADE_MS = 300;
+/** Silence toléré d'un flux en direct qui jouait : au-delà, il est annoncé interrompu. */
+const STALL_MS = 20_000;
 
 function report(id: string, status: 'playing' | 'error' | 'ended', reason?: string) {
   void request('/api/player/status', {
@@ -144,6 +146,8 @@ export function usePlayer(state: MirrorState | null) {
   // Lu par l'accusé : un fichier demandé pendant une conversation attend en pause.
   const held = useRef(true);
   held.current = output?.paused ?? true;
+  const live = useRef(false);
+  live.current = player?.kind === 'live';
 
   // Lecture sur une enceinte de Home Assistant : le miroir n'ouvre aucun flux.
   const remote = !!player?.room;
@@ -159,7 +163,17 @@ export function usePlayer(state: MirrorState | null) {
     document.body.append(element);
     audio.current = element;
     let acknowledged = false;
+    let stalled: ReturnType<typeof setTimeout> | undefined;
+    // Un direct peut ne plus rien envoyer sans se fermer : le bandeau restait « En direct »,
+    // dans le silence, jusqu'à ce que quelqu'un l'arrête.
+    const onWaiting = () => {
+      clearTimeout(stalled);
+      if (live.current && acknowledged)
+        stalled = setTimeout(() => report(id, 'error', 'Le flux s’est interrompu.'), STALL_MS);
+    };
+    const onPause = () => clearTimeout(stalled);
     const onPlaying = () => {
+      clearTimeout(stalled);
       if (acknowledged) return;
       acknowledged = true;
       report(id, 'playing');
@@ -175,13 +189,13 @@ export function usePlayer(state: MirrorState | null) {
     };
     const onEnded = () => report(id, 'ended');
     element.addEventListener('playing', onPlaying);
+    element.addEventListener('waiting', onWaiting);
+    element.addEventListener('pause', onPause);
     element.addEventListener('canplay', onCanPlay);
     element.addEventListener('error', onError);
     element.addEventListener('ended', onEnded);
-    const { speaker } = audioPreferences();
-    const sink = element as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
     // La sortie se change aussi en cours de lecture : la source part tout de suite.
-    if (speaker && sink.setSinkId) void sink.setSinkId(speaker).catch(() => {});
+    chooseSpeaker(element);
     const base = `/api/player/${encodeURIComponent(id)}`;
     let hls: Hls | null = null;
     let closed = false;
@@ -218,9 +232,12 @@ export function usePlayer(state: MirrorState | null) {
     } else element.src = `${base}/stream`;
     return () => {
       closed = true;
+      clearTimeout(stalled);
       hls?.destroy();
       element.removeEventListener('timeupdate', onTimeUpdate);
       element.removeEventListener('playing', onPlaying);
+      element.removeEventListener('waiting', onWaiting);
+      element.removeEventListener('pause', onPause);
       element.removeEventListener('canplay', onCanPlay);
       element.removeEventListener('error', onError);
       element.removeEventListener('ended', onEnded);

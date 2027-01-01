@@ -15,6 +15,7 @@ import { compile } from '../shared/validation.js';
 import type { SessionController } from './controller.js';
 import type { LiveTransport } from './live/transport.js';
 import type { PerceptionBridge } from './perception.js';
+import type { PerceptionKeeper } from './perception-keeper.js';
 import type { WakeArbiter } from './wake-arbiter.js';
 import type { ModelDownloads } from './model-downloads.js';
 import type { VisionBridge } from './vision.js';
@@ -49,6 +50,8 @@ export function registerHardware(
     live: LiveTransport;
     controller: SessionController;
     perception: PerceptionBridge;
+    /** Relance la perception des scripts quand son processus a disparu. */
+    perceptionKeeper: PerceptionKeeper;
     /** Départage le miroir et les satellites qui entendent le même « Cornelius ». */
     wakeArbiter: WakeArbiter;
     vision: VisionBridge;
@@ -339,8 +342,9 @@ export function registerHardware(
           ([key, value]) => controller.scope()[key as keyof Scope] === value,
         )
       ) {
-        controller.close(
+        controller.fail(
           'Microphone ou lecture audio indisponible. Vérifiez les autorisations du navigateur.',
+          false,
         );
         controller.publish();
       }
@@ -366,6 +370,12 @@ export function registerHardware(
         variant === 'cpu' || variant === 'gpu' ? variant : 'auto',
       );
       perception.connect(socket);
+      const pid = Number(req.headers['x-cornelius-pid']);
+      services.perceptionKeeper.connected(Number.isSafeInteger(pid) && pid > 1 ? pid : null);
+      // Une connexion remplacée par une autre ne signale rien : la nouvelle est déjà là.
+      socket.on('close', () => {
+        if (!perception.connected()) services.perceptionKeeper.disconnected();
+      });
     },
   );
   app.get<{

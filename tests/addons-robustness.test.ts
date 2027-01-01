@@ -68,6 +68,33 @@ test('une exception imprévue du module donne un message simple, le texte brut v
   assert.equal(logged.details.addonId, 'clock');
 });
 
+test('un module qui ne rend jamais la main libère sa source après le délai total', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let calls = 0;
+  let aborted = false;
+  const f = setup(t, {
+    ...clock,
+    async collect(context) {
+      calls++;
+      context.signal.addEventListener('abort', () => (aborted = true), { once: true });
+      // Premier appel muet ; le suivant répond.
+      if (calls === 1) return new Promise(() => {});
+      return clock.collect(context);
+    },
+  });
+  const stuck = f.read();
+  t.mock.timers.tick(60_000);
+  assert.equal(aborted, false, 'une question à Ragator peut prendre une minute');
+  t.mock.timers.tick(30_000);
+  const result = await stuck;
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.equal(result.error.code, 'timeout');
+  assert.match(result.summary, /n’a pas répondu à temps/u);
+  assert.equal(aborted, true, 'le module est prévenu de l’abandon');
+  assert.equal((await f.read()).ok, true, 'la source repart à la demande suivante');
+});
+
 test('une carte hors contrat est un échec « illisible », pas un succès refusé à l’affichage', async (t) => {
   const f = setup(t, {
     ...clock,

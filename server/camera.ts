@@ -111,7 +111,7 @@ export class CameraBridge {
     this.cancelFrame('Caméra déconnectée.');
   }
   private send(event: unknown) {
-    if (!this.sender) throw new Error('Démarrez la perception locale.');
+    if (!this.sender) throw new Error('Le service caméra est arrêté : redémarrez Cornelius.');
     this.sender(event);
   }
   refresh() {
@@ -179,7 +179,9 @@ export class CameraBridge {
       this.selection = null;
       this.state.changing = false;
     }
-    if (event.selectedId === 'browser') this.restored = true;
+    // Caméra du navigateur, même avant sa première image : la caméra mémorisée est celle du
+    // serveur, elle ne manque à personne.
+    if (event.devices.some((device) => device.id === 'browser')) this.restored = true;
     if (!this.restored) {
       this.restored = true;
       // Résolution enregistrée envoyée à une perception qui démarre (ou ancienne : sans effet).

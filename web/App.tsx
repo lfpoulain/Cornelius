@@ -30,6 +30,7 @@ export function App() {
   }, []);
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const expired = useRef(false);
   useEffect(() => {
     let cancelled = false;
     api
@@ -62,6 +63,8 @@ export function App() {
         initialError={error}
         mirror={role === 'kiosk'}
         onLogin={() => {
+          // Le serveur a pu être mis à jour entre-temps : repartir avec l’interface qu’il sert.
+          if (expired.current) return location.reload();
           setError(null);
           setAuthenticated(true);
         }}
@@ -76,6 +79,7 @@ export function App() {
         setAuthenticated(false);
       }}
       onAuthenticationExpired={() => {
+        expired.current = true;
         setError('Votre session a expiré ou le serveur a redémarré. Reconnectez cet espace.');
         setAuthenticated(false);
       }}
@@ -247,8 +251,9 @@ function Login({
             {busy ? 'Connexion…' : mirror ? 'Autoriser cet appareil' : 'Ouvrir cet espace'}
           </button>
           <p className="admin-login-help">
-            Le mot de passe est défini par <code>CORNELIUS_ADMIN_PASSWORD</code> dans le fichier{' '}
-            <code>.env</code> de votre serveur.
+            C’est le mot de passe de l’administration, choisi à l’installation de Cornelius. Oublié
+            ? Lancez <code>npm run password</code> dans son dossier. Avec Home Assistant, changez-le
+            dans la configuration de l’application.
           </p>
         </form>
         {!mirror && (

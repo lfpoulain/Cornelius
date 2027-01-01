@@ -78,6 +78,109 @@ class CameraTests(unittest.TestCase):
                 self.assertFalse(camera.read()[0])
             self.assertEqual(len(Capture.opened), opened)
 
+    def test_a_camera_busy_at_start_is_opened_as_soon_as_it_is_free(self):
+        devices = [SimpleNamespace(index=0, backend=700, name="Camera 0", path="device-0")]
+        with patch("camera.enumerate_cameras", return_value=devices), patch("camera.cv2.VideoCapture", Capture):
+            with patch.object(Capture, "read", lambda self: (False, None)):
+                camera = Camera()
+                status = camera.status()
+                # Elle reste choisie : l’administration le dit, et la résolution reste réglable.
+                self.assertIsNotNone(status["selectedId"])
+                self.assertIn("autre application. Nouvelle tentative", status["error"])
+                for _ in range(12):
+                    self.assertFalse(camera.read()[0])
+                self.assertIsNone(camera.take_status_change())
+            camera.retry_at = 0
+            self.assertTrue(camera.read()[0])
+            back = camera.take_status_change()
+            self.assertIsNone(back["error"])
+            self.assertEqual(back["selectedId"], status["selectedId"])
+            camera.disable()
+
+    def test_a_camera_plugged_after_the_start_is_found_alone(self):
+        devices = []
+        with patch("camera.enumerate_cameras", side_effect=lambda backend: list(devices)), \
+                patch("camera.cv2.VideoCapture", Capture):
+            camera = Camera()
+            self.assertIn("branchez-la", camera.status()["error"])
+            for _ in range(12):
+                self.assertFalse(camera.read()[0])
+            devices.append(SimpleNamespace(index=0, backend=700, name="Camera 0", path="device-0"))
+            camera.retry_at = 0
+            self.assertTrue(camera.read()[0])
+            found = camera.take_status_change()
+            self.assertEqual(found["selectedId"], found["devices"][0]["id"])
+            self.assertIsNone(found["error"])
+            camera.disable()
+
+    def test_an_unplugged_camera_is_found_by_its_port_and_never_replaced_by_another(self):
+        first = SimpleNamespace(index=0, backend=200, name="Webcam", path="/dev/video0", port="usb1")
+        other = SimpleNamespace(index=2, backend=200, name="Webcam", path="/dev/video2", port="usb2")
+        devices = [first, other]
+        with patch("camera.enumerate_cameras", side_effect=lambda backend: list(devices)), \
+                patch("camera.port", side_effect=lambda info: info.port), \
+                patch("camera.cv2.VideoCapture", Capture):
+            camera = Camera()
+            chosen = camera.selected_id
+            Capture.opened[-1].closed = True
+            # Débranchée : l’autre webcam, pourtant identique, ne prend pas sa place.
+            devices[:] = [other]
+            for _ in range(12):
+                self.assertFalse(camera.read()[0])
+            self.assertEqual(camera.take_status_change()["selectedId"], chosen)
+            # Linux : rebranchée sur la même prise, elle revient sous un autre numéro.
+            devices[:] = [other, SimpleNamespace(**{**vars(first), "index": 3, "path": "/dev/video3"})]
+            camera.retry_at = 0
+            self.assertTrue(camera.read()[0])
+            self.assertEqual(Capture.opened[-1].index, 3)
+            self.assertNotEqual(camera.take_status_change()["selectedId"], chosen)
+            camera.disable()
+
+    def test_a_resolution_the_camera_cannot_deliver_falls_back_to_the_smallest(self):
+        import cv2
+        devices = [SimpleNamespace(index=0, backend=700, name="Camera 0", path="device-0")]
+        def read(self):
+            usable = self.settings[cv2.CAP_PROP_FRAME_WIDTH] == 640
+            return (True, np.zeros((480, 640, 3), dtype=np.uint8)) if usable else (False, None)
+        with patch("camera.enumerate_cameras", return_value=devices), \
+                patch("camera.cv2.VideoCapture", Capture), patch.object(Capture, "read", read):
+            camera = Camera()
+            status = camera.set_mode({"width": 1920, "height": 1080, "fps": 30})
+            self.assertIsNone(status["error"])
+            self.assertEqual(status["mode"]["width"], 1920)
+            self.assertEqual(status["actual"]["width"], 640)
+            self.assertTrue(camera.read()[0])
+            camera.disable()
+
+    def test_a_frozen_camera_is_reopened_after_two_long_reads(self):
+        devices = [SimpleNamespace(index=0, backend=700, name="Camera 0", path="device-0")]
+        clock = [100.0]
+        def frozen(self):
+            clock[0] += 5
+            return False, None
+        with patch("camera.enumerate_cameras", return_value=devices), \
+                patch("camera.cv2.VideoCapture", Capture), \
+                patch("camera.time.monotonic", side_effect=lambda: clock[0]):
+            camera = Camera()
+            opened = len(Capture.opened)
+            with patch.object(Capture, "read", frozen):
+                camera.read()
+                # Une seule lecture ratée peut n’être qu’un à-coup.
+                self.assertEqual(len(Capture.opened), opened)
+                camera.read()
+                self.assertGreater(len(Capture.opened), opened)
+            camera.disable()
+
+    def test_status_is_read_without_waiting_for_a_reopening(self):
+        import threading
+        camera = Camera(enabled=False)
+        answers = []
+        with camera.lock:
+            reader = threading.Thread(target=lambda: answers.append(camera.take_status_change()))
+            reader.start()
+            reader.join(2)
+            self.assertEqual(answers, [None])
+
     def test_detected_face_has_json_serializable_engagement(self):
         import json
         from vision import Vision

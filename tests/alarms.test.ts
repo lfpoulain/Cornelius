@@ -99,6 +99,17 @@ test('heures murales : fuseau du foyer et changements d’heure', () => {
   assert.equal(formatLocal(Date.parse('2026-11-03T06:00:00Z'), paris), 'mardi 3 novembre à 07:00');
 });
 
+test('changement d’heure à l’ouest de Greenwich : même règle qu’à Paris', () => {
+  const toronto = (year: number, month: number, day: number, time: string) =>
+    new Date(zonedTime({ year, month, day }, time, 'America/Toronto')).toISOString();
+  // 2 h 30 n’existe pas le 14 mars 2027 : 3 h 30, une heure plus tard, jamais plus tôt.
+  assert.equal(toronto(2027, 3, 14, '02:30'), '2027-03-14T07:30:00.000Z');
+  // 1 h 30 existe deux fois le 7 novembre 2027 : la seconde.
+  assert.equal(toronto(2027, 11, 7, '01:30'), '2027-11-07T06:30:00.000Z');
+  assert.equal(toronto(2027, 3, 14, '07:00'), '2027-03-14T11:00:00.000Z');
+  assert.equal(toronto(2027, 1, 5, '07:00'), '2027-01-05T12:00:00.000Z');
+});
+
 test('création : heure passée pour demain, jours de répétition, minuteur, rappel', (t) => {
   const f = fixture(t);
   // 7 h est passé ce lundi à 9 h : le réveil sonne demain.
@@ -228,6 +239,16 @@ test('désactivé : rien ne sonne ; ménage après une semaine ; profil supprim�
   assert.equal(f.alarms.get(own.id), null);
 });
 
+test('alarmes coupées pendant une sonnerie : le satellite se tait aussi', (t) => {
+  const f = fixture(t);
+  f.alarms.setRingTargets((target) => target === 'cuisine');
+  f.alarms.create(ask({ kind: 'timer', durationMs: minute, target: 'cuisine' }));
+  f.advance(minute);
+  assert.deepEqual(f.alarms.ringingOn('cuisine'), { soft: false });
+  f.alarms.saveSettings({ enabled: false });
+  assert.equal(f.alarms.ringingOn('cuisine'), null);
+});
+
 test('administration : réglages, création, arrêt et suppression', async (t) => {
   const services = await createApp(
     {
@@ -354,6 +375,62 @@ test('voix : réveil, rappel et minuteur, pour soi ou le foyer, sans doublon', (
   const mine = tools.run(me, 'alarms__list', { kind: null });
   assert.equal((mine.tool.result?.items as unknown[]).length, 3);
   assert.equal(mine.card?.items.length, 3);
+});
+
+test('voix : deux échéances rapprochées sont deux échéances, une demande répétée n’en fait qu’une', (t) => {
+  const f = fixture(t);
+  const tools = new AlarmTools(f.alarms, () => f.now);
+  const input = { profileId: null, profileName: null, satelliteId: null };
+  const set = (args: Record<string, unknown>) =>
+    tools.run(input, 'alarms__set', {
+      kind: 'alarm',
+      time: null,
+      date: null,
+      inMinutes: null,
+      durationSeconds: null,
+      days: [],
+      label: null,
+      owner: 'foyer',
+      ...args,
+    }).tool.result?.duplicate;
+  // « Réveille-moi demain et après-demain à 7 h. »
+  assert.equal(set({ time: '07:00', date: '2026-11-03' }), false);
+  assert.equal(set({ time: '07:00', date: '2026-11-04' }), false);
+  // « Dans quatre heures et dans huit heures. »
+  assert.equal(set({ inMinutes: 240 }), false);
+  assert.equal(set({ inMinutes: 480 }), false);
+  assert.equal(f.alarms.active(null).length, 4);
+  // Le modèle répète son appel quelques secondes plus tard : rien de neuf.
+  f.set(f.now + 5_000);
+  assert.equal(set({ time: '07:00', date: '2026-11-03' }), true);
+  assert.equal(set({ time: '07:00' }), true, 'demain 7 h, dit sans la date');
+  assert.equal(set({ inMinutes: 240 }), true);
+  assert.equal(f.alarms.active(null).length, 4);
+});
+
+test('voix : ce qui ne correspond à rien n’annule jamais une autre échéance', (t) => {
+  const f = fixture(t);
+  const tools = new AlarmTools(f.alarms, () => f.now);
+  const input = { profileId: null, profileName: null, satelliteId: null };
+  const cancel = (match: string, all = false) =>
+    tools.run(input, 'alarms__cancel', { id: null, kind: 'alarm', match, all }).tool;
+  const active = () => f.alarms.active(null).map((alarm) => alarm.time);
+  f.alarms.create(ask({ time: '07:00' }));
+  // Seul le réveil de 7 h existe : « annule celui de 8 h » ne le touche pas.
+  const refused = cancel('8 h');
+  assert.equal(refused.result?.status, 'ambiguous');
+  assert.match(refused.summary, /ne correspond à « 8 h ».*07:00/u);
+  assert.equal(cancel('8 h', true).result?.status, 'ambiguous');
+  assert.deepEqual(active(), ['07:00']);
+  // Le moment se dit aussi sans date.
+  f.alarms.create(ask({ time: '19:00', date: '2026-11-04' }));
+  assert.equal(cancel('ce soir').result?.status, 'ambiguous');
+  assert.match(cancel('après-demain soir').summary, /19:00 est annulé/u);
+  assert.match(cancel('mon réveil de demain matin').summary, /07:00 est annulé/u);
+  assert.deepEqual(active(), []);
+  f.alarms.create(ask({ time: '07:00' }));
+  f.alarms.create(ask({ time: '08:00' }));
+  assert.equal(cancel('tous mes réveils', true).summary, '2 échéances annulées.');
 });
 
 test('voix : annuler par nom ou par heure ; plusieurs candidats, rien d’annulé', (t) => {

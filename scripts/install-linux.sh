@@ -57,6 +57,9 @@ step() { printf '\n== %s\n' "$1"; }
 warn() { printf 'Attention : %s\n' "$1" >&2; }
 die() { printf 'Erreur : %s\n' "$1" >&2; exit 1; }
 
+if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
+  die "lancez ce script sans sudo : il demande lui-même les droits quand il en a besoin. Avec sudo, les fichiers et les services appartiendraient à root."
+fi
 cd "$ROOT"
 init_dirs
 
@@ -120,7 +123,8 @@ NODE_BIN="$(node -p 'process.execPath')"
 echo "Node $(node --version) : $NODE_BIN"
 
 step "Dépendances Node et configuration"
-npm ci
+# npm ci efface d’abord tout le dossier : inutile, et long, quand rien n’a changé.
+dependencies_ready || npm ci
 npm run setup
 if [ "$build" = 1 ]; then npm run build; fi
 
@@ -129,6 +133,11 @@ step "Python 3.12 (perception)"
 venv_is_312() {
   .venv/bin/python -c 'import sys; raise SystemExit(0 if sys.version_info[:2] == (3, 12) else 1)'
 }
+if [ -x .venv/bin/python ] && ! .venv/bin/python -m pip --version >/dev/null 2>&1; then
+  # Installation coupée avant pip : rien à garder, et la suite échouerait à chaque essai.
+  echo "Environnement .venv incomplet : recréé."
+  rm -rf .venv
+fi
 if [ -x .venv/bin/python ]; then
   # Un environnement existant est gardé : le supprimer reste un choix explicite.
   venv_is_312 || warn ".venv n’utilise pas Python 3.12 (version validée) ; supprimez-le pour le recréer."
@@ -202,11 +211,13 @@ esac
 
 if [ "$models" = 1 ]; then
   step "Modèles locaux (vérifiés par SHA-256)"
-  if [ "$small" = 1 ]; then
-    # Visages, parole et mot d’appel seulement : le modèle de vision ne servirait pas.
-    .venv/bin/python perception/download_models.py --no-vision
-  else
-    .venv/bin/python perception/download_models.py --device auto
+  # Visages et parole d’abord : indispensables et légers.
+  .venv/bin/python perception/download_models.py --no-vision
+  if [ "$small" = 0 ]; then
+    # Facultative et lourde : sur une connexion lente, elle ne doit pas faire échouer le reste.
+    echo "Vision locale (Cornelius décrit ce qu’il voit) : 1,7 Go à télécharger, 3,9 Go avec une carte graphique."
+    .venv/bin/python perception/download_models.py --vision-only --device auto ||
+      warn "vision locale non téléchargée. Tout le reste fonctionne ; installez-la plus tard dans Modules → Vision."
   fi
 fi
 
@@ -298,6 +309,8 @@ UNIT
   # déjà active conserverait son ancien processus avec « enable --now » seul.
   services=(cornelius.service cornelius-perception.service)
   systemctl --user enable "${services[@]}"
+  # Cornelius déjà lancé par scripts/start.sh tiendrait le port, et le service échouerait en boucle.
+  "$ROOT/scripts/stop.sh" >/dev/null
   systemctl --user restart "${services[@]}"
   wait_server "$port" 60
   for service in "${services[@]}"; do

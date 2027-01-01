@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { createServer as createHttpsServer, request as httpsRequest } from 'node:https';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
+import { tmpdir, type NetworkInterfaceInfo } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { createApp } from '../server/app.js';
@@ -14,6 +14,7 @@ import {
   ensureCertificate,
   isLoopback,
   isPrivateAddress,
+  localAddresses,
   machineHostnames,
   tlsWithHttpRedirect,
 } from '../server/network.js';
@@ -34,6 +35,25 @@ test('adresses de la machine et du réseau local', () => {
     assert.ok(isPrivateAddress(address), address);
   for (const address of ['8.8.8.8', '172.32.0.1', '192.0.2.2', '2001:db8::1', '', undefined])
     assert.ok(!isPrivateAddress(address), String(address));
+});
+
+test('les cartes réseau de WSL, de Docker et des machines virtuelles sont ignorées', () => {
+  const entry = (address: string) => [
+    { address, family: 'IPv4', internal: false } as NetworkInterfaceInfo,
+  ];
+  assert.deepEqual(
+    localAddresses({
+      Ethernet: entry('192.168.1.20'),
+      'vEthernet (WSL (Hyper-V firewall))': entry('172.28.32.1'),
+      'vEthernet (Default Switch)': entry('172.20.0.1'),
+      docker0: entry('172.17.0.1'),
+      'br-0123456789ab': entry('172.18.0.1'),
+      virbr0: entry('192.168.122.1'),
+      // Pont choisi par le propriétaire de la machine : c’est son vrai réseau.
+      br0: entry('10.0.0.4'),
+    }),
+    ['192.168.1.20', '10.0.0.4'],
+  );
 });
 
 test('hôtes acceptés : boucle locale toujours, réseau local seulement s’il est ouvert', () => {
@@ -67,6 +87,13 @@ test('certificat autosigné : créé une fois, réutilisé, recréé si les adre
   const moved = await ensureCertificate({ ...options, addresses: ['192.168.1.21'] });
   assert.ok(moved.generated);
   assert.notEqual(moved.fingerprint, first.fingerprint);
+  // L’adresse d’avant reste couverte : si la box la rend, aucun appareil ne revoit l’alerte.
+  const covered = new X509Certificate(moved.cert).subjectAltName ?? '';
+  assert.match(covered, /192\.168\.1\.20/);
+  assert.match(covered, /192\.168\.1\.21/);
+  const back = await ensureCertificate(options);
+  assert.ok(!back.generated);
+  assert.equal(back.fingerprint, moved.fingerprint);
   // Satellites : la clé, et donc son empreinte, survit au nouveau certificat ; signé en SHA-256.
   assert.equal(moved.keyFingerprint, first.keyFingerprint);
   assert.match(first.keyFingerprint, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/u);

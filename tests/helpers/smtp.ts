@@ -19,6 +19,8 @@ export interface FakeSmtpOptions {
   injectAfterStarttls?: string;
   /** N'envoie jamais d'accueil. */
   silent?: boolean;
+  /** Accepte STARTTLS puis se tait : la poignée de main ne se termine jamais. */
+  stallTls?: boolean;
 }
 
 export interface ReceivedMail {
@@ -98,6 +100,7 @@ export async function fakeSmtp(options: FakeSmtpOptions) {
       } else if (verb === 'STARTTLS') {
         socket.write('220 On passe en TLS\r\n' + (options.injectAfterStarttls ?? ''));
         socket.removeAllListeners('data');
+        if (options.stallTls) return;
         const upgraded = new TLSSocket(socket, { isServer: true, secureContext: context });
         sockets.add(upgraded);
         upgraded.on('error', () => undefined);

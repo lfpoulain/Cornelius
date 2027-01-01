@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MirrorState } from '../../shared/types';
 import { request } from '../api';
 import { reportDiagnostic } from '../diagnostics';
-import { audioPreferences } from './preferences';
+import { chooseSpeaker } from './preferences';
 
 function report(id: string, status: 'ended' | 'error', reason?: string) {
   void request('/api/announce/status', {
@@ -47,9 +47,7 @@ export function useAnnouncement(state: MirrorState | null): { startedAt: number 
     element.addEventListener('playing', onPlaying);
     element.addEventListener('ended', onEnded);
     element.addEventListener('error', onError);
-    const { speaker } = audioPreferences();
-    const sink = element as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
-    if (speaker && sink.setSinkId) void sink.setSinkId(speaker).catch(() => {});
+    chooseSpeaker(element);
     element.src = `/api/announce/${encodeURIComponent(id)}/audio`;
     void element.play().catch((error: unknown) => {
       // Sans geste sur la page (« Activer la voix »), le navigateur refuse le son.

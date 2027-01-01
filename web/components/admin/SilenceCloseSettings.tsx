@@ -207,7 +207,8 @@ function EndPhrases({ state, run }: { state: MirrorState; run: RunAction }) {
       </Field>
       <SaveBar
         label="Formules de fin"
-        count={text === saved ? 0 : 1}
+        // Une ligne vide en trop n’est pas une modification.
+        count={phrases.join('\n') === saved ? 0 : 1}
         error={valid ? null : '20 formules au plus, de 60 caractères au plus.'}
         onSave={() =>
           void run('Formules de fin enregistrées.', () => api.endPhrases(phrases), {

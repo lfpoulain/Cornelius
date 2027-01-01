@@ -32,6 +32,15 @@ export function audioPreferences(): AudioPreferences {
     return { ...defaults };
   }
 }
+/** Joue dans le haut-parleur choisi ; refusé ou absent, l’élément garde la sortie par défaut. */
+export function chooseSpeaker(
+  element: HTMLAudioElement,
+  refused: (error: unknown) => void = () => {},
+): void {
+  const { speaker } = audioPreferences();
+  const sink = element as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+  if (speaker && sink.setSinkId) void sink.setSinkId(speaker).catch(refused);
+}
 export function saveAudioPreferences(value: AudioPreferences) {
   localStorage.setItem(key, JSON.stringify(value));
 }

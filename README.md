@@ -120,7 +120,7 @@ node --version
 > curl -fsSL https://fnm.vercel.app/install | bash
 > ```
 
-Lancez ensuite l’installation. Elle installe Node.js 24 avec fnm, les dépendances, la perception et ses modèles, puis crée deux services qui démarrent avec la session :
+Lancez ensuite l’installation, sans `sudo`. Elle prépare Node.js 24 (avec fnm s’il est installé), les dépendances, la perception et ses modèles, puis crée deux services qui démarrent avec l’ordinateur :
 
 ```sh
 scripts/install-linux.sh --system-deps --wake --systemd
@@ -151,14 +151,13 @@ Démarrez Cornelius puis ouvrez **Mise en route → Choisir le fournisseur** dan
 
 ## ▶️ Lancer
 
-Avec les services systemd sous Linux, Cornelius démarre tout seul. Sinon, utilisez les scripts :
+Avec les services systemd sous Linux, Cornelius démarre tout seul, et ces mêmes scripts passent par eux. Sinon :
 
 | Action | Linux | Windows (PowerShell) |
 |---|---|---|
 | Démarrer | `scripts/start.sh` | `powershell -ExecutionPolicy Bypass -File scripts\start.ps1` |
 | Arrêter | `scripts/stop.sh` | `powershell -ExecutionPolicy Bypass -File scripts\stop.ps1` |
 | Redémarrer | `scripts/restart.sh` | `powershell -ExecutionPolicy Bypass -File scripts\restart.ps1` |
-| Avec systemd | `systemctl --user restart cornelius cornelius-perception` | |
 
 `start` compile l’interface si besoin, puis lance le serveur et la perception (le programme local qui lit la caméra et écoute le mot d’appel).
 
@@ -175,7 +174,7 @@ Ouvrez ensuite, dans un navigateur de la même machine :
 
 1. Dans **Quand il écoute**, choisissez **« Cornelius »** puis **Tout le monde**. Pour démarrer au regard, gardez le choix initial et sélectionnez une caméra dans **Caméra et reconnaissance**.
 2. Revenez dans **Mise en route**, cliquez sur **Activer et ouvrir le miroir** et autorisez le micro.
-3. Dites « Cornelius » ou regardez le miroir, attendez « Je vous écoute… » et posez votre question.
+3. Dites « Cornelius » ou regardez le miroir, attendez que l’orbe s’allume en bleu et posez votre question.
 4. Si vous souhaitez un accueil personnalisé, ajoutez ensuite une personne dans **Membres du foyer**.
 
 Le pas à pas complet est dans [Premier démarrage](docs/installation/premier-demarrage.md).

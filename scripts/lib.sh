@@ -20,6 +20,14 @@ env_number() {
   sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$1[[:space:]]*=[[:space:]]*[\"']\{0,1\}\([0-9][0-9]*\)[\"']\{0,1\}[[:space:]]*\(#.*\)\{0,1\}\$/\2/p" "$ROOT/.env" | tail -n 1
 }
 
+# Mot d’une clé de .env, lu de la même façon (oui, 1, auto…) ; vide si elle manque.
+env_word() {
+  local inherited="${!1:-}"
+  if [ -n "$inherited" ]; then echo "$inherited"; return 0; fi
+  [ -f "$ROOT/.env" ] || return 0
+  sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$1[[:space:]]*=[[:space:]]*[\"']\{0,1\}\([^\"'#[:space:]]*\).*\$/\2/p" "$ROOT/.env" | tail -n 1
+}
+
 # Port du serveur : celui de .env, sinon 3000.
 server_port() {
   local port
@@ -42,16 +50,23 @@ board_model() {
 # Petite machine (Raspberry Pi) : sans vision locale ni images locales. CORNELIUS_SMALL_MACHINE,
 # dans l’environnement ou dans .env, impose 1 ou 0 ; le serveur applique la même règle.
 small_machine() {
-  local forced="${CORNELIUS_SMALL_MACHINE:-}"
-  if [ -z "$forced" ] && [ -f "$ROOT/.env" ]; then
-    forced="$(sed -n 's/^CORNELIUS_SMALL_MACHINE=\([^ #]*\).*/\1/p' "$ROOT/.env" | tail -n 1)"
-  fi
+  local forced
+  forced="$(env_word CORNELIUS_SMALL_MACHINE)"
   case "$(echo "$forced" | tr '[:upper:]' '[:lower:]')" in
     1 | true | oui | yes) return 0 ;;
     0 | false | non | no) return 1 ;;
   esac
   case "$(board_model)" in "Raspberry Pi"*) return 0 ;; esac
   return 1
+}
+
+# Services systemd de cette installation (install-linux.sh --systemd). Ils lancent et relancent
+# Cornelius : un second serveur démarré à côté se battrait avec eux pour le port.
+managed_by_systemd() {
+  local unit="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/cornelius.service"
+  command -v systemctl >/dev/null 2>&1 || return 1
+  grep -Fxq "WorkingDirectory=${ROOT//%/%%}" "$unit" 2>/dev/null || return 1
+  systemctl --user is-enabled --quiet cornelius.service 2>/dev/null
 }
 
 perception_python() {
@@ -128,13 +143,15 @@ port_owner() {
   echo "$pid"
 }
 
-# Processus Python de cette installation, même après un redémarrage du serveur.
+# Processus de cette installation, trouvés par leur commande : même après une relance faite par le
+# serveur, et même sans port ouvert.
 worker_pids() {
-  local pid entry
+  local pid entry pattern='worker[.]py'
+  if [ "$1" = backend ]; then pattern='server/index[.]ts'; fi
   if command -v pgrep >/dev/null 2>&1; then
     while read -r pid; do
       if service_matches "$pid" "$1"; then echo "$pid"; fi
-    done < <(pgrep -f -- 'worker[.]py' 2>/dev/null)
+    done < <(pgrep -f -- "$pattern" 2>/dev/null)
   else
     for entry in /proc/[0-9]*; do
       pid="${entry##*/}"
@@ -232,15 +249,28 @@ launch_perception() {
   elif [ -n "$(worker_pids perception)" ]; then
     echo "Perception déjà active (PID $(worker_pids perception | tr '\n' ' '))."
   else
-    start_service perception "$python" "$ROOT/perception/worker.py"
+    # Ici, aucun superviseur : le serveur relance cette perception si elle s’arrête.
+    CORNELIUS_KEEP_ALIVE=1 start_service perception "$python" "$ROOT/perception/worker.py"
   fi
+}
+
+# Le serveur répond, mais la perception a pu s’arrêter entre-temps (Python, caméra, modèles) :
+# sans elle, ni regard ni « Cornelius ».
+check_perception() {
+  local pid
+  pid="$(read_pid perception)"
+  if [ -z "$pid" ] || service_matches "$pid" perception; then return 0; fi
+  echo "Attention : la perception (caméra et mot d’appel) s’est arrêtée au démarrage." >&2
+  show_log_tail perception
 }
 
 # Attend /api/health ; en cas d’échec, dit si le serveur s’est arrêté et affiche son journal.
 wait_server() {
   local port="$1" timeout="$2" code=0
   if wait_http "http://127.0.0.1:$port/api/health" "$timeout" "${SERVER_PID:-}"; then
-    echo "Serveur prêt : http://127.0.0.1:$port"
+    echo "Cornelius est prêt."
+    echo "  Miroir         : http://127.0.0.1:$port/"
+    echo "  Administration : http://127.0.0.1:$port/admin"
     return 0
   fi
   if [ -n "${SERVER_PID:-}" ] && ! pid_alive "$SERVER_PID"; then

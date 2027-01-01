@@ -39,4 +39,5 @@ if (-not (Wait-CorneliusBackend -Port $port -TimeoutSeconds $TimeoutSeconds -Pro
   Write-Host "Journaux complets : $LogDir"
   exit 1
 }
+Test-CorneliusPerceptionAlive -State $state
 exit 0

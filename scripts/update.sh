@@ -56,7 +56,7 @@ command -v git >/dev/null 2>&1 || fail "git est introuvable."
 old="$(git rev-parse HEAD)" || fail "Version locale introuvable."
 status="$(git status --porcelain --untracked-files=no)" || fail "Vérification des fichiers impossible."
 [ -z "$status" ] ||
-  fail "Des fichiers de Cornelius ont été modifiés à la main : mise à jour annulée (git status)."
+  fail "Des fichiers de Cornelius ont été modifiés à la main : mise à jour annulée ($(cut -c4- <<<"$status" | head -n 5 | paste -sd ' ' -))."
 
 git fetch --quiet --tags --force origin || fail "Dépôt de Cornelius injoignable."
 branch="$(git symbolic-ref --short -q HEAD || true)"
@@ -99,6 +99,29 @@ if command -v systemctl >/dev/null 2>&1 && configured_service cornelius.service;
   services=(cornelius.service)
   if configured_service cornelius-perception.service; then services+=(cornelius-perception.service); fi
 fi
+# Un service déjà en panne avant la mise à jour (caméra, Python) n’est pas la faute de la nouvelle
+# version : l’exiger ensuite annulerait toutes les mises à jour, y compris celle qui le répare.
+required=()
+for service in ${services[@]+"${services[@]}"}; do
+  if [ "$service" = cornelius.service ] || systemctl --user is-active --quiet "$service"; then
+    required+=("$service")
+  fi
+done
+
+# npm ci efface node_modules avant de télécharger : une coupure d’Internet laisserait Cornelius
+# sans dépendances, ancienne version comprise. L’ancien dossier attend à côté.
+saved_modules="$RUN_DIR/node_modules.avant"
+set_modules_aside() {
+  rm -rf "$saved_modules"
+  [ ! -d node_modules ] || mv node_modules "$saved_modules"
+}
+restore_modules() {
+  [ -d "$saved_modules" ] || return 0
+  rm -rf node_modules
+  mv "$saved_modules" node_modules
+  # Git vient de réécrire package-lock.json : plus ancien, ce repère les ferait croire périmées.
+  touch node_modules/.package-lock.json
+}
 
 # Relance Cornelius tel qu’il est installé : services systemd, ou scripts/start.sh.
 relaunch() {
@@ -109,7 +132,7 @@ relaunch() {
     systemctl --user restart "${services[@]}" || return 1
     wait_server "$(server_port)" 60 || return 1
     # La réponse HTTP du serveur ne garantit pas que la perception a survécu au démarrage.
-    for service in "${services[@]}"; do
+    for service in "${required[@]}"; do
       systemctl --user is-active --quiet "$service" || {
         echo "$service n’a pas redémarré. Consultez journalctl --user -u $service." >&2
         return 1
@@ -131,6 +154,7 @@ fi
 # Appelée dans un « if », cette fonction ne bénéficie pas de set -e. Propager chaque
 # erreur bloquante, même si le serveur arriverait à démarrer avec l'ancienne perception.
 apply() {
+  if grep -Fxq 'package-lock.json' <<<"$changed"; then set_modules_aside || return 1; fi
   python="$(perception_python)"
   if [ -n "$python" ] && grep -Fxq 'perception/requirements.txt' <<<"$changed"; then
     echo "Dépendances Python modifiées : installation…"
@@ -164,6 +188,7 @@ apply() {
 }
 
 if apply; then
+  rm -rf "$saved_modules"
   write_result true "Cornelius ${version:-} installé." "$old" "$target"
   echo "Mise à jour terminée."
   exit 0
@@ -175,6 +200,7 @@ if [ -n "$branch" ]; then
 else
   git checkout --quiet --detach "$old" || fail "Retour au commit $old impossible. Vérifiez git status."
 fi
+restore_modules || fail "Dépendances précédentes non restaurées : lancez npm ci, puis scripts/start.sh."
 relaunch || fail "Code précédent restauré, mais redémarrage impossible. Consultez data/run/logs/."
 fail "La mise à jour a échoué, Cornelius est revenu à la version précédente (voir data/run/logs/update.log)."
 }

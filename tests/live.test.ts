@@ -1544,6 +1544,37 @@ test('un refus HTTP explicite ferme la session sans laisser de contrôle ouvert'
   assert.match(f.controller.sessionState().reason ?? '', /refusée par OpenAI \(401\)/u);
 });
 
+test('une conversation perdue sur une panne le reste jusqu’à la suivante ; une fin voulue, non', async (t) => {
+  const f = fixture(t);
+  const failure = () => f.controller.snapshot().state.session.failure;
+  const create = f.gateway.create;
+  f.gateway.create = async () => {
+    throw Object.assign(new Error('Unauthorized'), { status: 401 });
+  };
+  await assert.rejects(f.live.offer(f.scope, 'offer'), /401/);
+  assert.match(failure()!.reason, /refusée par OpenAI \(401\)/u);
+  assert.equal(failure()!.opened, false);
+  assert.equal(failure()!.provider, true);
+  f.gateway.create = create;
+  f.controller.command({ type: 'start' });
+  assert.equal(failure(), null);
+  f.controller.command({ type: 'stop' });
+  assert.equal(failure(), null);
+});
+
+test('Mistral et xAI : la raison écrite par le pont vocal est gardée', async (t) => {
+  const f = fixture(t);
+  f.gateway.provider = 'mistral';
+  await f.live.offer(f.scope, 'offer');
+  f.openControl();
+  f.live.started(f.scope);
+  const message = 'Mistral a refusé la création de la session (401). Vérifiez la clé.';
+  f.emit({ type: 'error', error: { code: 'mistral_session_create_failed', message } });
+  const { failure } = f.controller.snapshot().state.session;
+  assert.equal(failure!.reason, message);
+  assert.equal(failure!.opened, true);
+});
+
 test('un refus Localive indique le serveur et son jeton sans incriminer OpenAI', async (t) => {
   const f = fixture(t);
   f.gateway.provider = 'localive';
@@ -1554,9 +1585,47 @@ test('un refus Localive indique le serveur et son jeton sans incriminer OpenAI',
   const reason = f.controller.sessionState().reason ?? '';
   assert.match(reason, /Localive.*401.*jeton/u);
   assert.doesNotMatch(reason, /OpenAI|quota/u);
+  assert.equal(
+    f.controller.snapshot().state.session.failure!.reason,
+    'Conversation refusée par Localive (401). Vérifiez l’adresse du serveur et le jeton s’il en exige un.',
+  );
   const entries = f.logs.snapshot().entries;
   for (const event of ['Offre média reçue', 'Connexion Live impossible'])
     assert.equal(entries.find((entry) => entry.event === event)?.source, 'localive');
+});
+
+test('une panne nomme le serveur compatible choisi, et dit en clair quoi vérifier', async (t) => {
+  const f = fixture(t, { integrations: { usesCompatibleServer: () => true } });
+  const reason = () => f.controller.snapshot().state.session.failure?.reason;
+  const create = f.gateway.create;
+  f.gateway.create = async () => {
+    throw Object.assign(new Error('Unauthorized'), { status: 401 });
+  };
+  await assert.rejects(f.live.offer(f.scope, 'offer'), /401/);
+  assert.match(reason()!, /^Conversation refusée par votre serveur Live \(401\)\..*jeton/u);
+  f.gateway.create = async () => {
+    throw new Error('fetch failed');
+  };
+  f.controller.command({ type: 'start' });
+  await assert.rejects(f.live.offer(f.controller.scope(), 'offer'), /impossible/u);
+  assert.match(reason()!, /^Connexion à votre serveur Live impossible\./u);
+  f.advance(5_100);
+  f.gateway.create = create;
+  // La liaison tombe en pleine conversation.
+  const connections: Parameters<LiveGateway['attach']>[1][] = [];
+  const attach = f.gateway.attach;
+  f.gateway.attach = (id, handlers) => {
+    connections.push(handlers);
+    return attach(id, handlers);
+  };
+  f.controller.command({ type: 'start' });
+  const scope = f.controller.scope();
+  await f.live.offer(scope, 'offer');
+  f.openControl();
+  f.live.started(scope);
+  connections[0]!.failure();
+  assert.match(reason()!, /^Liaison avec votre serveur Live coupée\./u);
+  assert.equal(f.controller.snapshot().state.session.failure!.opened, true);
 });
 
 test('un serveur compatible reconnu comme Localive est identifié dans le journal de la session', async (t) => {

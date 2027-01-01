@@ -216,6 +216,19 @@ test('un dépôt s’ajoute, son catalogue se lit sans exécuter de code, un mod
   });
   assert.deepEqual(reopened.plan(), plan);
   assert.equal(reopened.view().pendingRestart, false);
+
+  // Coupure de courant pendant l'écriture : la liste est perdue, pas les fichiers des modules.
+  const state = join(directory, 'state.json');
+  writeFileSync(state, '');
+  const damaged = new ModuleStore({
+    directory,
+    coreVersion: '9.0.0',
+    reservedIds: () => new Set(),
+    fetch: fetcher,
+  });
+  damaged.setLoaded({ loaded: new Map(), rejected: [], local: [], localDirectory: null });
+  assert.ok(existsSync(plan[0]!.directory));
+  assert.ok(existsSync(state + '.illisible'));
 });
 
 test('un module livré, incompatible ou déjà installé ailleurs ne s’installe pas', async (t) => {
@@ -516,6 +529,7 @@ test('des fichiers modifiés ou une branche sans suivi bloquent la mise à jour'
   const view = await dirty.check();
   assert.equal(view.channel, 'branch');
   assert.equal(view.dirty, true);
+  assert.ok(view.modified!.length > 0 && view.modified!.every((name) => !/^[A-Z]\s/u.test(name)));
   await assert.rejects(dirty.start(shaB), /modifiés à la main/u);
 
   const managed = new CoreUpdater({
@@ -628,9 +642,8 @@ test('systemd transmet une seule fois le PATH du Node actif sans expansion ni do
   assert.equal(update.command, 'systemd-run');
   assert.deepEqual(
     update.args.filter((arg) => arg.startsWith('--setenv')),
-    ['--setenv=PATH'],
+    [`--setenv=PATH=${bin}:/usr/bin:/opt/$USER/%h:/bin`],
   );
-  assert.equal(update.path, `${bin}:/usr/bin:/opt/$USER/%h:/bin`);
   assert.deepEqual(update.args.slice(-5), [
     '--working-directory=' + root,
     root + '/scripts/update.sh',
@@ -638,9 +651,10 @@ test('systemd transmet une seule fois le PATH du Node actif sans expansion ni do
     shaB,
     '--from-server',
   ]);
-  assert.equal(
-    linuxUpdateCommand(root, shaB, true, bin + '/node', '').path,
-    bin + ':/usr/local/bin:/usr/bin:/bin',
+  assert.ok(
+    linuxUpdateCommand(root, shaB, true, bin + '/node', '').args.includes(
+      '--setenv=PATH=' + bin + ':/usr/local/bin:/usr/bin:/bin',
+    ),
   );
   assert.deepEqual(linuxUpdateCommand(root, shaB, false, bin + '/node', inherited), {
     command: root + '/scripts/update.sh',

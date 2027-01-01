@@ -1,10 +1,13 @@
-import { readdirSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { copyFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { DiagnosticLog } from './logs.js';
 
 /** Copies pré-migration gardées : les plus récentes suffisent pour revenir en arrière. */
 export const MIGRATION_BACKUPS_KEPT = 2;
+/** Au-delà, une base trop récente ne vient plus d’une mise à jour qui vient d’échouer. */
+const ROLLBACK_MAX_AGE_MS = 60 * 60_000;
 
 export interface BackupErasure {
   sql: string;
@@ -42,6 +45,31 @@ export function migrationBackups(databasePath: string): string[] {
 function removeBackup(path: string) {
   for (const file of [path, path + '-wal', path + '-shm', path + '-journal'])
     rmSync(file, { force: true });
+}
+
+/** Nom d’une copie de sécurité de cette base, au schéma `version`. */
+export function migrationBackupName(databasePath: string, version: number, at = Date.now()) {
+  return `${databasePath}.backup-v${version}-${at}-${randomUUID()}.sqlite`;
+}
+
+/**
+ * Mise à jour ratée : le code est revenu en arrière, mais la nouvelle version avait déjà migré la
+ * base, que l’ancienne refuse. La copie faite juste avant cette migration reprend sa place, et la
+ * base récente est gardée à côté. Base fermée à l’appel ; faux si aucune copie ne convient.
+ */
+export function restoreAfterRollback(
+  databasePath: string,
+  { from, to, now = Date.now() }: { from: number; to: number; now?: number },
+): boolean {
+  const copy = migrationBackups(databasePath).find((path) => {
+    const [, version, at] = /\.backup-v(\d+)-(\d+)-/u.exec(basename(path))!;
+    return Number(version) === to && now - Number(at) <= ROLLBACK_MAX_AGE_MS;
+  });
+  if (!copy) return false;
+  renameSync(databasePath, migrationBackupName(databasePath, from, now));
+  for (const suffix of ['-wal', '-shm']) rmSync(databasePath + suffix, { force: true });
+  copyFileSync(copy, databasePath);
+  return true;
 }
 
 /** Ne garde que les copies les plus récentes ; un fichier sans le nom attendu n’est jamais touché. */

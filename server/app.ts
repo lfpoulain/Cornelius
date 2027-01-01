@@ -21,7 +21,7 @@ import { isPresenceTimings } from '../shared/presence-timings.js';
 import { isAdmissionSound } from '../shared/admission-sound.js';
 import { GREETING_MODES, isSilenceClose, type GreetingMode } from '../shared/conversation.js';
 import { DELEGATION_MODES, type DelegationMode } from '../shared/delegation.js';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { DiagnosticLog } from './logs.js';
@@ -51,11 +51,12 @@ import {
   PersonalityRepository,
 } from './storage.js';
 import { SessionController } from './controller.js';
-import { DEFAULT_ADMIN_PASSWORD, type AppConfig } from './config.js';
+import { DEFAULT_ADMIN_PASSWORD, startedBySystemd, type AppConfig } from './config.js';
 import { LiveTransport } from './live/transport.js';
 import { ModelDiscoveryCancelled } from './provider-models.js';
 import { LIVE_SERVER_KEY, liveBaseUrlError } from '../shared/live-endpoint.js';
 import { PerceptionBridge } from './perception.js';
+import { PerceptionKeeper } from './perception-keeper.js';
 import { ModelDownloads, type ModelLauncher } from './model-downloads.js';
 import { VisionBridge } from './vision.js';
 import { SMALL_MACHINE_DETECTION_WIDTH, smallMachineReason } from './machine.js';
@@ -354,7 +355,7 @@ export async function createApp(
     root: fileURLToPath(new URL('..', import.meta.url)),
     version: coreVersion,
     externallyManaged: !!config.updatesManagedExternally,
-    systemd: Boolean(process.env.INVOCATION_ID),
+    systemd: startedBySystemd(),
     logs,
   });
   if (rejected.length > 0)
@@ -434,10 +435,11 @@ export async function createApp(
     () => broadcastDevices(),
     logs,
     now,
-    // Une base en mémoire (tests) ne doit jamais purger les images du vrai miroir.
+    // À côté de la base, comme l’écran de veille : ce dossier est vidé au démarrage, et une
+    // seconde instance (essai, base en mémoire) ne doit jamais purger les images du vrai miroir.
     config.databasePath === ':memory:'
       ? mkdtempSync(join(tmpdir(), 'cornelius-images-'))
-      : resolve('data', 'generated-images'),
+      : join(dirname(config.databasePath), 'generated-images'),
   );
   // Raspberry Pi : pas de générateur local, les images passent par OpenAI.
   if (config.machine?.small) imageGeneration.restrictToOpenAI(smallMachineReason(config.machine));
@@ -569,6 +571,7 @@ export async function createApp(
           : undefined,
       // Après redémarrage, la session peut aussi identifier Localive avant le prochain /models.
       isLocalive: () => usesCompatibleServer() && voice.models.current.localive,
+      usesCompatibleServer,
       onLocaliveDetected: () => {
         if (usesCompatibleServer()) voice.models.markLocalive();
       },
@@ -782,7 +785,13 @@ export async function createApp(
   controller.setFaceEnrollmentProjection(() => perception.enrollingFace());
   controller.setVoiceEnrollmentProjection(() => perception.enrollingVoice());
   // Miroir et satellites entendent parfois le même « Cornelius » : le meilleur score l’emporte.
-  const wakeArbiter = new WakeArbiter(() => perception.wakeStreamCount());
+  const wakeArbiter = new WakeArbiter(
+    () => perception.wakeStreamCount(),
+    undefined,
+    undefined,
+    undefined,
+    (error) => logs.write('error', 'session', 'Ouverture au mot d’appel en échec', { error }),
+  );
   const satelliteStore = new SatelliteStore(db, now);
   const satellites = new SatelliteHub({
     store: satelliteStore,
@@ -960,9 +969,9 @@ export async function createApp(
 
   // Le miroir est public sur le poste : ce cookie n’est qu’un identifiant de corrélation.
   function kioskIdentity(request: FastifyRequest, reply?: FastifyReply): string {
-    const existing = request.cookies[kioskCookie];
-    if (existing) return existing;
-    const id = randomBytes(16).toString('base64url');
+    const id = request.cookies[kioskCookie] || randomBytes(16).toString('base64url');
+    // Renouvelé à chaque ouverture ou reconnexion : au bout d’un an, un miroir jamais éteint
+    // perdait son identité, et une tablette redemandait le mot de passe.
     reply?.setCookie(kioskCookie, id, {
       path: '/',
       httpOnly: true,
@@ -1137,7 +1146,12 @@ export async function createApp(
     });
     const statusCode = (error as { statusCode?: number }).statusCode;
     const status = statusCode && statusCode >= 400 && statusCode < 500 ? statusCode : 500;
-    reply.code(status).send({ error: status === 500 ? 'Erreur interne.' : 'Requête invalide.' });
+    const messages: Record<number, string> = {
+      413: 'Envoi trop volumineux.',
+      429: 'Trop de demandes en peu de temps. Attendez une minute, puis réessayez.',
+      500: 'Erreur interne.',
+    };
+    reply.code(status).send({ error: messages[status] ?? 'Requête invalide.' });
   });
 
   app.get(
@@ -1167,21 +1181,24 @@ export async function createApp(
   function currentKiosk(req: FastifyRequest): boolean {
     return !!kiosk && !!req.cookies[kioskCookie] && kiosk.kioskId === req.cookies[kioskCookie];
   }
+  /** Seul l’onglet courant du miroir joue, accuse réception et commande ce qui s’y trouve. */
+  const requireMirror = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    if (!currentKiosk(req))
+      await reply.code(409).send({ error: 'Un autre onglet affiche déjà le miroir.' });
+  };
   registerPlayer(app, {
     player,
     logs,
     requireAdmin,
-    // Seul l’onglet courant du miroir lit le flux et accuse réception.
-    kiosk: async (req, reply) => {
-      if (!currentKiosk(req))
-        await reply.code(409).send({ error: 'Un autre onglet affiche déjà le miroir.' });
-    },
+    kiosk: requireMirror,
   });
+  const perceptionKeeper = new PerceptionKeeper(logs);
   registerHardware(app, {
     logs,
     live,
     controller,
     perception,
+    perceptionKeeper,
     wakeArbiter,
     vision,
     downloads,
@@ -1246,6 +1263,7 @@ export async function createApp(
     alarms,
     profiles,
     requireAdmin,
+    kiosk: requireMirror,
     onSettingsChanged: () => {
       const enabled = alarms.settings().enabled;
       if (enabled === alarmsEnabled) return;
@@ -1537,25 +1555,19 @@ export async function createApp(
     return [
       {
         ...describe('OPENAI_API_KEY'),
-        group: 'providers' as const,
         label: 'Clé OpenAI',
-        usedBy: 'GPT Live, mémoire et images OpenAI',
         url: 'https://platform.openai.com/api-keys',
         note: null,
       },
       {
         ...describe('MISTRAL_API_KEY'),
-        group: 'providers' as const,
         label: 'Clé Mistral',
-        usedBy: 'Voxtral 3, réponses et mémoire',
         url: 'https://console.mistral.ai/api-keys',
         note: 'Accès Voice Agents nécessaire',
       },
       {
         ...describe('XAI_API_KEY'),
-        group: 'providers' as const,
         label: 'Clé xAI',
-        usedBy: 'Grok Voice (conversation)',
         url: 'https://console.x.ai',
         note: 'Crédits prépayés',
       },
@@ -1563,42 +1575,32 @@ export async function createApp(
         ...describe('LOCALIVE_API_KEY'),
         boundUrl: localiveUrl,
         envUrl: localiveEnvUrl,
-        group: 'providers' as const,
         label: 'Jeton Localive',
-        usedBy: localiveUrl,
         url: null,
         note: 'Facultatif. Uniquement si votre serveur Localive demande un jeton.',
       },
       {
         ...describe(LIVE_SERVER_KEY),
         boundUrl,
-        group: 'providers' as const,
         label: 'Clé du serveur Live',
-        usedBy: boundUrl || 'Serveur de conversation compatible',
         url: null,
         note: 'Réservée au serveur de conversation personnalisé.',
       },
       {
         ...describe('CUSTOM_OPENAI_API_KEY'),
-        group: 'providers' as const,
         label: 'Clé mémoire personnalisée',
-        usedBy: 'Extraction de la mémoire personnelle',
         url: null,
         note: 'API compatible OpenAI',
       },
       {
         ...describe(MAIL_PASSWORD_SECRET),
-        group: 'modules' as const,
         label: 'Mot de passe SMTP',
-        usedBy: 'Envoi par e-mail',
         url: null,
         note: 'Le mot de passe du compte d’envoi, ou un mot de passe d’application (Gmail, iCloud). Le reste se règle dans Modules → E-mail.',
       },
       {
         ...describe(TRIGGER_TOKEN_SECRET),
-        group: 'modules' as const,
         label: 'Jeton de déclenchement',
-        usedBy: 'Home Assistant : POST /api/trigger/start et /api/announce',
         url: null,
         note: 'Obligatoire pour les annonces. Facultatif pour démarrer une conversation depuis le réseau local. Si un jeton est configuré, Home Assistant doit l’envoyer dans l’en-tête Authorization: Bearer pour les deux appels.',
       },
@@ -1610,10 +1612,7 @@ export async function createApp(
         ).values(),
       ].map((secret) => ({
         ...describe(secret.env),
-        group: 'modules' as const,
-        icon: secret.addon.display?.icon,
         label: secret.label.replace(/^(un|une)\s+/u, '').replace(/^./u, (c) => c.toUpperCase()),
-        usedBy: secret.addon.sourceLabel,
         url: secret.url ?? null,
         // Jeton facultatif : le module fonctionne sans, le dire à côté de la précision du module.
         note: secret.optional
@@ -1813,10 +1812,7 @@ export async function createApp(
     announcer,
     repository: announceRepository,
     trigger: announceGuard,
-    kiosk: async (req, reply) => {
-      if (!currentKiosk(req))
-        await reply.code(409).send({ error: 'Un autre onglet affiche déjà le miroir.' });
-    },
+    kiosk: requireMirror,
     requireAdmin,
     view: () => {
       const { id, unsupported } = announceProvider();
@@ -2425,10 +2421,11 @@ export async function createApp(
           // si la page ne revient pas. Une fermeture voulue par la page la libère aussitôt.
           if (![1006, 1011, 1013].includes(code)) controller.setBrowserAudioReady(false);
           // Plus de miroir, plus de son : la lecture s’arrête, sauf si la page revient vite
-          // (coupure réseau brève) ou si un autre onglet a déjà pris le relais.
+          // (coupure réseau brève) ou si un autre onglet a déjà pris le relais. Une enceinte de
+          // Home Assistant lit le flux elle-même : recharger le miroir ne la coupe pas.
           const grace = [1006, 1011, 1013].includes(code) ? 10_000 : 0;
           setTimeout(() => {
-            if (!kiosk) player.stop('déconnexion');
+            if (!kiosk && !player.mirrorView()?.room) player.stop('déconnexion');
           }, grace).unref();
         }
       });
@@ -2485,32 +2482,50 @@ export async function createApp(
       message: 'Exécutez npm run build, ou ouvrez le serveur Vite (npm run dev:web).',
     }));
   }
-  const controllerTimer =
-    options.timers === false
-      ? null
-      : setInterval(() => {
-          controller.tick();
-          ambient.tick();
-          perception.tick();
-          vision.tick();
-          memory.tick();
-          agents.tick();
-          alarms.tick();
-          const state = controller.snapshot().state;
-          const profileId = state.dataProfileId ?? undefined;
-          // Ce qui sonne, puis ce qui a été manqué : une annonce à la fois.
-          if (state.session.phase === 'ready')
-            for (const notice of alarmTools.notices(state)) {
-              const outcome = live.deliverAlarmNotice(notice.key, notice.content, notice.target);
-              if (outcome === 'delivered') notice.acknowledge?.();
-              if (outcome !== 'seen') break;
-            }
-          if (profileId && state.session.phase === 'ready') {
-            agents.resume(profileId, state.session.interactionId!);
-            const task = agents.pendingDelivery(profileId);
-            if (task && live.deliverAgentTask(profileId, task)) agents.markDelivered(task);
-          }
-        }, 250);
+  /** Ce que Cornelius dit de lui-même dans une conversation prête : alarmes, puis tâches Hermes. */
+  const deliverNotices = () => {
+    if (controller.sessionState().phase !== 'ready') return;
+    const state = controller.snapshot().state;
+    // Ce qui sonne, puis ce qui a été manqué : une annonce à la fois. Ce qui sonne dans une autre
+    // pièce ne retient pas ce qu’il y a à dire ici.
+    const here = state.session.satellite?.id ?? 'mirror';
+    for (const notice of alarmTools.notices(state)) {
+      if (notice.target !== here) continue;
+      const outcome = live.deliverAlarmNotice(notice.key, notice.content, notice.target);
+      if (outcome === 'delivered') notice.acknowledge?.();
+      if (outcome !== 'seen') break;
+    }
+    const profileId = state.dataProfileId;
+    if (!profileId) return;
+    agents.resume(profileId, state.session.interactionId!);
+    const task = agents.pendingDelivery(profileId);
+    if (task && live.deliverAgentTask(profileId, task)) agents.markDelivered(task);
+  };
+  // Chaque service a son tour, même si un autre est en panne (disque plein, base verrouillée) :
+  // une alarme doit sonner quoi qu’il arrive. La panne est dite au journal une fois par minute.
+  const clockwork: [string, () => void][] = [
+    ['conversation', () => controller.tick()],
+    ['affichage permanent', () => ambient.tick()],
+    ['perception', () => perception.tick()],
+    ['vision', () => vision.tick()],
+    ['mémoire', () => memory.tick()],
+    ['agents', () => agents.tick()],
+    ['alarmes', () => alarms.tick()],
+    ['annonces', deliverNotices],
+  ];
+  const reportedAt = new Map<string, number>();
+  const runClockwork = () => {
+    for (const [service, run] of clockwork)
+      try {
+        run();
+      } catch (error) {
+        const at = Date.now();
+        if (at - (reportedAt.get(service) ?? 0) < 60_000) continue;
+        reportedAt.set(service, at);
+        logs.write('error', 'local', 'Service interne en panne', { service, error });
+      }
+  };
+  const controllerTimer = options.timers === false ? null : setInterval(runClockwork, 250);
   const heartbeatTimer =
     options.timers === false
       ? null
@@ -2551,6 +2566,7 @@ export async function createApp(
     satellites.dispose();
     satellitePairing.dispose();
     wakeArbiter.dispose();
+    perceptionKeeper.dispose();
     perception.dispose();
     db.close();
   });

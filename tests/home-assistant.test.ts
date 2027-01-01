@@ -1036,6 +1036,19 @@ test('adresse injoignable et coupure en cours d’utilisation ont chacune leur m
   assert.equal(home.view().error, HOME_ASSISTANT_CUT);
 });
 
+test('liaison coupée pendant la lecture des alias : jamais « connecté » sans liaison', async (t) => {
+  const { fake, home, select } = await fixture(t);
+  select();
+  fake.options.cutOnAliases = true;
+  await home.refresh();
+  assert.equal(home.view().connected, false);
+  assert.ok(home.view().error);
+  // La reprise automatique la retrouve, sans que personne n’intervienne.
+  fake.options.cutOnAliases = false;
+  await until(() => home.view().connected);
+  assert.equal(home.view().error, null);
+});
+
 test('gestes satellite : lampes sélectionnées sans identité, protection vocale et révocation conservées', async (t) => {
   const f = await fixture(t);
   f.select();
@@ -1302,6 +1315,13 @@ test('media_player : services, paramètres et confirmation sur le changement att
     });
   }
   assert.equal(fake.calls.length, cases.length);
+});
+
+test('media_player : une enceinte qui se met en pause une fois arrêtée est bien arrêtée', async (t) => {
+  const { fake, run } = await mediaFixture(t);
+  fake.options.stopsPaused = true;
+  const response = await run('stop');
+  assert.equal(response.result?.confirmed, true);
 });
 
 test('media_player : un horodatage différent ne confirme ni la piste ni le volume', async (t) => {

@@ -269,9 +269,55 @@ class RecognitionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 vision.configure_detection(100)
 
+    def test_models_are_read_from_a_folder_with_an_accent(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root, patch("vision.cv2.FaceDetectorYN.create") as detector, \
+                patch("vision.cv2.FaceRecognizerSF.create") as recognizer:
+            models = Path(root) / "Jérôme"
+            models.mkdir()
+            (models / "yunet.onnx").write_bytes(b"yunet")
+            (models / "sface.onnx").write_bytes(b"sface")
+            Vision(models)
+            # OpenCV reçoit le contenu du fichier : il ne sait pas ouvrir ce chemin sous Windows.
+            self.assertEqual(detector.call_args.args[0], "onnx")
+            self.assertEqual(detector.call_args.args[1].tobytes(), b"yunet")
+            self.assertEqual(detector.call_args.args[3], (640, 480))
+            self.assertEqual(recognizer.call_args.args[1].tobytes(), b"sface")
+            Vision(Path("models"))
+            self.assertEqual(detector.call_args.args[0], str(Path("models") / "yunet.onnx"))
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_an_empty_scene_is_watched_on_a_reduced_image(self):
+        found = np.array([[50,50,90,90,70,75,120,75,95,95,75,115,115,115,.99]], dtype=np.float32)
+        with good_quality(), patch("vision.cv2.FaceDetectorYN.create") as detector, \
+                patch("vision.cv2.FaceRecognizerSF.create") as recognizer:
+            recognizer.return_value.feature.return_value = np.ones((1, 128), dtype=np.float32)
+            detect = detector.return_value.detect
+            widths = lambda: [call.args[0].shape[1] for call in detect.call_args_list]
+            vision = Vision(Path("models"))
+            frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+            detect.return_value = (1, None)
+            for _ in range(20):
+                vision.analyze(frame)
+            # L’image entière une fois sur dix, soit une fois par seconde, pour les visages lointains.
+            self.assertEqual(widths(), ([640] * 9 + [1280]) * 2)
+            detect.return_value = (1, found)
+            people, _, _ = vision.analyze(frame)
+            np.testing.assert_allclose(recognizer.return_value.alignCrop.call_args[0][1][:14], found[0, :14] * 2)
+            # Quelqu’un est suivi : image entière, pour le reconnaître au mieux.
+            detect.reset_mock()
+            vision.analyze(frame)
+            self.assertEqual(widths(), [1280])
+            # Visage collé à la caméra, trouvé seulement sur l’image réduite : il reste suivi.
+            detect.reset_mock()
+            detect.side_effect = lambda image: (1, None if image.shape[1] == 1280 else found)
+            again, _, _ = vision.analyze(frame)
+            self.assertEqual(widths(), [1280, 640])
+            self.assertEqual(len(again), 1)
+            # Une petite image n’est jamais cherchée deux fois.
+            detect.reset_mock()
+            detect.side_effect = lambda image: (1, None)
+            vision.analyze(np.zeros((480, 640, 3), dtype=np.uint8))
+            self.assertEqual(widths(), [640])
 
 
 class HeadPitchTests(unittest.TestCase):
@@ -342,3 +388,7 @@ class PitchGateTests(unittest.TestCase):
         self.assertTrue(np.isnan(pitch))
         self.assertEqual(calls, 0)
         self.assertEqual(self.run_analyze(True, with_model=True), (12.0, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

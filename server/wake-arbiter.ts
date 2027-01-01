@@ -18,6 +18,10 @@ export class WakeArbiter {
     private readonly windowMs = 250,
     /** Après une décision, les échos tardifs du même appel sont ignorés. */
     private readonly quietMs = 1500,
+    /** Ouverture en échec : hors d’une minuterie, elle ne doit pas arrêter le serveur. */
+    private readonly failed: (error: unknown) => void = (error) => {
+      throw error;
+    },
   ) {}
   detected(candidate: WakeCandidate): void {
     if (this.pending) {
@@ -37,7 +41,11 @@ export class WakeArbiter {
   }
   private settle(candidate: WakeCandidate) {
     this.settledUntil = this.now() + this.quietMs;
-    candidate.accept();
+    try {
+      candidate.accept();
+    } catch (error) {
+      this.failed(error);
+    }
   }
   dispose(): void {
     if (this.pending) clearTimeout(this.pending.timer);

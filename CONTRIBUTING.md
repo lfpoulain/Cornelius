@@ -1,6 +1,6 @@
 # Contribuer à Cornelius
 
-Merci de vouloir améliorer Cornelius. Cette page résume comment proposer un changement et ce qu’il faut vérifier avant de l’envoyer. Le détail (environnement, organisation du dépôt, architecture, tests) est dans [docs/developpement/](docs/developpement/README.md).
+Merci de vouloir améliorer Cornelius. Cette page résume comment proposer un changement et ce qu’il faut vérifier avant de l’envoyer. Le détail (environnement, organisation du dépôt, architecture, tests) est dans [docs/developpement/](docs/developpement/README.md). Consultez [les commandes du dépôt](scripts/README.md) pour l’installation et la [préparation de la V1](docs/developpement/preparation-v1.md) pour les vérifications de livraison.
 
 ## Proposer un changement
 
@@ -13,7 +13,7 @@ Ne joignez jamais `.env`, le dossier `data/`, une base SQLite, une clé ou un je
 
 ## Avant d’envoyer
 
-Les mêmes vérifications tournent automatiquement à chaque envoi (`.github/workflows/check.yml`) :
+Après avoir [préparé l’environnement](docs/developpement/README.md#environnement), installez une fois Chromium avec `npx playwright install chromium`. Le [workflow de vérification](.github/workflows/check.yml) exécute les contrôles suivants sous Ubuntu pour les demandes de fusion et les envois sur `main` ou `beta`.
 
 ```sh
 npm run format:check
@@ -21,10 +21,10 @@ npm test
 npm run build
 npm run test:e2e
 .venv/bin/python -m unittest discover -s tests/python -p "test_*.py" -v
-shellcheck -x scripts/*.sh
+shellcheck -x scripts/*.sh tests/scripts-linux.sh
 ```
 
-`npm run format` corrige le formatage. La première fois, `npx playwright install chromium` installe le navigateur des tests. Voir [Tests et recette](docs/developpement/tests-et-recette.md) pour les commandes Windows et la recette manuelle. Le générateur du mot d’appel est un projet séparé, [wakeword-generator](https://github.com/lfpoulain/wakeword-generator), qui reçoit ses propres contributions.
+`npm run format` corrige le formatage. Si vous touchez aux scripts PowerShell, exécutez aussi `npm test` sous Windows. Les tests spécifiques à Windows sont ignorés sous Ubuntu. La tâche `windows-scripts` exécute les tests des scripts et du catalogue sur Windows. Voir [Tests et recette](docs/developpement/tests-et-recette.md) pour les commandes Windows et la recette manuelle. Le générateur du mot d’appel est un projet séparé, [wakeword-generator](https://github.com/lfpoulain/wakeword-generator), qui reçoit ses propres contributions.
 
 ## Conventions
 
@@ -32,7 +32,9 @@ shellcheck -x scripts/*.sh
 - Textes en français (interface, messages, documentation), phrases courtes, sans tiret long.
 - Outils vocaux nommés `<module>__<outil>`.
 - Migrations SQLite ajoutées à la fin de la liste de `server/storage.ts`, jamais modifiées une fois publiées, et rejouables.
-- Secrets jamais dans le client ni les journaux. Seuls la clé OpenAI et les jetons des modules peuvent être saisis dans l’administration (table `secrets`) ; le reste vit dans `.env`.
+- Gardez les clés et jetons hors du client et des journaux. Les secrets saisis dans l’administration (`SecretStore`) passent avant l’environnement. Une suppression peut donc réactiver une valeur de `.env`.
+- Pour une fonction personnelle, vérifiez [les droits du profil](docs/developpement/architecture.md#identité-et-droits) côté serveur. Un prénom affiché peut encore attendre la confirmation du visage.
+- Répertoriez tout nouveau script dans [le guide des commandes](scripts/README.md). Conservez les commandes documentées et ajoutez des tests dans `tests/scripts.test.ts` si leur comportement change.
 - Un nouveau module s’écrit dans [cornelius-modules](https://github.com/lfpoulain/cornelius-modules), à partir de son gabarit : voir [Créer un module](https://github.com/lfpoulain/cornelius-modules/blob/main/docs/creer-un-module.md). Toute évolution du contrat des modules met à jour [la référence](docs/modules/reference.md) dans le même changement.
 - Si vous changez un libellé de l’interface, une valeur par défaut ou une commande, mettez à jour la documentation qui la cite et ajoutez une ligne à `CHANGELOG.md`.
 

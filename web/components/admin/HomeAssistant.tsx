@@ -193,6 +193,9 @@ export function HomeAssistantSettings({
         !saved.includes(id) || JSON.stringify(labels[id]) !== JSON.stringify(view?.labels?.[id]),
     ).length + saved.filter((id) => !selected.includes(id)).length;
   const blockedBySelection = changes > 0 && replacingConnection;
+  // Sélection enregistrée, mais l’interrupteur du dessus reste coupé : la voix répond alors
+  // qu’elle ne peut rien faire, sans que rien ici ne le montre.
+  const unused = !!view && view.selected.length > 0 && !view.enabled;
   const cannotConnect = connecting || !view || blockedBySelection || (newAddress && !token.trim());
   // Vrai dès qu’une lecture a rempli le formulaire : avant cela, une relecture périodique
   // réussie tient lieu de première lecture.
@@ -458,6 +461,7 @@ export function HomeAssistantSettings({
               <Switch
                 id="ha-enabled"
                 checked={view.enabled}
+                aria-describedby={unused ? 'ha-unused' : undefined}
                 onCheckedChange={(enabled) =>
                   setAccess(
                     { enabled },
@@ -468,12 +472,18 @@ export function HomeAssistantSettings({
                 }
               />
             </div>
+            {unused && (
+              <p id="ha-unused" role="status" className="text-sm text-warning">
+                {plural(view.selected.length, 'appareil coché', 'appareils cochés')}, mais Cornelius
+                n’a pas le droit de s’en servir : activez cet interrupteur.
+              </p>
+            )}
             <div className="flex items-center justify-between gap-4">
               <div className="space-y-1">
                 <Label htmlFor="ha-known-people">Réserver aux personnes reconnues</Label>
                 <p className="text-xs text-muted-foreground">
                   {view.knownPeopleOnly
-                    ? 'Un visiteur inconnu ne peut ni commander les appareils ni lire les capteurs. Il faut qu’un membre du foyer soit reconnu, ou choisi dans l’administration. En mode voix, il faut la reconnaissance au mot d’appel.'
+                    ? 'Un visiteur inconnu ne peut ni commander les appareils ni lire les capteurs : un membre du foyer doit être reconnu. Si « Cornelius » ouvre la conversation, activez aussi « Reconnaître la personne pendant la conversation » dans « Quand il écoute ». Un satellite peut agir au nom d’une personne : réglez-le dans « Satellites audio ».'
                     : 'Désactivé : toute personne qui parle au miroir, même inconnue, peut commander la sélection et lire ses capteurs (une serrure, par exemple).'}
                 </p>
               </div>
@@ -775,7 +785,7 @@ export function HomeAssistantSettings({
           >
             {assistWarning && <p className="text-xs text-muted-foreground">{assistWarning}</p>}
           </SaveBar>
-          <PlayerOutputsSettings run={run} />
+          <PlayerOutputsSettings run={run} revision={view.revision} enabled={view.enabled} />
           <div>
             <Button variant="danger-outline" onClick={() => setRemoving(true)}>
               Supprimer la connexion

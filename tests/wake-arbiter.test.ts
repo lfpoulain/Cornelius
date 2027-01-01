@@ -40,3 +40,24 @@ test('arbitrage : plusieurs appareils, le meilleur score l’emporte', (t) => {
   assert.deepEqual([...accepted], ['kitchen']);
   arbiter.dispose();
 });
+
+test('arbitrage : une ouverture en échec est signalée, sans arrêter le serveur', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const failures: unknown[] = [];
+  const arbiter = new WakeArbiter(
+    () => 2,
+    () => 0,
+    undefined,
+    undefined,
+    (error) => failures.push(error),
+  );
+  const broken = new Error('base occupée');
+  arbiter.detected({
+    score: 0.9,
+    accept: () => {
+      throw broken;
+    },
+  });
+  t.mock.timers.tick(250);
+  assert.deepEqual(failures, [broken]);
+});

@@ -13,6 +13,12 @@ export interface RunOptions {
    * pas en plus par le message en bas à droite (voir la règle des retours, shared.tsx).
    */
   onError?: (error: unknown) => void;
+  /**
+   * Travail long, sans rapport avec les réglages (recherche de mises à jour, envoi de photos,
+   * essai d’e-mail) : il part aussitôt et ne fait attendre aucun enregistrement. Le composant
+   * montre lui-même qu’il est en cours.
+   */
+  apart?: boolean;
 }
 
 /**

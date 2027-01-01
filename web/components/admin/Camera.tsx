@@ -9,7 +9,7 @@ import {
 import type { DevicesStatus, MirrorState } from '../../../shared/types';
 import type { RunAction } from './types';
 import { request } from '../../api';
-import { isSessionActive } from './format';
+import { isSessionActive, plural } from './format';
 import { Field } from './shared';
 import { useCameraHold } from './useCameraHold';
 import { useCameraPreview } from './useCameraPreview';
@@ -60,7 +60,10 @@ export function Camera({
 }) {
   const camera = status?.perception.camera;
   const connected = !!status?.perception.connected;
-  const [selected, setSelected] = useState(camera?.selectedId ?? '');
+  // Caméra choisie mais débranchée : elle n’est plus dans la liste, et la liste affichait la
+  // première venue sans permettre de la prendre.
+  const current = camera?.devices.find((device) => device.id === camera.selectedId)?.id ?? '';
+  const [selected, setSelected] = useState(current);
   const [open, setOpen] = useState(false);
   const opening = currentOpening(state);
   const standbyOff = !cameraWatchesInStandby(opening);
@@ -77,8 +80,8 @@ export function Camera({
       });
   const busy = blocker !== null || starting || !!camera?.changing;
   useEffect(() => {
-    setSelected(camera?.selectedId ?? '');
-  }, [camera?.selectedId]);
+    setSelected(current);
+  }, [current]);
   const { frame, error, visible } = useCameraPreview(
     open && connected && !!camera?.selectedId && !camera.changing,
   );
@@ -230,7 +233,7 @@ export function Camera({
             </div>
             <div className="flex flex-wrap justify-between gap-2 border-t bg-card px-4 py-3 text-xs text-muted-foreground">
               <span>
-                {state.presence.peopleCount} personne(s) détectée(s)
+                {plural(state.presence.peopleCount, 'personne détectée', 'personnes détectées')}
                 {state.activeProfile ? ' · ' + state.activeProfile.name : ''}
               </span>
               <span>Aperçu local · aucune image enregistrée</span>

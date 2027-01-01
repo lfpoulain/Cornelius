@@ -1,4 +1,5 @@
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -11,6 +12,7 @@ import { writeFile, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { DiagnosticLog } from '../logs.js';
+import { compareVersions } from '../versions.js';
 import type {
   ModuleStoreView,
   StoreLocalModuleView,
@@ -89,16 +91,6 @@ export class StoreError extends Error {
   }
 }
 
-function compareVersions(a: string, b: string): number {
-  const left = a.split('.').map((part) => Number.parseInt(part, 10) || 0);
-  const right = b.split('.').map((part) => Number.parseInt(part, 10) || 0);
-  for (let index = 0; index < 3; index += 1) {
-    const delta = (left[index] ?? 0) - (right[index] ?? 0);
-    if (delta !== 0) return delta;
-  }
-  return 0;
-}
-
 function repositoryId(url: string): string {
   return url
     .replace(/^https:\/\//u, '')
@@ -123,6 +115,8 @@ export class ModuleStore {
     localDirectory: null,
   };
   private readonly busy = new Set<string>();
+  /** La liste des modules n’a pas pu être lue à ce démarrage. */
+  private unreadable = false;
   private catalogCache = new Map<string, CatalogEntry[]>();
 
   constructor(
@@ -161,7 +155,8 @@ export class ModuleStore {
     if (!existsSync(this.stateFile)) return fresh;
     try {
       const parsed = JSON.parse(readFileSync(this.stateFile, 'utf8')) as Partial<StoreState>;
-      if (parsed.version !== 1 || !Array.isArray(parsed.repositories)) return fresh;
+      if (parsed.version !== 1 || !Array.isArray(parsed.repositories))
+        throw new Error('Contenu inattendu.');
       const repositories = parsed.repositories.filter(
         (repository) => repository && normalizeRepositoryUrl(repository.url) === repository.url,
       );
@@ -177,7 +172,15 @@ export class ModuleStore {
         ),
       };
     } catch (error) {
+      // Coupure de courant, fichier d’une version plus récente : ne rien effacer sur la foi
+      // d’une liste vide, et garder ce fichier à côté avant qu’il soit réécrit.
+      this.unreadable = true;
       this.options.logs?.write('warn', 'addon', 'État des modules installés illisible', { error });
+      try {
+        copyFileSync(this.stateFile, this.stateFile + '.illisible');
+      } catch {
+        /* Disque plein ou protégé : le fichier d’origine reste en place. */
+      }
       return fresh;
     }
   }
@@ -249,7 +252,7 @@ export class ModuleStore {
 
   /** Copies de dépôts que plus rien ne désigne : retirées au démarrage. */
   private cleanup(): void {
-    if (!existsSync(this.repositoriesRoot)) return;
+    if (this.unreadable || !existsSync(this.repositoriesRoot)) return;
     const keep = new Set(
       this.state.repositories.flatMap((repository) =>
         [repository.commit, repository.available]

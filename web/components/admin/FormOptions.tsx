@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
 /**
  * Réglages secondaires d’un formulaire, repliés par défaut. `forceOpen` les déplie tant qu’un
@@ -10,25 +9,21 @@ export function FormOptions({
   title = 'Options',
   summary,
   forceOpen = false,
-  defaultOpen = false,
-  className,
   children,
 }: {
   title?: string;
   summary?: ReactNode;
   forceOpen?: boolean;
-  defaultOpen?: boolean;
-  className?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   // Une fois dépliées pour une correction, elles le restent : pas de repli sous le curseur.
   useEffect(() => {
     if (forceOpen) setOpen(true);
   }, [forceOpen]);
   return (
     <details
-      className={cn('group/options min-w-0 rounded-md border', className)}
+      className="group/options min-w-0 rounded-md border"
       open={open || forceOpen}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >

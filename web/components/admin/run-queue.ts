@@ -10,9 +10,10 @@ import type { RunAction, RunOptions } from './types';
  * - Une demande différente du même réglage attend la fin de celle en cours ; si plusieurs
  *   attendent, seule la dernière part. Deux choix rapides d’ouverture sont ainsi enregistrés
  *   tous les deux, au lieu de perdre le second derrière un message « enregistrée ».
+ * - Un travail long demandé « à part » (`apart`) ne prend pas place dans la file.
  */
 export interface RunQueueHandlers {
-  /** Une demande commence : le message précédent n’a plus cours. */
+  /** L’utilisateur demande quelque chose : le message précédent n’a plus cours. */
   start(): void;
   succeeded(label: string): void;
   failed(error: unknown): void;
@@ -74,6 +75,7 @@ export function createRunQueue(
 ): RunAction {
   let running: Task | null = null;
   const waiting: Task[] = [];
+  const apart: Task[] = [];
 
   const next = () => {
     running = waiting.shift() ?? null;
@@ -85,7 +87,6 @@ export function createRunQueue(
   };
 
   const execute = async (task: Task) => {
-    handlers.start();
     let ok = false;
     try {
       await task.action();
@@ -96,22 +97,43 @@ export function createRunQueue(
       else handlers.failed(failure);
     }
     for (const settle of task.settle) settle(ok);
-    next();
+    if (task === running) next();
+    else apart.splice(apart.indexOf(task), 1);
   };
 
   return (label, action, options) => {
     const key = options?.key ?? label;
     const charge = chargeOf(options, control);
+    const create = (): Task => ({
+      key,
+      charge,
+      label,
+      action,
+      onError: options?.onError,
+      settle: [],
+    });
+    if (options?.apart) {
+      if (apart.some((task) => task.key === key && sameCharge(task.charge, charge)))
+        return Promise.resolve(false);
+      handlers.start();
+      const task = create();
+      apart.push(task);
+      const result = new Promise<boolean>((resolve) => task.settle.push(resolve));
+      void execute(task);
+      return result;
+    }
     const queued = waiting.find((task) => task.key === key);
     if (queued) {
       if (sameCharge(queued.charge, charge)) return Promise.resolve(false);
       // Seule la dernière demande d’un réglage part : elle prend la place de la précédente,
       // dont l’appelant reçoit le résultat final.
+      handlers.start();
       Object.assign(queued, { label, action, charge, onError: options?.onError });
       return new Promise<boolean>((resolve) => queued.settle.push(resolve));
     }
     if (running?.key === key && sameCharge(running.charge, charge)) return Promise.resolve(false);
-    const task: Task = { key, charge, label, action, onError: options?.onError, settle: [] };
+    handlers.start();
+    const task = create();
     const result = new Promise<boolean>((resolve) => task.settle.push(resolve));
     waiting.push(task);
     if (!running) {

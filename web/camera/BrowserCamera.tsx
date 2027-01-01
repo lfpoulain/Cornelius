@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { webSocketUrl } from '../api';
 import { reportDiagnostic } from '../diagnostics';
 import {
   BROWSER_CAMERA_MAX_BYTES,
@@ -27,6 +28,7 @@ export function BrowserCamera({
     let retry: ReturnType<typeof setTimeout> | undefined;
     let connectTimer: ReturnType<typeof setTimeout> | undefined;
     let encoding = false;
+    let quality = 0.7;
     let awaiting: { sequence: number; at: number } | null = null;
     let sequence = crypto.getRandomValues(new Uint32Array(1))[0]!;
     let retryMs = 500;
@@ -40,9 +42,7 @@ export function BrowserCamera({
     };
     const connect = () => {
       if (disposed) return;
-      const current = new WebSocket(
-        `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/camera-stream`,
-      );
+      const current = new WebSocket(webSocketUrl('/camera-stream'));
       socket = current;
       awaiting = null;
       connectTimer = setTimeout(() => current.close(), 10_000);
@@ -92,6 +92,9 @@ export function BrowserCamera({
         (blob) => {
           void (async () => {
             try {
+              // Scène très détaillée en Full HD : une image un peu moins fine plutôt qu’aucune.
+              if (blob && blob.size > BROWSER_CAMERA_MAX_BYTES)
+                quality = Math.max(0.3, quality - 0.1);
               if (
                 !blob ||
                 blob.size > BROWSER_CAMERA_MAX_BYTES ||
@@ -112,7 +115,7 @@ export function BrowserCamera({
           })();
         },
         'image/jpeg',
-        0.7,
+        quality,
       );
     };
     // Reprise : une webcam débranchée puis rebranchée, ou occupée au démarrage du miroir, est

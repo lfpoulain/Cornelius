@@ -229,7 +229,9 @@ def main():
     environment = ROOT / ".venv-image"
     python = venv_python(environment)
     emit("checking", "Environnement Python isolé", 0)
-    if not python.exists():
+    if not python.exists() or not succeeds([str(python), "-m", "pip", "--version"]):
+        # Une installation coupée avant pip laissait un environnement inutilisable, que
+        # « Réessayer » ne réparait jamais.
         venv.EnvBuilder(with_pip=True, clear=False).create(environment)
     ensure_torch(python)
     emit("downloading", "Dépendances verrouillées (Diffusers, Transformers)", 0)

@@ -72,6 +72,31 @@ test('le module heure respecte le contrat et produit une horloge sans réseau', 
   assert.equal(display.content?.showCollectedAt, false);
 });
 
+test('l’affichage permanent ne recalcule pas l’heure à chaque publication de l’état', async (t) => {
+  const f = setup(t);
+  await f.read();
+  let presentations = 0;
+  const present = clock.ambient!.present;
+  t.mock.method(clock.ambient!, 'present', (...args: Parameters<typeof present>) => {
+    presentations++;
+    return present(...args);
+  });
+  for (let i = 0; i < 40; i++) f.runtime.ambientDisplay(f.instance);
+  assert.equal(presentations, 1, 'une seule présentation pour quarante publications');
+  // La minute change : l’heure affichée aussi, sans attendre la fin du délai de réutilisation.
+  f.setNow('2026-09-16T10:59:59.900Z');
+  const before = f.runtime.ambientDisplay(f.instance).content?.value;
+  f.advance(100);
+  assert.notEqual(f.runtime.ambientDisplay(f.instance).content?.value, before);
+  // Un réglage modifié ne ressert pas l’ancienne présentation.
+  const edited = f.instances.updateInstance(f.instance.id, {
+    config: { ...fixture.config, showDate: false },
+  });
+  f.instances.clearState(f.instance.id);
+  await f.read();
+  assert.equal(f.runtime.ambientDisplay(edited).content?.subtitle, null);
+});
+
 test('l’heure avance dans les deux présentations sans nouvelle collecte ni écriture du cache', async (t) => {
   const f = setup(t, { ...fixture.config, showSeconds: true });
   const first = await f.read();

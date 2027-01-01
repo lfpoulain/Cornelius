@@ -49,7 +49,8 @@ export function voiceUsageMeasure(
   };
 }
 
-function dayIn(ms: number, timeZone: string): string {
+/** Jour « AAAA-MM-JJ » de cet instant, dans le fuseau du foyer. */
+export function dayIn(ms: number, timeZone: string): string {
   // en-CA écrit AAAA-MM-JJ.
   return new Intl.DateTimeFormat('en-CA', {
     timeZone,

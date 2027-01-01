@@ -51,7 +51,7 @@ import {
 } from '../shared/conversation.js';
 import { chmodSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { memoryMigration } from './memory-store.js';
 import { homeAssistantMigration } from './home-assistant-store.js';
 import { announceMigration } from './announce-store.js';
@@ -80,7 +80,7 @@ import {
   isScreensaverSettings,
   type ScreensaverSettings,
 } from '../shared/screensaver.js';
-import { rotateMigrationBackups } from './backups.js';
+import { migrationBackupName, restoreAfterRollback, rotateMigrationBackups } from './backups.js';
 
 import type { Profile } from '../shared/types.js';
 import { sameNameProfile } from '../shared/profile-names.js';
@@ -635,6 +635,21 @@ ${googlePhotosMigration}`,
     FROM household_guidance WHERE conversation <> '' OR actions <> '';`,
 ];
 
+/**
+ * Les mêmes requêtes reviennent des dizaines de fois par seconde, pour l’état du miroir : chacune
+ * n’est compilée qu’une fois. Leurs textes sont fixes, leurs valeurs passent en paramètres.
+ */
+function reuseStatements(db: DatabaseSync): DatabaseSync {
+  const compile = db.prepare.bind(db);
+  const statements = new Map<string, StatementSync>();
+  db.prepare = (sql: string) => {
+    let statement = statements.get(sql);
+    if (!statement) statements.set(sql, (statement = compile(sql)));
+    return statement;
+  };
+  return db;
+}
+
 /** The server owns this connection. Backups include WAL changes via SQLite itself. */
 export function openDatabase(path: string): DatabaseSync {
   const memory = path === ':memory:';
@@ -649,11 +664,20 @@ export function openDatabase(path: string): DatabaseSync {
       'PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;',
     );
     const version = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-    if (version > migrations.length)
+    if (version > migrations.length) {
+      // La dernière connexion verse son journal dans la base en se fermant.
+      db.close();
+      if (!memory && restoreAfterRollback(filename, { from: version, to: migrations.length })) {
+        console.warn(
+          'Mise à jour annulée : la base d’avant est remise en place, la nouvelle est gardée à côté.',
+        );
+        return openDatabase(path);
+      }
       throw new Error('La base vient d’une version plus récente de Cornelius.');
+    }
     if (version < migrations.length) {
       if (hadData) {
-        const backup = `${filename}.backup-v${version}-${Date.now()}-${randomUUID()}.sqlite`;
+        const backup = migrationBackupName(filename, version);
         db.prepare('VACUUM INTO ?').run(backup);
         chmodSync(backup, 0o600);
       }
@@ -680,9 +704,9 @@ export function openDatabase(path: string): DatabaseSync {
       // Les copies plus anciennes gardaient indéfiniment visages et souvenirs supprimés.
       rotateMigrationBackups(filename);
     }
-    return db;
+    return reuseStatements(db);
   } catch (error) {
-    db.close();
+    if (db.isOpen) db.close();
     throw error;
   }
 }

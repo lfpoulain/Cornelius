@@ -11,6 +11,10 @@ type ClientLog = {
 const flushDelayMs = 1000;
 const maxBatch = 50;
 const maxPending = 200;
+// Une même erreur part une fois par minute : répétée à chaque image, elle épuiserait la limite
+// de requêtes et chasserait le reste du journal.
+const repeatMs = 60_000;
+const reportedAt = new Map<string, number>();
 const pending: ClientLog[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -29,6 +33,14 @@ export function flushDiagnostics() {
       body: JSON.stringify({ entries }),
     }).catch(() => {});
   }
+}
+
+function repeated(key: string): boolean {
+  const now = Date.now();
+  for (const [known, at] of reportedAt) if (now - at >= repeatMs) reportedAt.delete(known);
+  if (reportedAt.has(key)) return true;
+  reportedAt.set(key, now);
+  return false;
 }
 
 function enqueue(entry: ClientLog, immediate = false) {
@@ -52,6 +64,7 @@ export function reportDiagnostic(
     ...(interactionId ? { interactionId } : {}),
     ...(error instanceof Error ? { name: error.name, message: error.message.slice(0, 500) } : {}),
   };
+  if (event === 'error' && repeated(JSON.stringify(details))) return;
   if (event === 'error') console.error('[Cornelius]', details);
   enqueue(details, event === 'error');
 }

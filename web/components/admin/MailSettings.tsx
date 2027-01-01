@@ -25,7 +25,9 @@ import {
   PresetButton,
   SaveBar,
 } from './shared';
+import { formatWhen } from './format';
 import type { RunAction } from './types';
+import { useUnsavedChanges } from './unsaved';
 import { useAdminResource } from './useAdminResource';
 
 type ServerDraft = Omit<MailServerSettings, 'enabled'>;
@@ -33,9 +35,6 @@ type RecipientDraft = Pick<MailRecipient, 'name' | 'address' | 'profileId'>;
 
 const serverFields = ['host', 'port', 'security', 'fromAddress', 'username', 'fromName'] as const;
 const emptyRecipient: RecipientDraft = { name: '', address: '', profileId: null };
-
-const dateTime = (at: number) =>
-  new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' }).format(at);
 
 function ProfileSelect({
   id,
@@ -78,7 +77,12 @@ function RecipientRow({
   run: RunAction;
   onView: (view: MailView) => void;
 }) {
-  const [draft, setDraft] = useState<RecipientDraft>(recipient);
+  // Les seuls champs modifiables : le serveur refuse une demande qui porte aussi l’identifiant.
+  const [draft, setDraft] = useState<RecipientDraft>({
+    name: recipient.name,
+    address: recipient.address,
+    profileId: recipient.profileId,
+  });
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [trial, setTrial] = useState<{ ok: boolean; summary: string } | null>(null);
@@ -86,6 +90,7 @@ function RecipientRow({
     draft.name !== recipient.name ||
     draft.address !== recipient.address ||
     draft.profileId !== recipient.profileId;
+  useUnsavedChanges(changed);
   const id = `mail-recipient-${recipient.id}`;
   return (
     <li className="space-y-3 rounded-lg border p-4">
@@ -151,12 +156,16 @@ function RecipientRow({
           disabled={changed}
           aria-label={`Envoyer un e-mail d’essai à ${recipient.name}`}
           onClick={() =>
-            void run('Essai terminé.', async () => {
-              setTrial(null);
-              const result = await api.testMail(recipient.id);
-              setTrial(result);
-              onView(result.mail);
-            })
+            void run(
+              'Essai terminé.',
+              async () => {
+                setTrial(null);
+                const result = await api.testMail(recipient.id);
+                setTrial(result);
+                onView(result.mail);
+              },
+              { apart: true },
+            )
           }
         >
           Envoyer un essai
@@ -199,9 +208,8 @@ export function MailSettings({
   action?: ReactNode;
 }) {
   const load = useCallback(() => api.mail(), []);
-  const { data, error: loadError, loading, reload } = useAdminResource<MailView>(load);
-  const [view, setView] = useState<MailView | null>(null);
-  const current = view ?? data;
+  const resource = useAdminResource<MailView>(load);
+  const { data: current, error: loadError, loading, reload } = resource;
   const [draft, setDraft] = useState<ServerDraft | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
   const [password, setPassword] = useState('');
@@ -209,6 +217,8 @@ export function MailSettings({
   const [added, setAdded] = useState<RecipientDraft>(emptyRecipient);
   const [addError, setAddError] = useState<string | null>(null);
   const [check, setCheck] = useState<{ ok: boolean; summary: string } | null>(null);
+  const [removingPassword, setRemovingPassword] = useState(false);
+  useUnsavedChanges(!!password || !!added.name.trim() || !!added.address.trim());
 
   const badge = !current ? null : current.ready ? (
     <Badge variant="secondary">Prêt</Badge>
@@ -255,7 +265,7 @@ export function MailSettings({
     current.recipients.some((r) => profileNameKey(r.name) === profileNameKey(name));
   const addedProfile = profiles.find((profile) => profile.id === added.profileId) ?? null;
   const show = (next: MailView) => {
-    setView(next);
+    resource.replace(next);
     setCheck(null);
   };
 
@@ -432,17 +442,22 @@ export function MailSettings({
               Enregistrer
             </Button>
             {current.password.source === 'admin' && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  void run('Mot de passe retiré.', async () => show(await api.deleteMailPassword()))
-                }
-              >
+              <Button size="sm" variant="ghost" onClick={() => setRemovingPassword(true)}>
                 Retirer
               </Button>
             )}
           </div>
+          {removingPassword && (
+            <ConfirmAction
+              message="Retirer le mot de passe du compte d’envoi ? Cornelius ne pourra plus envoyer d’e-mail."
+              confirmLabel="Retirer"
+              onCancel={() => setRemovingPassword(false)}
+              onConfirm={() => {
+                setRemovingPassword(false);
+                void run('Mot de passe retiré.', async () => show(await api.deleteMailPassword()));
+              }}
+            />
+          )}
           {passwordError && <p className="text-sm text-destructive">{passwordError}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -451,12 +466,16 @@ export function MailSettings({
             variant="outline"
             disabled={changes > 0}
             onClick={() =>
-              void run('Essai terminé.', async () => {
-                setCheck(null);
-                const result = await api.testMail(null);
-                setView(result.mail);
-                setCheck(result);
-              })
+              void run(
+                'Essai terminé.',
+                async () => {
+                  setCheck(null);
+                  const result = await api.testMail(null);
+                  resource.replace(result.mail);
+                  setCheck(result);
+                },
+                { apart: true },
+              )
             }
           >
             Tester la connexion
@@ -601,7 +620,7 @@ export function MailSettings({
 
       {current.lastSend && (
         <p className="text-sm text-muted-foreground">
-          Dernier envoi, le {dateTime(current.lastSend.at)} :{' '}
+          Dernier envoi, le {formatWhen(current.lastSend.at)} :{' '}
           {current.lastSend.status === 'sent'
             ? current.lastSend.summary
             : `${current.lastSend.status === 'unknown' ? 'incertain' : 'échec'} pour ${current.lastSend.recipient}. ${current.lastSend.summary}`}

@@ -85,7 +85,7 @@ L’administration s’ouvre sur **Mise en route** tant qu’une étape nécessa
 La barre de progression compte les étapes nécessaires à votre configuration. La liste montre d’abord celles qui restent à faire ou qui attendent une étape précédente. **Voir toutes les étapes et options** affiche aussi les étapes terminées et les choix facultatifs.
 
 1. **Fournisseur vocal**. **Choisir le fournisseur** ouvre **Modèle de conversation**. Choisissez un seul service, puis vérifiez son fonctionnement à la première conversation.
-2. **Écoute et caméra**. Le service local (perception) gère la caméra et entend « Cornelius » même caméra éteinte. S’il est arrêté, relancez Cornelius avec `scripts/start.sh` (`scripts/start.ps1` sous Windows). La raison d’un échec est dans `data/run/logs/perception.err.log`. Bouton « Ouvrir le diagnostic ».
+2. **Écoute et caméra**. Le service local (perception) gère la caméra et entend « Cornelius » même caméra éteinte. S’il s’arrête, Cornelius le relance tout seul. Si l’alerte dure plus d’une minute, relancez Cornelius avec `scripts/start.sh` (`scripts/start.ps1` sous Windows). La raison d’un échec est dans `data/run/logs/perception.err.log`. Bouton « Ouvrir le diagnostic ».
 3. **Caméra choisie**. Elle est facultative pour le mot d’appel ouvert à tous sans reconnaissance par caméra ni vision. Pour les membres, une voix mémorisée peut suffire si la caméra démarre seulement au mot d’appel.
 4. **Miroir ouvert**. Cliquez sur **Activer et ouvrir le miroir** sur cet écran. Pour une tablette ou un mini-PC, dépliez **Utiliser un autre écran** pour trouver l’adresse et la marche à suivre.
 5. **Micro et son du miroir**. Le micro et le son autorisés dans le navigateur du miroir.

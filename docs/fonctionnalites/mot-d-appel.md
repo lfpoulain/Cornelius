@@ -35,7 +35,7 @@ Le modèle a été fabriqué avec [wakeword-generator](https://github.com/lfpoul
 
 Il est aussi possible d’entraîner un modèle compatible avec [la méthode décrite par openWakeWord](https://github.com/dscripka/openWakeWord#training-new-models).
 
-Pour l’utiliser, copiez le fichier obtenu à la place de `models/cornelius.onnx` (votre version apparaît alors dans `git status` tant qu’elle n’est pas validée), ou indiquez son chemin dans la variable `CORNELIUS_WAKE_MODEL` du fichier `.env` (voir [Configuration](../reference/configuration.md)). Relancez ensuite Cornelius.
+Pour l’utiliser, rangez le fichier obtenu dans `models/` sous un autre nom et indiquez son chemin dans la variable `CORNELIUS_WAKE_MODEL` du fichier `.env` (voir [Configuration](../reference/configuration.md)), puis redémarrez Cornelius. Ne remplacez pas `models/cornelius.onnx` : ce fichier suit les mises à jour, et le modifier les bloquerait.
 
 ## Installer l’écoute du mot d’appel
 
@@ -104,7 +104,7 @@ Pour couper toute écoute, choisissez une autre ouverture que « Cornelius », o
 
 ## Quand il ne répond pas
 
-- Le service caméra doit tourner : c’est lui qui entend « Cornelius ». S’il s’arrête, le miroir affiche « Écoute du mot « Cornelius » arrêtée : relancez Cornelius sur cet ordinateur. » (ou « Service caméra arrêté : relancez Cornelius sur cet ordinateur. » quand l’ouverture est réservée aux membres du foyer). Si le modèle manque, il affiche « Mot d’appel indisponible : son modèle n’est pas prêt sur cet ordinateur. ».
+- Le service caméra doit tourner : c’est lui qui entend « Cornelius ». S’il s’arrête, le miroir affiche « Écoute du mot « Cornelius » arrêtée. Si cela dure, redémarrez Cornelius. » (ou « Service caméra arrêté. Si cela dure, redémarrez Cornelius. » quand l’ouverture est réservée aux membres du foyer). Si le modèle manque, il affiche « Mot d’appel indisponible : son modèle n’est pas prêt. ».
 - Si le navigateur perd l’autorisation du micro, le bouton **Activer la voix** réapparaît sur le miroir.
 - La rubrique **Mise en route** indique ce qui manque : modèle absent, prétraitement absent ou modèle illisible.
 - Le modèle est prêt mais « Cornelius » ne réveille pas, ou réveille trop : lancez le [diagnostic du mot d’appel](#le-diagnostic-du-mot-dappel).

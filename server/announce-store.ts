@@ -7,6 +7,7 @@ import {
   type AnnounceUsageView,
 } from '../shared/announce.js';
 import type { VoiceProvider } from '../shared/voice-provider.js';
+import { dayIn } from './voice-usage.js';
 
 /**
  * Annonces vocales : désactivées, 200 caractères au plus. Le compte du mois ne garde que le
@@ -29,15 +30,6 @@ CREATE TABLE IF NOT EXISTS announce_usage_days (
 
 /** Jours gardés : le mois en cours et le précédent suffisent à la carte. */
 const KEEP_DAYS = 70;
-
-function dayIn(ms: number, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(ms));
-}
 
 export class AnnounceRepository {
   constructor(

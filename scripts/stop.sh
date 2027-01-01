@@ -8,6 +8,11 @@ set -euo pipefail
 
 init_dirs
 stopped=()
+# Un service arrêté par son seul processus serait relancé par systemd trois secondes plus tard.
+if managed_by_systemd; then
+  systemctl --user stop cornelius.service cornelius-perception.service 2>/dev/null || true
+  stopped+=("services systemd, qui repartiront au prochain démarrage de l’ordinateur")
+fi
 for name in perception frontend backend; do
   pid="$(read_pid "$name")"
   if service_matches "$pid" "$name" && stop_pid "$pid"; then stopped+=("$name (PID $pid)"); fi
@@ -20,7 +25,9 @@ for name in frontend backend; do
   owner="$(port_owner "$port")"
   if service_matches "$owner" "$name" && stop_pid "$owner"; then stopped+=("port $port (PID $owner)"); fi
 done
-for name in perception image; do
+# Le serveur d’abord, pour qu’il ne relance pas la perception. Après une erreur, il peut attendre
+# avant de repartir, sans écouter aucun port.
+for name in backend perception image; do
   for pid in $(worker_pids "$name"); do
     if stop_pid "$pid"; then stopped+=("$name (PID $pid)"); fi
   done

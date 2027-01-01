@@ -2,6 +2,7 @@ import {
   usesDelegation,
   usesLiveProtocol,
   type VoiceProvider,
+  voiceProviderName,
 } from '../../shared/voice-provider.js';
 import { randomUUID } from 'node:crypto';
 import { clipped, type HomeAssistant } from '../home-assistant.js';
@@ -402,6 +403,8 @@ export class LiveTransport implements SessionTransport {
       /** Localive : attendre la réponse avant de réécouter ; undefined : rien n’est envoyé. */
       waitForReply?: () => boolean | undefined;
       isLocalive?: () => boolean;
+      /** Conversation confiée à un serveur compatible choisi par l’utilisateur, pas à OpenAI. */
+      usesCompatibleServer?: () => boolean;
       onLocaliveDetected?: () => void;
     } = {},
     private readonly now: () => number = Date.now,
@@ -608,10 +611,17 @@ export class LiveTransport implements SessionTransport {
       active.sentMetrics = metrics;
     }
   }
+  /** Service à qui la conversation est confiée, tel que le nomment les messages de panne. */
+  private serviceName(active: ActiveSession): string {
+    const provider = sessionProvider(active);
+    return provider === 'openai' && this.integrations.usesCompatibleServer?.()
+      ? 'votre serveur Live'
+      : voiceProviderName(provider);
+  }
   private connectServerAudio(active: ActiveSession) {
     const gateway = active.gateway;
     if (!gateway?.connect) {
-      queueMicrotask(() => this.controller.close('Clé du fournisseur vocal absente.'));
+      queueMicrotask(() => this.controller.fail('Clé du fournisseur vocal absente.'));
       return;
     }
     this.openMemory(active);
@@ -665,10 +675,8 @@ export class LiveTransport implements SessionTransport {
           if (this.disposed || this.active !== active || active.finalized) return;
           if (active.closing) this.finalize(active);
           else {
-            this.controller.close(
-              active.satelliteId
-                ? 'Session vocale du satellite interrompue.'
-                : 'Session vocale du navigateur interrompue.',
+            this.controller.fail(
+              `Conversation avec ${this.serviceName(active)} interrompue. Réessayez.`,
             );
             this.controller.publish();
           }
@@ -933,7 +941,9 @@ export class LiveTransport implements SessionTransport {
           event: (event) => this.receive(active, event),
           failure: () => {
             if (!this.disposed && this.active === active && !active.finalized) {
-              this.controller.close('Contrôle Live interrompu ; clôture à confirmer.');
+              this.controller.fail(
+                `Liaison avec ${this.serviceName(active)} coupée. Si cela se reproduit, vérifiez le réseau.`,
+              );
               this.controller.publish();
             }
           },
@@ -954,12 +964,14 @@ export class LiveTransport implements SessionTransport {
           !active.remoteId &&
           typeof status === 'number' &&
           [400, 401, 403, 404, 422, 429].includes(status);
-        this.controller.close(
+        const service = this.serviceName(active);
+        this.controller.fail(
           !refused
-            ? 'Connexion Live impossible ; clôture à confirmer. Vérifiez le réseau.'
-            : source === 'localive'
-              ? `Création Live refusée par Localive (${status}). Vérifiez l’adresse du serveur et le jeton s’il en exige un.`
-              : `Création Live refusée par OpenAI (${status}). Vérifiez la clé, le modèle et le quota.`,
+            ? `Connexion à ${service} impossible. Vérifiez le réseau, puis réessayez.`
+            : `Conversation refusée par ${service} (${status}). ` +
+                (service === 'OpenAI'
+                  ? 'Vérifiez la clé, le modèle et le quota.'
+                  : 'Vérifiez l’adresse du serveur et le jeton s’il en exige un.'),
         );
         if (refused) {
           // `controller.close()` vient d’armer le délai de clôture, mais rien de distant n’est
@@ -1052,7 +1064,9 @@ export class LiveTransport implements SessionTransport {
         event: event.type,
         error,
       });
-      this.controller.close('Contrôle Live indisponible.');
+      this.controller.fail(
+        `Liaison avec ${this.serviceName(active)} coupée. Si cela se reproduit, vérifiez le réseau.`,
+      );
       return false;
     }
   }
@@ -1431,10 +1445,15 @@ export class LiveTransport implements SessionTransport {
     if (event.type === 'error' && !cameraContextError) {
       // Une délégation refusée ne rétablit pas les réglages précédents. Éviter de
       // continuer avec des outils incertains après un changement de profil.
-      this.controller.close(
+      // Mistral et xAI : le pont vocal a déjà écrit une phrase claire (clé, accès, crédit).
+      const explained = ['mistral', 'xai'].includes(sessionProvider(active))
+        ? event.error.message
+        : null;
+      this.controller.fail(
         event.error.code === 'responses_validation_failed'
           ? 'Délégation refusée. Vérifiez le modèle et les accès dans Modèle de conversation.'
-          : 'Erreur Live. Vérifiez la configuration avant de réessayer.',
+          : explained ||
+              `Erreur signalée par ${this.serviceName(active)}. Vérifiez la configuration avant de réessayer.`,
       );
       this.controller.publish();
     }
@@ -2141,7 +2160,11 @@ export class LiveTransport implements SessionTransport {
   ) {
     let tool: ToolResult;
     try {
-      tool = await this.integrations.player!.control(args, active.abort.signal);
+      tool = await this.integrations.player!.control(
+        args,
+        active.abort.signal,
+        this.controller.dataProfile() !== null,
+      );
     } catch {
       tool = toolFailure('Lecteur indisponible.');
     }

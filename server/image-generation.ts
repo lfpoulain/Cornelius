@@ -332,7 +332,8 @@ export class ImageGeneration {
   private openaiUnavailable(): string | null {
     if (!this.openai) return 'OpenAI n’est pas relié à ce serveur.';
     if (this.openai.blocked()) return 'Connexions OpenAI bloquées dans l’administration.';
-    if (!this.openai.creator()) return 'Clé OpenAI absente.';
+    if (!this.openai.creator())
+      return 'Clé OpenAI absente : ajoutez-la dans Modules → Génération d’image → Avec OpenAI.';
     return null;
   }
 
@@ -404,7 +405,13 @@ export class ImageGeneration {
       abortListener = () => {
         if (this.pending?.id === id) this.cancel('Génération annulée.');
       };
-      const timer = setTimeout(() => this.cancel('La génération d’image a expiré.'), timeoutMs);
+      const timer = setTimeout(
+        () =>
+          this.cancel(
+            'L’image a pris trop de temps. Le modèle finit peut-être de se charger : redemandez-la dans une minute.',
+          ),
+        timeoutMs,
+      );
       timer.unref();
       this.pending = {
         id,

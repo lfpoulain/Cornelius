@@ -8,6 +8,8 @@ export interface AdminResource<T> {
   /** Vrai dès le premier rendu, jusqu’à la fin de la première lecture. */
   loading: boolean;
   reload: () => Promise<void>;
+  /** Nouvel état rendu par un enregistrement : affiché tel quel, sans relire le serveur. */
+  replace: (data: T) => void;
 }
 
 export function useAdminResource<T>(load: () => Promise<T>): AdminResource<T> {
@@ -29,11 +31,18 @@ export function useAdminResource<T>(load: () => Promise<T>): AdminResource<T> {
       if (id === requestId.current) setLoading(false);
     }
   }, [load]);
+  const replace = useCallback((next: T) => {
+    // Une lecture partie avant l’enregistrement ne doit pas ramener l’état précédent.
+    requestId.current++;
+    setData(next);
+    setError(null);
+    setLoading(false);
+  }, []);
   useEffect(() => {
     void reload();
     return () => {
       requestId.current++;
     };
   }, [reload]);
-  return { data, error, loading, reload };
+  return { data, error, loading, reload, replace };
 }

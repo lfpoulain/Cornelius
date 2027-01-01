@@ -11,6 +11,7 @@ import {
   type HomeAssistantSuggestion,
 } from '../shared/home-assistant-selection.js';
 import { compile } from '../shared/validation.js';
+import { stripAccents } from '../shared/text.js';
 import { strictSchema } from './live/configuration.js';
 import { MISTRAL_LLM_MODEL } from './voice/mistral.js';
 
@@ -54,10 +55,7 @@ for (const group of [
 }
 
 function terms(text: string): string[] {
-  const raw = text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
+  const raw = stripAccents(text.toLowerCase())
     .replace(/œ/g, 'oe')
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\bsalles? (?:d |de )?(?:eau|bains?)\b/g, 'sdb')

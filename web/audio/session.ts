@@ -1,8 +1,9 @@
 import type { Scope } from '../../shared/types';
-import { request } from '../api';
+import { request, webSocketUrl } from '../api';
 import { reportDiagnostic, reportMeasure } from '../diagnostics';
 import { takeAudioConnection } from './connection';
-import { audioPreferences } from './preferences';
+import { meterLevel } from './level';
+import { chooseSpeaker } from './preferences';
 
 export interface AudioLevels {
   input: number;
@@ -52,14 +53,7 @@ export function createAudioSession(
   const { peer, events } = connection;
   measure('audio_preparation_reutilisee', prewarmed ? 1 : 0);
   connection.onOverflow(() =>
-    report(
-      'warn',
-      new Error(
-        advancedBuffer
-          ? 'Tampon audio local de seize secondes dépassé.'
-          : 'Tampon audio local de huit secondes dépassé.',
-      ),
-    ),
+    report('warn', new Error('Tampon audio local de seize secondes dépassé.')),
   );
   const audio = new Audio();
   audio.autoplay = false;
@@ -250,15 +244,12 @@ export function createAudioSession(
       advancedBuffer && openedAt !== null
         ? 1 + Math.max(0, (Date.now() - openedAt) / 1000)
         : undefined;
-    if (advancedBuffer) connection.triggerAudio(true, lookbackSeconds);
+    if (advancedBuffer) connection.triggerAudio(lookbackSeconds);
     const source = context.createMediaStreamSource(stream);
     sources.push(source);
     source.connect(inputMeter);
     pcm = new WebSocket(
-      (location.protocol === 'https:' ? 'wss://' : 'ws://') +
-        location.host +
-        '/audio?interactionId=' +
-        encodeURIComponent(scope.interactionId!),
+      webSocketUrl('/audio?interactionId=' + encodeURIComponent(scope.interactionId!)),
     );
     pcm.onopen = () =>
       reportDiagnostic(
@@ -297,10 +288,7 @@ export function createAudioSession(
       stage = 'activation de la sortie audio';
       await resumeOnGesture();
       if (disposed || closing) return;
-      const { speaker } = audioPreferences();
-      // Une sortie choisie mais refusée garde la sortie par défaut au lieu d’échouer.
-      if (speaker && 'setSinkId' in audio)
-        void audio.setSinkId(speaker).catch((error: unknown) => report('warn', error));
+      chooseSpeaker(audio, (error) => report('warn', error));
       stage = 'autorisation du microphone';
       const captured = capture();
       void captured.catch(fail);
@@ -325,13 +313,6 @@ export function createAudioSession(
     }
   }
   void start();
-  function rms(meter: AnalyserNode, buffer: Float32Array<ArrayBuffer>) {
-    meter.getFloatTimeDomainData(buffer);
-    return Math.min(
-      1,
-      Math.sqrt(buffer.reduce((sum, value) => sum + value * value, 0) / buffer.length) * 5,
-    );
-  }
   return {
     silence,
     /** Le serveur annonce l’écoute : la session Live a démarré, le tampon avancé peut être rejoué. */
@@ -356,7 +337,10 @@ export function createAudioSession(
     levels(): AudioLevels {
       return disposed || closing || !enabled
         ? { input: 0, output: 0 }
-        : { input: rms(inputMeter, inputSamples), output: rms(outputMeter, outputSamples) };
+        : {
+            input: meterLevel(inputMeter, inputSamples),
+            output: meterLevel(outputMeter, outputSamples),
+          };
     },
     dispose() {
       if (disposed) return;

@@ -126,14 +126,41 @@ test('des réglages différents s’enchaînent dans l’ordre, même après un 
   assert.equal(await first, false);
   assert.equal(await second, true);
   assert.deepEqual(order, ['accueil', 'son']);
+  // L’erreur du premier reste affichée : seul un nouveau geste l’efface, pas le suivant de la file.
   assert.deepEqual(events, [
+    'start',
     'occupé',
     'start',
     'erreur refus',
-    'start',
     'ok Son enregistré.',
     'libre',
   ]);
+});
+
+test('un travail long demandé à part ne fait attendre aucun enregistrement', async () => {
+  const { run, events } = queue();
+  const server = deferred();
+  let searches = 0;
+  const search = () =>
+    run(
+      'Recherche terminée.',
+      async () => {
+        searches++;
+        await server.promise;
+      },
+      { apart: true },
+    );
+  const first = search();
+  assert.equal(await search(), false, 'un double clic ne lance pas deux recherches');
+  assert.equal(await run('Accueil enregistré.', async () => {}), true);
+  assert.equal(events.includes('ok Recherche terminée.'), false, 'la recherche dure encore');
+  server.resolve();
+  assert.equal(await first, true);
+  assert.equal(searches, 1);
+  // Finie, elle peut être relancée.
+  assert.equal(await search(), true);
+  assert.equal(searches, 2);
+  assert.equal(events.at(-1), 'ok Recherche terminée.');
 });
 
 test('une clé explicite sépare deux réglages qui partagent un libellé', async () => {
@@ -172,7 +199,7 @@ test('une erreur reprise par l’appelant ne s’affiche pas en plus en bas à d
   );
   assert.equal(ok, false);
   assert.deepEqual(shown, ['Error: Home Assistant ne répond pas.']);
-  assert.deepEqual(events, ['occupé', 'start', 'libre']);
+  assert.deepEqual(events, ['start', 'occupé', 'libre']);
   // Sans onError, l’erreur passe toujours par le message commun.
   await run('Autre.', async () => {
     throw new Error('refus');

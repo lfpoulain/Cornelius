@@ -49,6 +49,8 @@ interface Current {
   speaker: PlayerSpeaker | null;
   /** Volume à rétablir, ou lecture de ce volume encore en cours. */
   ducked: number | symbol | null;
+  /** Volume propre à l’enceinte, sur 10 : celui du miroir ne bouge pas avec elle. */
+  volume: number | null;
 }
 
 /** Enceinte de Home Assistant choisie pour une lecture. */
@@ -149,7 +151,7 @@ export class Player {
       kind: current.request.kind,
       format: isHlsAddress(current.request.url) ? 'hls' : 'direct',
       status: current.status,
-      volume: this.volume,
+      volume: current.volume ?? this.volume,
       room: current.speaker?.room ?? null,
     };
   }
@@ -186,6 +188,7 @@ export class Player {
       waiters: [],
       speaker: null,
       ducked: null,
+      volume: null,
     };
     this.current = current;
     this.last = request;
@@ -253,8 +256,11 @@ export class Player {
         return toolFailure(problem, 'forbidden');
       }
     }
-    if (this.current)
-      this.finish('nouvelle lecture', this.current.speaker?.entityId === speaker.entityId);
+    // La même enceinte enchaîne : si la voix l’a baissée, son volume d’avant reste à rendre.
+    const previous = this.current;
+    const same = previous?.speaker?.entityId === speaker.entityId;
+    const ducked = same && typeof previous!.ducked === 'number' ? previous!.ducked : null;
+    if (previous) this.finish('nouvelle lecture', same);
     const current: Current = {
       id: randomUUID(),
       request,
@@ -262,7 +268,8 @@ export class Player {
       startedAt: this.now(),
       waiters: [],
       speaker,
-      ducked: null,
+      ducked,
+      volume: same ? previous!.volume : null,
     };
     this.current = current;
     this.last = request;
@@ -286,10 +293,15 @@ export class Player {
       return toolFailure('Lecture remplacée avant d’avoir commencé.', 'cancelled');
     if (outcome.ok) {
       current.status = 'playing';
-      if (outcome.volume !== null) this.volume = Math.round(outcome.volume * PLAYER_VOLUME_MAX);
+      const level = typeof current.ducked === 'number' ? current.ducked : outcome.volume;
+      if (level !== null) current.volume = Math.round(level * PLAYER_VOLUME_MAX);
       this.changed();
       return toolResult('succeeded', `${request.title} joue ${where}.`, {
-        result: { title: request.title, room: speaker.room, volume: this.volume },
+        result: {
+          title: request.title,
+          room: speaker.room,
+          volume: current.volume ?? this.volume,
+        },
       });
     }
     if (outcome.uncertain) {
@@ -304,6 +316,7 @@ export class Player {
       );
     }
     this.finish('erreur', true);
+    this.restoreVolume(current);
     return toolFailure(
       `${request.title} ne peut pas être lu ${where} : ${outcome.message}`,
       'unavailable',
@@ -348,8 +361,18 @@ export class Player {
     const current = this.current;
     if (current?.speaker?.entityId !== entityId) return;
     current.ducked = null;
-    this.volume = Math.round(level * PLAYER_VOLUME_MAX);
+    current.volume = Math.round(level * PLAYER_VOLUME_MAX);
     this.changed();
+  }
+
+  /** Rend à une enceinte arrêtée pendant une conversation le volume d’avant la baisse. */
+  private restoreVolume(current: Current): void {
+    const level = current.ducked;
+    current.ducked = null;
+    if (!current.speaker || typeof level !== 'number') return;
+    void this.options.remote
+      ?.media(current.speaker.entityId, { type: 'volume', level }, AbortSignal.timeout(6_000))
+      .catch(() => undefined);
   }
 
   private async applyDuck(active: boolean): Promise<void> {
@@ -430,7 +453,8 @@ export class Player {
     if (current.speaker && !keepSpeaker && this.options.remote)
       void this.options.remote
         .media(current.speaker.entityId, { type: 'stop' }, AbortSignal.timeout(6_000))
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .then(() => this.restoreVolume(current));
     this.settle(current, { error: 'Lecture interrompue.' });
     this.options.logs?.write('info', 'player', 'Lecture arrêtée', {
       addonId: current.request.addonId,
@@ -441,12 +465,13 @@ export class Player {
   }
 
   /** Outil commun `player__control`, sur le miroir, quel que soit le module qui joue. */
-  async control(args: unknown, signal?: AbortSignal): Promise<ToolResult> {
+  async control(args: unknown, signal?: AbortSignal, recognized = true): Promise<ToolResult> {
     const input = args && typeof args === 'object' ? (args as Record<string, unknown>) : {};
     const action = input.action;
     if (action === 'stop') {
-      const title = this.current?.request.title;
-      const speaker = this.current?.speaker;
+      const stopping = this.current;
+      const title = stopping?.request.title;
+      const speaker = stopping?.speaker;
       if (speaker && this.options.remote) {
         // Arrêt confirmé par l’état relu de l’enceinte, comme une commande.
         this.finish('voix', true);
@@ -455,8 +480,10 @@ export class Player {
           { type: 'stop' },
           signal ?? AbortSignal.timeout(6_000),
         );
+        // Après l’arrêt : rendu plus tôt, le volume ferait entendre un éclat.
+        this.restoreVolume(stopping);
         return outcome.ok
-          ? toolResult('succeeded', `${title} est arrêté ${`dans la pièce « ${speaker.room} »`}.`)
+          ? toolResult('succeeded', `${title} est arrêté dans la pièce « ${speaker.room} ».`)
           : toolResult('unknown', `Arrêt demandé à l’enceinte : ${outcome.message}`);
       }
       if (!this.stop('voix')) return toolResult('succeeded', 'Rien ne joue sur le miroir.');
@@ -465,7 +492,7 @@ export class Player {
     if (action === 'resume') {
       if (this.current)
         return toolResult('succeeded', `${this.current.request.title} joue déjà.`, {
-          result: { volume: this.volume },
+          result: { volume: this.current.volume ?? this.volume },
         });
       if (!this.last) return toolFailure('Rien à reprendre : aucune lecture récente.', 'not_found');
       // Une source désactivée ou supprimée depuis ne rejoue pas son dernier flux.
@@ -476,33 +503,37 @@ export class Player {
           'not_found',
         );
       }
-      return this.play(this.last, signal, this.lastSpeaker);
+      return this.play(this.last, signal, this.lastSpeaker, recognized);
     }
     if (action === 'volume') {
       const level = input.level;
       const change = input.change;
+      const speaker = this.current?.speaker;
+      const from = this.current?.volume ?? this.volume;
       let next: number;
       if (Number.isInteger(level) && (level as number) >= 0 && (level as number) <= 10)
         next = level as number;
       else if (change === 'louder' || change === 'quieter')
-        next = this.volume + (change === 'louder' ? PLAYER_VOLUME_STEP : -PLAYER_VOLUME_STEP);
+        next = from + (change === 'louder' ? PLAYER_VOLUME_STEP : -PLAYER_VOLUME_STEP);
       else
         return toolFailure(
           'Volume : un niveau de 0 à 10, ou plus fort ou moins fort.',
           'invalid_params',
         );
       const volume = Math.min(PLAYER_VOLUME_MAX, Math.max(0, next));
-      const speaker = this.current?.speaker;
       if (speaker && this.options.remote) {
         const outcome = await this.options.remote.media(
           speaker.entityId,
           { type: 'volume', level: volume / PLAYER_VOLUME_MAX },
           signal ?? AbortSignal.timeout(6_000),
+          recognized,
         );
         if (!outcome.ok)
-          return toolResult('unknown', `Volume demandé à l’enceinte : ${outcome.message}`, {
-            result: { volume },
-          });
+          return outcome.uncertain
+            ? toolResult('unknown', `Volume demandé à l’enceinte : ${outcome.message}`, {
+                result: { volume },
+              })
+            : toolFailure(`Volume inchangé : ${outcome.message}`, 'unavailable');
         this.speakerVolumeChanged(speaker.entityId, outcome.volume ?? volume / PLAYER_VOLUME_MAX);
         return toolResult('succeeded', `Volume ${speaker.room} : ${volume} sur 10.`, {
           result: { volume, room: speaker.room },

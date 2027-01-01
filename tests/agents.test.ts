@@ -321,6 +321,23 @@ test('Hermes : un échec distant confirmé est notifiable, une panne de suivi ne
   assert.equal(f.agents.pendingDelivery(f.alice.id), null);
 });
 
+test('Hermes : une tâche qu’il ne connaît plus est close, pas redemandée pour toujours', async (t) => {
+  let now = Date.now();
+  const f = await fixture(t, () => now),
+    { id } = await f.start();
+  f.fake.runs.clear();
+  await f.agents.refreshAdmin(f.alice.id);
+  assert.equal(f.repo.find(id)!.status, 'interrupted');
+  const calls = f.fake.calls.length;
+  for (let second = 0; second < 5; second++) {
+    now += 3000;
+    f.agents.tick();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(f.fake.calls.length, calls);
+  assert.match(f.agents.pendingDelivery(f.alice.id)!.error!, /ne garde plus cette tâche/u);
+});
+
 test('Hermes : redirections refusées et absence de secret dans les erreurs', async (t) => {
   const f = await fixture(t);
   f.fake.options.redirect = true;

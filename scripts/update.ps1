@@ -40,24 +40,45 @@ function Stop-Update([string]$Message) {
   exit 1
 }
 
+# Sous Windows PowerShell 5.1, le moindre avertissement de git sur sa sortie d'erreur interrompt
+# un script en mode Stop, même quand git a réussi. Seul son code de sortie compte.
 function Invoke-Git {
-  $output = & git @args 2>&1
+  $ErrorActionPreference = 'Continue'
+  $output = & git @args 2>&1 | ForEach-Object { "$_" }
   if ($LASTEXITCODE -ne 0) { throw (($output | Out-String).Trim()) }
   return (($output | Out-String).Trim())
 }
 
 function Test-Git {
+  $ErrorActionPreference = 'Continue'
   & git @args 2>&1 | Out-Null
   return ($LASTEXITCODE -eq 0)
 }
 
-# Sous Windows PowerShell 5.1, même un avertissement redirigé de pip interrompt un
-# script en mode Stop. Le code de sortie suffit à repérer les options déjà installées.
+# De même pour pip. Le code de sortie suffit à repérer les options déjà installées.
 function Test-CorneliusPackage {
   param([string[]]$Names)
   $ErrorActionPreference = 'Continue'
   & $python -m pip show --quiet @Names 2>&1 | Out-Null
   return $LASTEXITCODE -eq 0
+}
+
+# npm ci efface node_modules avant de télécharger : une coupure d'Internet laisserait Cornelius
+# sans dépendances, ancienne version comprise. L'ancien dossier attend à côté.
+$modules = Join-Path $Root 'node_modules'
+$savedModules = Join-Path $RunDir 'node_modules.avant'
+# rd plutôt que Remove-Item : certains chemins de node_modules dépassent 260 caractères.
+function Remove-Modules([string]$Path) {
+  if (Test-Path -LiteralPath $Path) { & cmd.exe /c rd /s /q "$Path" }
+  if (Test-Path -LiteralPath $Path) { throw "Suppression de $Path impossible." }
+}
+function Restore-Modules {
+  if (-not (Test-Path -LiteralPath $savedModules)) { return }
+  Remove-Modules $modules
+  Move-Item -LiteralPath $savedModules -Destination $modules
+  # Git vient de réécrire package-lock.json : plus ancien, ce repère les ferait croire périmées.
+  $marker = Join-Path $modules '.package-lock.json'
+  if (Test-Path -LiteralPath $marker) { (Get-Item -LiteralPath $marker -Force).LastWriteTime = Get-Date }
 }
 
 Push-Location $Root
@@ -67,8 +88,10 @@ try {
     Stop-Update "Ce dossier n'est pas un dépôt git : réinstallez avec git clone."
   }
   $script:old = Invoke-Git rev-parse HEAD
-  if (Invoke-Git status --porcelain --untracked-files=no) {
-    Stop-Update 'Des fichiers de Cornelius ont été modifiés à la main : mise à jour annulée (git status).'
+  $modified = Invoke-Git diff HEAD --name-only
+  if ($modified) {
+    $names = ($modified -split "`r?`n" | Select-Object -First 5) -join ' '
+    Stop-Update "Des fichiers de Cornelius ont été modifiés à la main : mise à jour annulée ($names)."
   }
   try { Invoke-Git fetch --quiet --tags --force origin | Out-Null } catch { Stop-Update 'Dépôt de Cornelius injoignable.' }
   $branch = ''
@@ -109,6 +132,10 @@ try {
     & (Join-Path $PSScriptRoot 'stop.ps1')
     if ($branch) { Invoke-Git merge --ff-only --quiet $Target | Out-Null } else { Invoke-Git checkout --quiet --detach $Target | Out-Null }
     $advanced = $true
+    if (($changed -contains 'package-lock.json') -and (Test-Path -LiteralPath $modules)) {
+      Remove-Modules $savedModules
+      Move-Item -LiteralPath $modules -Destination $savedModules
+    }
     $python = Join-Path $Root '.venv\Scripts\python.exe'
     if ((Test-Path -LiteralPath $python) -and ($changed -contains 'perception/requirements.txt')) {
       Write-Host 'Dépendances Python modifiées : installation…'
@@ -148,12 +175,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Le redémarrage a échoué (code $LASTEXITCODE)." }
     Write-UpdateResult $true "Cornelius $version installé." $script:old $Target
     Write-Host 'Mise à jour terminée.'
+    try { Remove-Modules $savedModules } catch { Write-Host "Anciennes dépendances à effacer : $savedModules" }
   } catch {
     Write-Host "Échec : $($_.Exception.Message)"
     if ($advanced) {
       Write-Host 'Retour au commit de départ…'
       if ($branch) { & git reset --keep --quiet $script:old } else { & git checkout --quiet --detach $script:old }
       if ($LASTEXITCODE -ne 0) { Stop-Update "Retour au commit $script:old impossible. Vérifiez git status." }
+      try { Restore-Modules } catch { Stop-Update "Dépendances précédentes non restaurées : lancez npm ci, puis scripts\start.ps1." }
     }
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restart -Build
     if ($LASTEXITCODE -ne 0) { Stop-Update 'Code précédent conservé, mais redémarrage impossible. Consultez data\run\logs\.' }

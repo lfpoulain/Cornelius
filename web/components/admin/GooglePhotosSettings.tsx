@@ -15,7 +15,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../ui
 import { ResourceState, SaveBar } from './shared';
 import { useAdminResource } from './useAdminResource';
 import type { RunAction } from './types';
-import { plural } from './format';
+import { formatWhen, plural } from './format';
 
 function MissingPreview({ label, description }: { label: string; description: string }) {
   return (
@@ -72,7 +72,9 @@ export function GooglePhotosSettings({
   useEffect(() => onSourceChange?.(draft.source), [draft.source, onSourceChange]);
   useEffect(() => {
     if (busy || dirty) return;
-    const timer = setInterval(() => void resource.reload(), 30000);
+    const timer = setInterval(() => {
+      if (!document.hidden) void resource.reload();
+    }, 30_000);
     return () => clearInterval(timer);
   }, [busy, dirty, resource.reload]);
   const change = (changes: Partial<Settings>) => {
@@ -245,8 +247,7 @@ export function GooglePhotosSettings({
                   )}
                   {view.lastCheckedAt !== null && (
                     <p className="text-xs text-muted-foreground">
-                      Dernière vérification : {new Date(view.lastCheckedAt).toLocaleString('fr-FR')}
-                      .
+                      Dernière vérification : {formatWhen(view.lastCheckedAt)}.
                     </p>
                   )}
                 </div>

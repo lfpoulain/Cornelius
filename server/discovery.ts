@@ -1,3 +1,4 @@
+import type { EventEmitter } from 'node:events';
 import { hostname } from 'node:os';
 import { Bonjour } from 'bonjour-service';
 import { localAddresses } from './network.js';
@@ -33,12 +34,20 @@ export function announceSatellites(options: {
   port: number;
   keyFingerprint: string | null;
   onError?: (error: unknown) => void;
+  /** Adresses où s’annoncer ; celles de la machine par défaut. */
+  addresses?: () => string[];
 }): () => Promise<void> {
   let publishers = new Map<string, Bonjour>();
   const publish = (address: string) => {
     const bonjour = new Bonjour(
       mdnsSocketOptions(address) as ConstructorParameters<typeof Bonjour>[0],
       (error: unknown) => options.onError?.(error),
+    );
+    // Port 5353 pris, adresse listée mais pas encore utilisable (VPN, Wi-Fi qui revient) :
+    // multicast-dns le signale par un événement que Bonjour n’écoute pas, et qui arrêterait le
+    // serveur. Sans cette annonce, seule la découverte automatique des satellites manque.
+    (bonjour as unknown as { server: { mdns: EventEmitter } }).server.mdns.on('error', (error) =>
+      options.onError?.(error),
     );
     bonjour.publish({
       name: 'Cornelius ' + hostname(),
@@ -63,7 +72,7 @@ export function announceSatellites(options: {
       }),
     );
   const refresh = () => {
-    const addresses = new Set(localAddresses());
+    const addresses = new Set((options.addresses ?? localAddresses)());
     const next = new Map<string, Bonjour>();
     for (const [address, bonjour] of publishers)
       if (addresses.has(address)) next.set(address, bonjour);

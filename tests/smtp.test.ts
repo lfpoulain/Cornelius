@@ -151,6 +151,18 @@ test('destinataire refusé, message trop lourd, serveur muet', async (t) => {
   );
 });
 
+test('STARTTLS sans suite : le délai total rend la main', async (t) => {
+  const { smtp, server } = await serve(t, { security: 'starttls', stallTls: true });
+  await assert.rejects(
+    verifySmtp(server, { timeoutMs: 200 }),
+    (error: SmtpError) => error.code === 'timeout',
+  );
+  assert.equal(
+    smtp.commands.some((line) => line.startsWith('AUTH')),
+    false,
+  );
+});
+
 test('connexion coupée après le message : envoi incertain, à ne pas répéter', async (t) => {
   const { server } = await serve(t, { security: 'tls', dropAfterData: true });
   await assert.rejects(sendMail(server, message), (error: SmtpError) => error.uncertain);

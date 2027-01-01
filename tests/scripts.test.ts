@@ -144,6 +144,14 @@ test(
     $proc.CommandLine = 'node --env-file-if-exists=.env --import tsx server/index.ts'
     if (Test-CorneliusCommand -Process $proc -Name backend) { exit 4 }
     if (-not (Test-CorneliusCommand -Process $proc -Name backend -Tracked)) { exit 5 }
+    # Après une erreur, le serveur attend parfois avant de repartir, sans port ouvert : sa
+    # commande suffit à l'arrêter.
+    $proc = @{Name='node.exe'; ProcessId=12; CommandLine=('node --import tsx "' + $Root + '\server\index.ts"')}
+    function Get-CimInstance { param($Class, $Filter) $script:filter = $Filter; $proc }
+    if (@(Get-CorneliusWorkerPids -Name backend) -ne 12) { exit 11 }
+    if ($script:filter -ne "Name = 'node.exe'") { exit 12 }
+    if (@(Get-CorneliusWorkerPids -Name perception).Count -ne 0) { exit 13 }
+    if ($script:filter -ne "Name = 'python.exe'") { exit 14 }
     $proc.Name = 'python.exe'
     $proc.CommandLine = 'python "' + $Root + '\perception\worker.py"'
     if (-not (Test-CorneliusCommand -Process $proc -Name perception)) { exit 6 }
@@ -194,6 +202,61 @@ test(
     const result = JSON.parse(readFileSync(join(root, 'data/run/update-result.json'), 'utf8'));
     assert.equal(result.ok, true);
     assert.equal(result.to, 'stable');
+  },
+);
+
+test(
+  'Windows : une mise à jour qui échoue rend la version et les dépendances d’avant',
+  { skip: process.platform !== 'win32' },
+  (t) => {
+    const root = installation(t);
+    const origin = join(root, 'origine');
+    const app = join(root, 'Cornelius de Zoé');
+    const git = (cwd: string, ...args: string[]) => {
+      const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.test'];
+      const run = spawnSync('git', [...identity, ...args], { cwd, encoding: 'utf8' });
+      assert.equal(run.status, 0, run.stderr);
+      return run.stdout.trim();
+    };
+    const publish = (version: string) => {
+      writeFileSync(join(origin, 'package.json'), JSON.stringify({ version }));
+      writeFileSync(join(origin, 'package-lock.json'), version);
+      git(origin, 'add', '.');
+      git(origin, 'commit', '--quiet', '-m', version);
+      git(origin, 'tag', 'v' + version);
+      return git(origin, 'rev-parse', 'HEAD');
+    };
+    mkdirSync(join(origin, 'scripts'), { recursive: true });
+    git(origin, 'init', '--quiet', '--initial-branch=main');
+    for (const name of ['lib.ps1', 'update.ps1'])
+      writeFileSync(join(origin, 'scripts', name), readFileSync(join(scripts, name)));
+    writeFileSync(join(origin, 'scripts', 'stop.ps1'), '');
+    // Comme restart.ps1 sans Internet : npm ci ne remet rien, donc rien ne démarre.
+    writeFileSync(
+      join(origin, 'scripts', 'restart.ps1'),
+      'if (Test-Path ./node_modules/version) { exit 0 }\r\nexit 1\r\n',
+    );
+    const before = publish('1.0.0');
+    git(root, 'clone', '--quiet', origin, app);
+    mkdirSync(join(app, 'node_modules'));
+    writeFileSync(join(app, 'node_modules', 'version'), 'ancien');
+    writeFileSync(join(app, 'node_modules', '.package-lock.json'), '{}');
+    publish('1.1.0');
+    const launch = spawnSync(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/update.ps1'],
+      { cwd: app, encoding: 'utf8' },
+    );
+    assert.equal(launch.status, 1, launch.stderr + launch.stdout);
+    const result = JSON.parse(readFileSync(join(app, 'data/run/update-result.json'), 'utf8'));
+    assert.equal(result.ok, false);
+    assert.match(result.message, /revenu à la version précédente/u);
+    assert.equal(git(app, 'rev-parse', 'HEAD'), before);
+    assert.equal(readFileSync(join(app, 'node_modules', 'version'), 'utf8'), 'ancien');
+    assert.deepEqual(
+      readdirSync(join(app, 'data', 'run')).filter((name) => name.startsWith('node_modules')),
+      [],
+    );
   },
 );
 

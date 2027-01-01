@@ -6,7 +6,14 @@ import { ResourceState, SaveBar } from '../web/components/admin/shared.js';
 import type { AdminResource } from '../web/components/admin/useAdminResource.js';
 
 function resource<T>(partial: Partial<AdminResource<T>>): AdminResource<T> {
-  return { data: null, error: null, loading: false, reload: async () => {}, ...partial };
+  return {
+    data: null,
+    error: null,
+    loading: false,
+    reload: async () => {},
+    replace: () => {},
+    ...partial,
+  };
 }
 
 function state<T>(

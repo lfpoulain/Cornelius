@@ -3,7 +3,6 @@ import {
   ALARM_LABEL_MAX,
   ALARM_RING_MINUTES_MAX,
   ALARM_RING_MINUTES_MIN,
-  ALARM_SNOOZE_MS,
   ALARM_SOUNDS,
   TIMER_MAX_MS,
   type AlarmRequest,
@@ -55,6 +54,8 @@ export function registerAlarms(
     alarms: Alarms;
     profiles: ProfileRepository;
     requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<void>;
+    /** La page du miroir, celle qui sonne. */
+    kiosk(request: FastifyRequest, reply: FastifyReply): Promise<void>;
     /** Les réglages ont changé : les outils vocaux aussi, peut-être. */
     onSettingsChanged?(): void;
   },
@@ -106,17 +107,10 @@ export function registerAlarms(
     },
   );
 
-  app.post<{ Params: { id: string } }>(
-    '/api/admin/alarms/:id/snooze',
-    admin,
-    async (request, reply) => {
-      if (!alarms.get(request.params.id))
-        return reply.code(404).send({ error: 'Échéance inconnue.' });
-      if (!alarms.snooze(request.params.id, ALARM_SNOOZE_MS))
-        return reply.code(409).send({ error: 'Cette échéance ne sonne pas.' });
-      return alarms.view();
-    },
-  );
+  // « Arrêter », touché sur le miroir : sans Internet ou sans micro, la voix ne suffit pas.
+  app.post('/api/alarms/stop', { preHandler: services.kiosk }, async () => ({
+    stopped: alarms.stopOn('mirror'),
+  }));
 
   app.delete<{ Params: { id: string } }>('/api/admin/alarms/:id', admin, async (request, reply) => {
     if (!alarms.remove(request.params.id))

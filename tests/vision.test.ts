@@ -16,6 +16,7 @@ type VisionCommand = {
   model?: string;
   device?: string;
   question?: string;
+  reload?: boolean;
 };
 type LiveEvent = ConnectClientEvent & { content?: string; delegation_id?: string | null };
 
@@ -321,6 +322,19 @@ test('le modèle unique LFM3 est publié et rechargé par le worker après insta
   assert.deepEqual(model, { type: 'vision_model', model: '2b', device: 'auto', reload: true });
   f.vision.receive({ type: 'vision_status', status: 'ready', detail: null, provider: 'CPU' });
   assert.equal(f.vision.snapshot().model, 'ready');
+});
+
+test('désactiver la vision libère le modèle déjà chargé, sans en recharger un', (t) => {
+  const f = fixture(t, 'scene', { idle: true });
+  f.commands.length = 0;
+  f.vision.setMode('off');
+  assert.deepEqual(
+    f.commands.map((event) => [event.type, event.reload]),
+    [
+      ['vision_cancel', undefined],
+      ['vision_model', true],
+    ],
+  );
 });
 
 test('le calcul vision est automatique par défaut, persisté et propagé au worker', (t) => {

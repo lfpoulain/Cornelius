@@ -16,11 +16,12 @@ import {
 } from '../../../shared/screensaver';
 import { cameraWatchesInStandby, currentOpening, type Opening } from '../../../shared/opening';
 import type { MirrorState } from '../../../shared/types';
-import { api } from '../../api';
+import { api, errorMessage, RequestTimeoutError } from '../../api';
 import type { RunAction } from './types';
 import { plural } from './format';
 import { ConfirmAction, Fold, ResourceState } from './shared';
 import { useAdminResource } from './useAdminResource';
+import { useRequested } from './useRequested';
 import { Button } from '../ui/button';
 import { Label } from '../ui/label';
 import { Switch } from '../ui/switch';
@@ -115,19 +116,6 @@ function openingWake(opening: Opening): string {
       : `Réglé sur la présence : l’image part dès qu’une personne${who} se présente.`;
 }
 
-/** Réglages comparables d’un coup d’œil, quel que soit l’ordre de leurs champs. */
-function settingsKey(settings: Settings): string {
-  return JSON.stringify([
-    settings.enabled,
-    settings.intervalMs,
-    settings.returnDelayMs,
-    settings.transition,
-    settings.wake,
-    settings.durationMs,
-    settings.fit,
-  ]);
-}
-
 /** Écran de veille : activation et rythme, puis les images proposées au miroir. */
 export function ScreensaverSettings({ state, run }: { state: MirrorState; run: RunAction }) {
   const [source, setSource] = useState<'local' | 'google-photos'>('local');
@@ -142,14 +130,7 @@ export function ScreensaverSettings({ state, run }: { state: MirrorState; run: R
         fit: state.screensaver.fit,
       }
     : DEFAULT_SCREENSAVER;
-  // Derniers réglages demandés, affichés tant que le serveur ne les a pas confirmés : un second
-  // choix rapide part de ceux-ci, sinon il renverrait l’ancienne valeur du premier.
-  const [requested, setRequested] = useState<Settings | null>(null);
-  const confirmedKey = settingsKey(confirmed);
-  useEffect(() => {
-    setRequested((value) => (value && settingsKey(value) === confirmedKey ? null : value));
-  }, [confirmedKey]);
-  const saved = requested ?? confirmed;
+  const [saved, request] = useRequested(confirmed);
   const opening = currentOpening(state);
   const cameraWatching = cameraWatchesInStandby(opening);
   const wakeChoice =
@@ -166,16 +147,11 @@ export function ScreensaverSettings({ state, run }: { state: MirrorState; run: R
       description: openingWake(opening),
     },
   ];
-  const save = async (label: string, changes: Partial<Settings>) => {
+  const save = (label: string, changes: Partial<Settings>) => {
     const next = { ...saved, ...changes };
-    setRequested(next);
-    const ok = await run(label, () => api.screensaverSettings(next), {
-      key: 'screensaver',
-      payload: next,
-    });
-    // Refusé : l’affichage revient à ce que le serveur a gardé.
-    if (!ok) setRequested((current) => (current === next ? null : current));
-    return ok;
+    return request(next, () =>
+      run(label, () => api.screensaverSettings(next), { key: 'screensaver', payload: next }),
+    );
   };
   const imageCount = state.screensaver?.imageCount ?? 0;
   return (
@@ -393,6 +369,8 @@ function ScreensaverImages({ run, fallback }: { run: RunAction; fallback: boolea
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = useState<ImageFilter>('all');
   const [confirming, setConfirming] = useState(false);
+  /** « Envoi 2 / 5… » pendant l’envoi de photos, sinon null. */
+  const [uploading, setUploading] = useState<string | null>(null);
   // Une image retirée ailleurs (autre onglet) quitte aussi la sélection.
   useEffect(() => {
     if (!data) return;
@@ -427,18 +405,39 @@ function ScreensaverImages({ run, fallback }: { run: RunAction; fallback: boolea
     return () => clearInterval(timer);
   }, [downloading, reload]);
 
+  /** Photos envoyées une par une : une photo refusée est nommée, les autres sont gardées. */
   const upload = (files: File[]) => {
-    const tooBig = files.find((file) => file.size > SCREENSAVER_IMAGE_MAX_BYTES);
     void run(
       files.length > 1 ? `${files.length} images ajoutées.` : 'Image ajoutée.',
       async () => {
-        if (tooBig)
+        const refused: string[] = [];
+        try {
+          for (const [index, file] of files.entries()) {
+            setUploading(`Envoi ${index + 1} / ${files.length}…`);
+            try {
+              if (file.size > SCREENSAVER_IMAGE_MAX_BYTES)
+                throw new Error(`plus de ${SCREENSAVER_IMAGE_MAX_BYTES / 1024 / 1024} Mo.`);
+              await api.addScreensaverImage(file);
+            } catch (failure) {
+              // Serveur injoignable : inutile d’essayer les suivantes.
+              if (failure instanceof TypeError || failure instanceof RequestTimeoutError)
+                throw failure;
+              refused.push(`« ${file.name} » : ${errorMessage(failure)}`);
+            }
+          }
+        } finally {
+          setUploading(null);
+        }
+        if (refused.length)
           throw new Error(
-            `« ${tooBig.name} » dépasse ${SCREENSAVER_IMAGE_MAX_BYTES / 1024 / 1024} Mo.`,
+            (refused.length === files.length
+              ? 'Aucune photo ajoutée. '
+              : `${plural(files.length - refused.length, 'photo ajoutée', 'photos ajoutées')}, ${refused.length} refusée${refused.length > 1 ? 's' : ''}. `) +
+              refused.slice(0, 3).join(' ') +
+              (refused.length > 3 ? ' …' : ''),
           );
-        for (const file of files) await api.addScreensaverImage(file);
       },
-      { key: 'screensaver-upload' },
+      { key: 'screensaver-upload', apart: true },
     ).finally(() => void reload());
   };
   const collection = data?.collection;
@@ -455,9 +454,9 @@ function ScreensaverImages({ run, fallback }: { run: RunAction; fallback: boolea
       <CardContent className="space-y-4">
         <ImagesFold fold={fallback}>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => input.current?.click()}>
+            <Button disabled={uploading !== null} onClick={() => input.current?.click()}>
               <ImagePlus aria-hidden="true" />
-              Ajouter des photos
+              {uploading ?? 'Ajouter des photos'}
             </Button>
             <input
               ref={input}

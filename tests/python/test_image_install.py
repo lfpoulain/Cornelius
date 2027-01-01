@@ -32,6 +32,21 @@ class BackendTest(unittest.TestCase):
             self.select(env={"CORNELIUS_IMAGE_BACKEND": "metal"})
 
 
+class EnvironmentTest(unittest.TestCase):
+    def test_an_environment_without_pip_is_repaired(self):
+        # Installation coupée entre la création du dossier et celle de pip : Python répond, pas pip.
+        for pip, created in ((False, 1), (True, 0)):
+            with mock.patch.object(install, "venv_python", return_value=Path(__file__)), \
+                    mock.patch.object(install, "succeeds", return_value=pip) as check, \
+                    mock.patch.object(install.venv, "EnvBuilder") as builder, \
+                    mock.patch.object(install, "ensure_torch"), mock.patch.object(install, "run"), \
+                    mock.patch.object(install, "emit"), \
+                    mock.patch("sys.argv", ["install.py", "--model", "sdxl-turbo"]):
+                install.main()
+            self.assertIn("pip", check.call_args.args[0])
+            self.assertEqual(builder.call_count, created)
+
+
 class CommandTest(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch.dict(os.environ, {}, clear=False)

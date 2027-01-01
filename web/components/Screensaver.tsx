@@ -6,7 +6,7 @@ import {
   type ScreensaverImage,
   type ScreensaverTransition,
 } from '../../shared/screensaver';
-import { api } from '../api';
+import { api, timeoutSignal } from '../api';
 import {
   createScreensaverRenderer,
   type ScreensaverFrame,
@@ -35,6 +35,7 @@ const easeInOut: Ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 
 const CROSSFADE_MS = 2_400;
 /** Plus grand côté envoyé à la carte graphique : au-delà, l’image est réduite au chargement. */
 const MAX_SIDE = 2_560;
+const LOAD_TIMEOUT_MS = 30_000;
 
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
@@ -46,7 +47,11 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 async function loadBitmap(image: ScreensaverImage): Promise<ImageBitmap> {
-  const response = await fetch(image.url, { credentials: 'same-origin' });
+  // Sans délai, une image jamais reçue bloquait le diaporama jusqu’au rechargement de la page.
+  const response = await fetch(image.url, {
+    credentials: 'same-origin',
+    signal: timeoutSignal(LOAD_TIMEOUT_MS),
+  });
   if (!response.ok) throw new Error(`Image ${image.id} : ${response.status}`);
   const blob = await response.blob();
   const bitmap = await createImageBitmap(blob);
@@ -437,12 +442,20 @@ export function Screensaver({
   useEffect(() => {
     if (!revision) return void engine.current?.setImages([]);
     let cancelled = false;
-    void api
-      .screensaverImages()
-      .then(({ images, fallback }) => !cancelled && engine.current?.setImages(images, fallback))
-      .catch(() => {});
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = () =>
+      void api.screensaverImages().then(
+        ({ images, fallback }) => {
+          if (!cancelled) engine.current?.setImages(images, fallback);
+        },
+        () => {
+          if (!cancelled) retry = setTimeout(load, LOAD_TIMEOUT_MS);
+        },
+      );
+    load();
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
   }, [revision]);
   useEffect(() => engine.current?.setInterval(intervalMs), [intervalMs]);

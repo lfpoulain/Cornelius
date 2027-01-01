@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 from websockets.asyncio.client import connect
 
 ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_OUTPUT = ROOT / "data" / "generated-images"
 MODELS = {
     "sdxl-turbo": "stabilityai/sdxl-turbo",
     "sana-sprint-0.6b": "Efficient-Large-Model/Sana_Sprint_0.6B_1024px_diffusers",
@@ -188,8 +189,10 @@ class GenerationCancelled(Exception):
 
 
 class Generator:
-    def __init__(self, requested_device):
+    def __init__(self, requested_device, output_directory=DEFAULT_OUTPUT):
         self.requested_device = requested_device
+        # Seul dossier où le serveur peut faire écrire une image.
+        self.output_directory = Path(output_directory).resolve()
         self.model = None
         self.pipe = None
         self.device = None
@@ -380,8 +383,7 @@ class Generator:
                 (request["width"], request["height"]), Image.Resampling.LANCZOS
             )
         output = Path(request["output"]).resolve()
-        allowed = (ROOT / "data" / "generated-images").resolve()
-        if output.parent != allowed or output.suffix.lower() != ".webp":
+        if output.parent != self.output_directory or output.suffix.lower() != ".webp":
             raise RuntimeError("Chemin de sortie refusé.")
         output.parent.mkdir(parents=True, exist_ok=True)
         temporary = output.with_suffix(".tmp.webp")
@@ -495,13 +497,13 @@ async def serve(socket, generator):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def run(origin, token, requested_device):
+async def run(origin, token, requested_device, output_directory=DEFAULT_OUTPUT):
     url = urlparse(origin)
     if url.scheme != "http" or url.hostname not in ("localhost", "127.0.0.1"):
         raise ValueError("Le générateur exige un serveur HTTP sur la boucle locale.")
     import torch
 
-    generator = Generator(requested_device)
+    generator = Generator(requested_device, output_directory)
     generator.device = select_device(torch, requested_device)
     device_detail = (
         ("ROCm" if getattr(torch.version, "hip", None) else "CUDA")
@@ -518,6 +520,8 @@ async def run(origin, token, requested_device):
                 max_size=256_000,
                 max_queue=4,
                 open_timeout=5,
+                # Jamais par le proxy du système : le serveur est sur cette machine.
+                proxy=None,
             ) as socket:
                 await socket.send(json.dumps({
                     "type": "status",
@@ -538,13 +542,15 @@ def main():
     parser.add_argument(
         "--device",
         choices=("auto", "cuda", "mps", "cpu"),
-        default=os.getenv("CORNELIUS_IMAGE_DEVICE", "auto"),
+        default=os.getenv("CORNELIUS_IMAGE_DEVICE") or "auto",
     )
+    parser.add_argument("--output", default=str(DEFAULT_OUTPUT),
+                        help="Dossier des images, celui du serveur.")
     args = parser.parse_args()
     token = os.getenv("CORNELIUS_IMAGE_GENERATION_TOKEN", "")
     if not token:
         raise SystemExit("CORNELIUS_IMAGE_GENERATION_TOKEN manque dans .env.")
-    asyncio.run(run(args.origin, token, args.device))
+    asyncio.run(run(args.origin, token, args.device, args.output))
 
 
 if __name__ == "__main__":

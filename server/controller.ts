@@ -142,6 +142,12 @@ const endWordGraceMs = 2_000;
 const endWordMaxMs = 10_000;
 /** Outil ou délégation en cours après le mot de fin : fermeture forcée seulement au-delà. */
 const endWordBusyMaxMs = 30_000;
+/**
+ * Travail de Cornelius sans aucun signe depuis ce délai : sa fin n’est jamais arrivée (réponse
+ * perdue, outil muet). Le silence recompte alors, sinon la conversation resterait ouverte, et
+ * facturée, sans limite. Plus long que l’outil le plus lent : une image, trois minutes.
+ */
+const assistantBusyMaxMs = 4 * 60_000;
 // Mode voix : délai laissé à la caméra pour reconnaître la personne après le mot d’appel.
 const voiceIdentityWindowMs = 8000;
 // La première image peut tarder, mais une caméra rallumée en pleine discussion ne doit pas
@@ -348,6 +354,8 @@ export class SessionController {
   private silenceSince: number | null = null;
   private userSpeaking = false;
   private assistantBusy = false;
+  /** Dernier signe du travail en cours de Cornelius. */
+  private assistantBusyAt = 0;
   private assistantOutputUntil: number | null = null;
   private timings: PresenceTimings = { ...DEFAULT_PRESENCE_TIMINGS };
   private engagementAt: number | null = null;
@@ -710,7 +718,15 @@ export class SessionController {
     if (signature === this.publishedState) return;
     this.publishedState = signature;
     event.sequence = ++this.sequence;
-    for (const listener of this.listeners) listener(event);
+    // Un abonné en panne (mémoire sur un disque plein) ne prive pas le miroir de son état.
+    const failures: unknown[] = [];
+    for (const listener of this.listeners)
+      try {
+        listener(event);
+      } catch (error) {
+        failures.push(error);
+      }
+    if (failures.length) throw failures[0];
   }
 
   keepalive() {
@@ -1075,9 +1091,6 @@ export class SessionController {
         this.maybeOpen();
         break;
       }
-      case 'dismiss_card':
-        this.cards = this.cards.filter((card) => card.id !== command.cardId);
-        break;
     }
     this.publish();
   }
@@ -1793,6 +1806,7 @@ export class SessionController {
       ...this.session,
       phase: 'connecting',
       reason: null,
+      failure: null,
       interactionId: id,
       startedAt: this.now(),
       readyAt: null,
@@ -1813,7 +1827,7 @@ export class SessionController {
     try {
       this.transport.open(this.scope());
     } catch {
-      this.close('Connexion indisponible.');
+      this.fail('Connexion indisponible.');
     }
   }
 
@@ -1891,6 +1905,23 @@ export class SessionController {
     } catch {
       /* The close watchdog releases the local session if acknowledgement is lost. */
     }
+  }
+
+  /**
+   * Panne, et non fin voulue : sa raison reste affichée, sur le miroir et dans l’administration.
+   * Sans cela, une clé refusée ou un crédit épuisé éteignait l’orbe sans un mot.
+   */
+  fail(reason: string, provider = true): void {
+    const { phase, readyAt, satellite } = this.session;
+    if (phase === 'connecting' || phase === 'ready')
+      this.session.failure = {
+        reason,
+        at: this.now(),
+        opened: readyAt !== null,
+        provider,
+        satellite: satellite?.name ?? null,
+      };
+    this.close(reason);
   }
 
   sessionClosed(interactionId: string): void {
@@ -2184,6 +2215,7 @@ export class SessionController {
     if (!this.current(scope) || this.session.phase !== 'ready' || !this.silenceTracking())
       return false;
     if (busy && this.userTurnHeard) this.replyHeard = true;
+    if (busy) this.assistantBusyAt = this.now();
     if (this.assistantBusy === busy) return true;
     this.assistantBusy = busy;
     if (!busy && !this.userSpeaking && this.assistantOutputUntil === null)
@@ -2342,6 +2374,10 @@ export class SessionController {
       this.assistantOutputUntil = null;
       if (!this.userSpeaking && !this.assistantBusy) this.silenceSince = outputEndedAt;
     }
+    if (this.assistantBusy && now - this.assistantBusyAt >= assistantBusyMaxMs) {
+      this.assistantBusy = false;
+      if (!this.userSpeaking && this.assistantOutputUntil === null) this.silenceSince = now;
+    }
     // Une conversation sur satellite ne dépend pas de la présence devant le miroir.
     if (this.satelliteSession() || this.session.mode === 4) {
       if (this.endWordFinished(now)) this.close('Fin de conversation demandée.');
@@ -2382,7 +2418,7 @@ export class SessionController {
       this.session.phase === 'connecting' &&
       now - this.session.startedAt! >= limits.connectionMs
     ) {
-      this.close('Connexion trop longue. Réessayez.');
+      this.fail('Connexion trop longue. Réessayez.');
     }
     if (this.voice.endsAt !== null && this.voice.endsAt <= now) {
       this.voice = { phase: 'idle', startedAt: now, endsAt: null };

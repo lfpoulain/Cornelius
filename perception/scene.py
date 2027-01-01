@@ -74,8 +74,8 @@ def select_provider(available, device="auto", preferred=None):
             return entry
     if device == "gpu":
         raise SceneUnavailable(
-            "Aucun GPU ONNX Runtime disponible. Installez onnxruntime-gpu (NVIDIA), "
-            "onnxruntime-directml (Windows) ou MIGraphX (AMD/Linux)."
+            "Aucune carte graphique utilisable pour la vision. Dans Modules → Vision → Détails "
+            "techniques, choisissez le calcul sur le processeur."
         )
     return CPU_PROVIDER
 
@@ -98,6 +98,19 @@ INSTRUCTIONS = {
 
 
 VISION_THREADS_MAX = 32
+MAX_NEW_TOKENS = 128
+
+
+def env_int(name, default):
+    """Entier d’un réglage facultatif de .env ; vide ou illisible, il est ignoré.
+
+    Une ligne « CORNELIUS_CAMERA_INDEX= » laissée sans valeur ne doit pas arrêter la perception,
+    donc la caméra, la parole et le mot d’appel.
+    """
+    try:
+        return int(os.getenv(name, "").strip())
+    except ValueError:
+        return default
 
 
 def vision_threads(provider, cpu_count=None, env=None):
@@ -218,13 +231,11 @@ class SceneCaptioner:
     defaults; an explicit device sent by the server takes precedence.
     """
 
-    def __init__(self, directory, device=None, provider=None, device_id=0, max_new_tokens=128, threads=None):
+    def __init__(self, directory, device=None):
         self.directory = Path(directory)
-        self.device = device if device is not None else os.getenv("CORNELIUS_VISION_DEVICE", "auto")
-        self.preferred = os.getenv("CORNELIUS_VISION_PROVIDER", provider)
-        self.device_id = int(os.getenv("CORNELIUS_VISION_DEVICE_ID", str(device_id)))
-        self.max_new_tokens = max_new_tokens
-        self.threads = threads
+        self.device = device if device is not None else os.getenv("CORNELIUS_VISION_DEVICE") or "auto"
+        self.preferred = os.getenv("CORNELIUS_VISION_PROVIDER") or None
+        self.device_id = env_int("CORNELIUS_VISION_DEVICE_ID", 0)
         self.lock = threading.RLock()
         self.sessions = None
         self.tokenizer = None
@@ -292,7 +303,7 @@ class SceneCaptioner:
 
     def _session_options(self, ort, provider):
         options = ort.SessionOptions()
-        threads = self.threads or vision_threads(provider)
+        threads = vision_threads(provider)
         options.intra_op_num_threads = threads
         print("Vision locale : " + str(threads) + " fils de calcul (" + provider + ").", file=sys.stderr, flush=True)
         options.inter_op_num_threads = 1
@@ -422,7 +433,7 @@ class SceneCaptioner:
         empty = image_features[:0]
         generated = []
         past = 0
-        for _ in range(self.max_new_tokens):
+        for _ in range(MAX_NEW_TOKENS):
             check_cancelled(cancelled)
             length = past + input_ids.shape[1]
             logits, *states = decoder.run(None, {

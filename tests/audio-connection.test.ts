@@ -13,6 +13,7 @@ import {
   releasePreparedMicrophone,
 } from '../web/audio/preparation.js';
 import { createAudioSession, type AudioFailure } from '../web/audio/session.js';
+import { WakeListener } from '../web/audio/wake.js';
 import { flushDiagnostics } from '../web/diagnostics.js';
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -22,6 +23,7 @@ function fixture(t: TestContext) {
   const streams: MediaStream[] = [];
   const requests: { url: string; body: Record<string, unknown> }[] = [];
   const contexts: Context[] = [];
+  const worklets: Worklet[] = [];
   let microphoneCalls = 0;
   let workletLoads = 0;
   let delayed = false;
@@ -30,12 +32,22 @@ function fixture(t: TestContext) {
   class Node {
     fftSize = 256;
     gain = { value: 0 };
-    port = { onmessage: null, postMessage(_data: unknown) {} };
+    posted: { type: string }[] = [];
+    port = {
+      onmessage: null as null | ((event: { data: ArrayBuffer }) => void),
+      postMessage: (data: { type: string }) => void this.posted.push(data),
+    };
     connect() {
       return this;
     }
     disconnect() {}
     getFloatTimeDomainData() {}
+  }
+  class Worklet extends Node {
+    constructor() {
+      super();
+      worklets.push(this);
+    }
   }
   class Context extends EventTarget {
     state = 'running';
@@ -152,7 +164,7 @@ function fixture(t: TestContext) {
     },
     AudioContext: Context,
     RTCPeerConnection: Peer,
-    AudioWorkletNode: Node,
+    AudioWorkletNode: Worklet,
     Audio: class {
       autoplay = false;
       srcObject = null;
@@ -191,6 +203,7 @@ function fixture(t: TestContext) {
   });
   return {
     peers,
+    worklets,
     sockets,
     streams,
     requests,
@@ -269,6 +282,43 @@ test('l’admission reprend une acquisition microphone encore en cours sans deux
   assert.equal(stream.getAudioTracks()[0]!.readyState, 'ended');
 });
 
+test('une conversation terminée rend le tampon de son processeur audio', async (t) => {
+  const f = fixture(t);
+  await prepareAudio();
+  const audio = createAudioSession(scope, () => assert.fail('unexpected failure'));
+  await flush();
+  const stops = () => f.worklets[0]!.posted.filter((message) => message.type === 'stop').length;
+  assert.equal(f.worklets.length, 1);
+  assert.equal(stops(), 0);
+  audio.dispose();
+  audio.dispose();
+  // Le contexte audio reste ouvert : sans ce message, 3 Mo restaient en mémoire à chaque fois.
+  assert.equal(stops(), 1);
+});
+
+test('un micro de veille devenu muet est repris, pas un silence dans la pièce', async (t) => {
+  const f = fixture(t);
+  await prepareAudio();
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const reasons: string[] = [];
+  const listener = new WakeListener((reason) => reasons.push(reason));
+  await listener.start();
+  // Le micro continue de donner des trames, même vides : tout va bien.
+  for (let second = 0; second < 30; second++) {
+    f.worklets[0]!.port.onmessage!({ data: new ArrayBuffer(1024) });
+    t.mock.timers.tick(1000);
+  }
+  assert.deepEqual(reasons, []);
+  // Le navigateur n’en donne plus aucune, sans rien signaler.
+  t.mock.timers.tick(7000);
+  assert.deepEqual(reasons, []);
+  t.mock.timers.tick(3000);
+  assert.deepEqual(reasons, ['microphone']);
+  listener.stop();
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(reasons, ['microphone']);
+});
+
 for (const cancel of ['departure', 'permission'] as const) {
   test(`une acquisition tardive après ${cancel} est libérée sans aucun appel cloud`, async (t) => {
     const f = fixture(t);
@@ -286,29 +336,11 @@ for (const cancel of ['departure', 'permission'] as const) {
   });
 }
 
-test('la préparation expire après cinq secondes sans fermer une connexion déjà transférée', async (t) => {
+test('la préparation reste disponible tant que personne ne la libère', async (t) => {
   const f = fixture(t);
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await prepareAudio();
   warmAudioConnection();
-  await flush();
-  t.mock.timers.tick(5000);
-  assert.equal(f.peers[0]!.connectionState, 'closed');
-  assert.equal(f.streams[0]!.getAudioTracks()[0]!.readyState, 'ended');
-  warmAudioConnection();
-  const { connection, prewarmed } = takeAudioConnection();
-  assert.equal(prewarmed, true);
-  await connection.offer();
-  t.mock.timers.tick(5000);
-  assert.equal(f.peers[1]!.connectionState, 'new');
-  connection.dispose();
-});
-
-test('la préparation gardée par la présence reste disponible après cinq secondes', async (t) => {
-  const f = fixture(t);
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  await prepareAudio();
-  warmAudioConnection(true);
   await flush();
   t.mock.timers.tick(5000);
   assert.equal(f.peers[0]!.connectionState, 'new');
@@ -321,7 +353,7 @@ test('la préparation gardée par la présence reste disponible après cinq seco
 test('le tampon avancé garde une piste distincte pour rejouer la commande initiale', async (t) => {
   const f = fixture(t);
   await prepareAudio();
-  warmAudioConnection(true, true);
+  warmAudioConnection(true);
   await flush();
   assert.notEqual(f.peers[0]!.tracks[0], f.streams[0]!.getAudioTracks()[0]);
   const { connection, prewarmed } = takeAudioConnection(true);
@@ -332,10 +364,10 @@ test('le tampon avancé garde une piste distincte pour rejouer la commande initi
 test('désactiver le tampon remplace la préparation par une piste micro directe', async (t) => {
   const f = fixture(t);
   await prepareAudio();
-  warmAudioConnection(true, true);
+  warmAudioConnection(true);
   await flush();
   const previous = f.peers[0]!;
-  const normal = warmAudioConnection(true, false)!;
+  const normal = warmAudioConnection()!;
   await flush();
   assert.equal(previous.connectionState, 'closed');
   const { connection, prewarmed } = takeAudioConnection(false);
@@ -428,7 +460,7 @@ test('une clôture serveur du flux VAD ne retire pas l’autorisation, un micro 
 test('un dépassement du tampon avant admission reste signalé au transfert', async (t) => {
   fixture(t);
   await prepareAudio();
-  const connection = warmAudioConnection(true, true)!;
+  const connection = warmAudioConnection(true)!;
   await connection.microphone();
   const worklet = connection as unknown as {
     worklet: { port: { onmessage: ((event: MessageEvent) => void) | null } };

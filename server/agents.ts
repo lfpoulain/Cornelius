@@ -469,19 +469,24 @@ export class Agents {
           const latest = this.repository
             .tasks(c.profileId)
             .find((task) => task.sessionId === t.sessionId);
-          if (
-            !(error instanceof HermesError) ||
-            error.status !== 404 ||
-            t.status !== 'completed' ||
-            latest?.id !== t.id
-          )
-            throw error;
-          parsed = {
-            status: 'completed',
-            output: await this.client.history(c, t.sessionId, this.signal(signal)),
-            approval: null,
-            error: null,
-          };
+          if (!(error instanceof HermesError) || error.status !== 404) throw error;
+          if (t.status === 'completed' && latest?.id === t.id)
+            parsed = {
+              status: 'completed',
+              output: await this.client.history(c, t.sessionId, this.signal(signal)),
+              approval: null,
+              error: null,
+            };
+          else if (terminal(t.status)) throw error;
+          // Hermes ne connaît plus cette tâche (redémarré, ou oubliée) : son issue ne viendra
+          // jamais. La clore ici, sinon elle serait redemandée toutes les 2,5 s pour toujours.
+          else
+            parsed = {
+              status: 'interrupted',
+              output: null,
+              approval: null,
+              error: 'Hermes ne garde plus cette tâche : son résultat est inconnu.',
+            };
         }
         if (!this.current(c) || !this.repository.find(t.id))
           throw new HermesError('Connexion modifiée.');

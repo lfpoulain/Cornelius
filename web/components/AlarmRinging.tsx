@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { AlarmsMirrorState } from '../../shared/alarms';
+import { request } from '../api';
 import { ringAlarm } from '../audio/alarm-sound';
 import { runningAudioContext } from '../audio/preparation';
 
@@ -40,6 +41,10 @@ function useAlarmSound(alarms: AlarmsMirrorState | undefined, muted: boolean) {
   }, [since]);
 }
 
+function stopAlarm() {
+  void request('/api/alarms/stop', { method: 'POST', body: '{}' }).catch(() => {});
+}
+
 /** Carte de ce qui sonne, au-dessus de tout le miroir. */
 export function AlarmRinging({
   alarms,
@@ -61,13 +66,16 @@ export function AlarmRinging({
           {alarm.text && <p className="mirror-alarm-text">{alarm.text}</p>}
         </div>
       ))}
-      <p className="mirror-alarm-hint">
-        {blocked
-          ? 'Pour arrêter la sonnerie, ouvrez « Alarmes et rappels » dans l’administration.'
-          : muted
+      {!blocked && (
+        <p className="mirror-alarm-hint">
+          {muted
             ? 'Dites « arrête » ou « encore dix minutes ».'
             : 'Parlez à Cornelius pour l’arrêter ou le repousser.'}
-      </p>
+        </p>
+      )}
+      <button className="mirror-alarm-stop" onClick={stopAlarm}>
+        Arrêter
+      </button>
     </section>
   );
 }

@@ -5,7 +5,7 @@ import type { PresenceTimings } from './presence-timings.js';
 import type { DelegationMode } from './delegation.js';
 import type { AdmissionSound } from './admission-sound.js';
 import type { GreetingMode, SilenceClose } from './conversation.js';
-import type { AddonIcon, AmbientDisplay, ModuleCard } from './addons.js';
+import type { AmbientDisplay, ModuleCard } from './addons.js';
 import type { Opening } from './opening.js';
 import type { ScreensaverState } from './screensaver.js';
 import type { AlarmsMirrorState } from './alarms.js';
@@ -31,9 +31,22 @@ export interface Scope {
   profileEpoch: number;
   contextVersion: number;
 }
+/** Conversation perdue sur une panne, jusqu’à l’ouverture suivante. */
+export interface SessionFailure {
+  reason: string;
+  at: number;
+  /** Ouverte puis coupée ; sinon, elle n’a jamais pu s’ouvrir. */
+  opened: boolean;
+  /** Panne du service de conversation (clé, crédit, réseau), et non du micro de la pièce. */
+  provider: boolean;
+  /** Nom du satellite qui la tenait ; null : le miroir. */
+  satellite: string | null;
+}
 export interface SessionState extends Scope {
   phase: SessionPhase;
   reason: string | null;
+  /** Absent des anciens serveurs : rien à signaler. */
+  failure?: SessionFailure | null;
   mode: SessionMode;
   startedAt: number | null;
   readyAt: number | null;
@@ -358,9 +371,6 @@ export interface VisionStatus {
 }
 /** Clé OpenAI ou jeton d’un module, vu par l’administration : jamais sa valeur. */
 export interface SecretView {
-  group: 'providers' | 'modules';
-  /** Icône déclarée par le module ; absente pour les clés du cœur. */
-  icon?: AddonIcon;
   /** Variable du fichier .env qui sert aussi de nom, par exemple OPENAI_API_KEY. */
   env: string;
   /** Adresse liée à la clé du serveur vocal, vérifiée lors de son remplacement. */
@@ -368,9 +378,8 @@ export interface SecretView {
   /** Adresse d’origine du jeton Localive du fichier .env, si présent. */
   envUrl?: string;
   label: string;
-  /** Ce qui s’en sert : « Conversation et mémoire », ou le nom du module. */
-  usedBy: string;
   url: string | null;
+  /** Précision affichée à la saisie : accès nécessaire, jeton facultatif… */
   note: string | null;
   configured: boolean;
   /** admin : saisie dans l’administration ; env : lue dans .env. */
@@ -533,7 +542,4 @@ export type ServerEvent =
   StateEvent | HeartbeatEvent | DevicesEvent | import('./camera.js').BrowserCameraConfig;
 
 export type MirrorCommand =
-  | { type: 'start' }
-  | { type: 'stop' }
-  | { type: 'select_profile'; profileId: string | null }
-  | { type: 'dismiss_card'; cardId: string };
+  { type: 'start' } | { type: 'stop' } | { type: 'select_profile'; profileId: string | null };

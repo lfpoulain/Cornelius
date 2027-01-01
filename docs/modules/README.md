@@ -54,7 +54,7 @@ Un module installé mais refusé au démarrage apparaît en bas, sous « Module 
 
 Dans **Modules**, cliquez sur **Installer** pour ouvrir le catalogue. Une fois la liste disponible, cherchez un module ou un dépôt et filtrez par état avec **Afficher**. **Tout afficher** efface les filtres. Les alertes et les mises à jour restent visibles. **Détails du dépôt** indique son adresse, sa branche et le commit téléchargé.
 
-Le catalogue comprend toujours le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules). Cliquez sur **Vérifier ce dépôt** pour télécharger le catalogue. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait dès la première ouverture.
+Le catalogue comprend toujours le dépôt officiel [cornelius-modules](https://github.com/lfpoulain/cornelius-modules). La première fois, cliquez sur **Afficher les modules disponibles** pour télécharger le catalogue. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait dès la première ouverture.
 
 - **Installer** ajoute un module ; **Désinstaller** le retire. Ses sources sont gardées : une réinstallation les retrouve telles quelles.
 - **Vérifier ce dépôt** ou **Rechercher des mises à jour** cherche un commit plus récent. Avec `CORNELIUS_UPDATE_CHECK=1`, Cornelius le fait aussi seul une fois par jour ; par défaut, il attend un clic. Une mise à jour prête affiche le nombre de modules modifiés ou nouveaux, et la version suivante à côté de chaque module ; **Mettre à jour le dépôt** l’applique. Un dépôt dont aucun module n’est installé avance sans rien demander.

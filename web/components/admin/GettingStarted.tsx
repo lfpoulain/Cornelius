@@ -17,6 +17,7 @@ import {
   type ReadinessItem,
   type ReadinessStatus,
 } from '../../../shared/readiness';
+import type { NetworkStatus } from '../../../shared/types';
 import { cn } from '@/lib/utils';
 import { activateMirrorLabel } from './activate-mirror';
 import { Badge } from '../ui/badge';
@@ -54,7 +55,8 @@ export function remainingSteps(items: readonly ReadinessItem[]): number {
 export function GettingStarted({
   items,
   perceptionDiagnostic,
-  lanUrl,
+  network,
+  defaultPassword,
   openaiBlocked,
   onGo,
   onActivateMirror,
@@ -63,8 +65,10 @@ export function GettingStarted({
   items: ReadinessItem[];
   /** Dernière erreur du service caméra, affichée sous son étape. */
   perceptionDiagnostic: string | null;
-  /** Adresse du miroir pour un autre appareil de la maison ; null si le réseau local est fermé. */
-  lanUrl: string | null;
+  /** Accès depuis les autres appareils de la maison ; absent tant que le serveur n’a pas répondu. */
+  network: NetworkStatus | undefined;
+  /** Mot de passe de départ : refusé depuis un autre appareil. */
+  defaultPassword: boolean;
   openaiBlocked: boolean;
   onGo: (section: string) => void;
   /** « Activer et ouvrir le miroir », le même geste que dans le panneau de session. */
@@ -159,25 +163,23 @@ export function GettingStarted({
                       <summary className="cursor-pointer text-primary py-1">
                         Utiliser un autre écran
                       </summary>
-                      {lanUrl ? (
+                      {network?.lan && network.urls[0] ? (
                         <>
                           Sur l’autre écran, ouvrez{' '}
                           <code className="break-all font-mono text-xs text-foreground">
-                            {lanUrl}/
+                            {network.urls[0]}/
                           </code>
-                          .
+                          . Le navigateur affiche un avertissement la première fois : continuez
+                          quand même, le certificat vient de Cornelius. Saisissez ensuite le mot de
+                          passe de l’administration.
+                          {defaultPassword &&
+                            ' Changez d’abord le mot de passe de départ : il est refusé depuis un autre appareil.'}
                         </>
+                      ) : network && !network.lan ? (
+                        'L’accès depuis les autres appareils est coupé. Retirez CORNELIUS_LAN=0 du fichier .env, puis redémarrez Cornelius.'
                       ) : (
-                        <>
-                          Dans{' '}
-                          <a className="underline underline-offset-4" href="#access">
-                            Accès et sécurité
-                          </a>
-                          , activez l’accès depuis le réseau local. Ouvrez ensuite l’adresse
-                          indiquée sur l’autre écran.
-                        </>
-                      )}{' '}
-                      Saisissez le mot de passe administrateur lors de la première connexion.
+                        'Aucune adresse de réseau local trouvée : vérifiez le câble ou le Wi-Fi de l’ordinateur de Cornelius.'
+                      )}
                     </details>
                   )}
                   {item.id === 'perception' && perceptionDiagnostic && (

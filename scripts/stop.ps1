@@ -27,7 +27,9 @@ foreach ($name in @('frontend', 'backend')) {
     $stopped += "port $port (PID $owner)"
   }
 }
-foreach ($name in @('perception', 'image')) {
+# Le serveur d'abord, pour qu'il ne relance pas la perception. Après une erreur, il peut attendre
+# avant de repartir, sans écouter aucun port.
+foreach ($name in @('backend', 'perception', 'image')) {
   foreach ($workerPid in @(Get-CorneliusWorkerPids -Name $name)) {
     if (Stop-CorneliusTree -ProcessId $workerPid -Name $name) { $stopped += "$name (PID $workerPid)" }
   }

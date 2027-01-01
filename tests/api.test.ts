@@ -477,17 +477,15 @@ test('login payloads are strict and repeated attempts are rate limited', async (
       401,
     );
   }
-  assert.equal(
-    (
-      await f.app.inject({
-        method: 'POST',
-        url: '/api/login',
-        headers: { origin },
-        payload: { password: 'invalid' },
-      })
-    ).statusCode,
-    429,
-  );
+  const blocked = await f.app.inject({
+    method: 'POST',
+    url: '/api/login',
+    headers: { origin },
+    payload: { password: 'invalid' },
+  });
+  assert.equal(blocked.statusCode, 429);
+  // « Requête invalide » laissait croire que le bon mot de passe était refusé.
+  assert.match(blocked.json().error, /Attendez une minute/u);
 });
 
 test('WebSocket upgrades enforce origin, administrator role and the public kiosk', async (t) => {

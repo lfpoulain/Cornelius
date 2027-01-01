@@ -76,25 +76,30 @@ if ($node -and -not $npm) {
   $problems += 'npm est introuvable dans le PATH : réinstallez Node.js (npm est fourni avec).'
 }
 
-# Python 3.12 : le lanceur py de python.org d'abord, sinon un python.exe en version 3.12.
+# Python 3.12 : le lanceur py de python.org d'abord, sinon un python.exe en version 3.12. Son
+# chemin n'est jamais relu sur sa sortie : celui d'un compte « Jérôme » en reviendrait illisible.
 $python312 = $null
-$check = 'import sys; print(sys.executable) if sys.version_info[:2] == (3, 12) else sys.exit(1)'
+$python312Arguments = @()
+$check = 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)'
 $launcher = Get-Command 'py.exe' -ErrorAction SilentlyContinue
 if ($launcher) {
-  $found = & $launcher.Source -3.12 -c $check 2>$null
-  if ($LASTEXITCODE -eq 0 -and $found) { $python312 = "$found".Trim() }
+  & $launcher.Source -3.12 -c $check 2>$null
+  if ($LASTEXITCODE -eq 0) {
+    $python312 = $launcher.Source
+    $python312Arguments = @('-3.12')
+  }
 }
 if (-not $python312) {
   foreach ($command in @(Get-Command 'python.exe' -All -ErrorAction SilentlyContinue)) {
     # L'alias du Microsoft Store (WindowsApps) ouvre la boutique au lieu de répondre.
     if ($command.Source -like '*\WindowsApps\*') { continue }
-    $found = & $command.Source -c $check 2>$null
-    if ($LASTEXITCODE -eq 0 -and $found) { $python312 = "$found".Trim(); break }
+    & $command.Source -c $check 2>$null
+    if ($LASTEXITCODE -eq 0) { $python312 = $command.Source; break }
   }
 }
 $venvPython = Join-Path $Root '.venv\Scripts\python.exe'
 if ($python312) {
-  Write-Host "Python 3.12 : $python312"
+  Write-Host "Python 3.12 : $((@($python312) + $python312Arguments) -join ' ')"
 } elseif (-not (Test-Path -LiteralPath $venvPython)) {
   $problems += ('Python 3.12 est introuvable. Installation : winget install -e --id Python.Python.3.12, ' +
     'ou https://www.python.org/downloads/windows/ (version 3.12, « Windows installer (64-bit) »).')
@@ -136,16 +141,24 @@ if ($NoBuild) {
 
 # --- Python 3.12 pour la perception -------------------------------------------------------
 Write-Step 'Python 3.12 (perception)'
+$createVenv = $python312Arguments + @('-m', 'venv', (Join-Path $Root '.venv'))
 if (Test-Path -LiteralPath $venvPython) {
   # Un environnement existant est gardé : le supprimer reste un choix explicite.
-  & $venvPython -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)'
+  & $venvPython -c $check
   if ($LASTEXITCODE -ne 0) {
     Write-Warning '.venv n''utilise pas Python 3.12 (version validée) ; supprimez le dossier .venv pour le recréer.'
   } else {
-    Write-Host 'Environnement .venv déjà présent.'
+    & $venvPython -m pip --version >$null 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      Write-Host 'Environnement .venv déjà présent.'
+    } elseif ($python312) {
+      # Installation coupée avant pip : relancer le script suffit à la réparer.
+      Write-Host 'Environnement .venv incomplet : réparation.'
+      Invoke-Checked -What 'La réparation de .venv' -FilePath $python312 -Arguments $createVenv
+    }
   }
 } else {
-  Invoke-Checked -What 'La création de .venv' -FilePath $python312 -Arguments @('-m', 'venv', (Join-Path $Root '.venv'))
+  Invoke-Checked -What 'La création de .venv' -FilePath $python312 -Arguments $createVenv
 }
 if (-not (Test-Path -LiteralPath $venvPython)) { throw 'Impossible de créer .venv avec Python 3.12.' }
 

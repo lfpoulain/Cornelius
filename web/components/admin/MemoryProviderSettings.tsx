@@ -111,7 +111,7 @@ function MemoryFields({
           : 'secours ' + voiceProviderName(saved.memoryFallback))
       : voiceProviderName(saved.memoryProvider);
   const missing = !secretFor(saved.memoryProvider)?.configured
-    ? 'à configurer si besoin'
+    ? 'clé manquante : rien n’est retenu'
     : saved.memoryProvider === 'custom' && (!saved.baseUrl || !saved.memoryModel)
       ? 'serveur à compléter'
       : saved.memoryProvider === 'custom' &&

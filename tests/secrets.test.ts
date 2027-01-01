@@ -126,7 +126,6 @@ test('la clé OpenAI se saisit dans l’administration et compte sans redémarra
   assert.equal(list.statusCode, 200);
   const before = list.json().secrets;
   assert.equal(before[0].env, 'OPENAI_API_KEY');
-  assert.equal(before[0].group, 'providers');
   assert.equal(before[0].configured, false);
   assert.equal(f.controller.snapshot().state.setup?.openaiKey, false);
 
@@ -313,8 +312,6 @@ test('les groupes et icônes des jetons viennent des déclarations des modules',
     for (const declared of definition.secrets ?? []) {
       const secret = secrets.find((entry: { env: string }) => entry.env === declared.env);
       assert.ok(secret, declared.env);
-      assert.equal(secret.group, 'modules');
-      assert.equal(secret.icon, definition.display?.icon);
     }
   }
 });

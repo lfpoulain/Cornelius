@@ -42,6 +42,7 @@ import {
   commandsStatus,
   describeError,
   formatWhen,
+  hostOf,
   matchesSearch,
   moduleStatus,
   ownerLabel,
@@ -645,14 +646,6 @@ function AddonCard({
       )}
     </ModulePanel>
   );
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
 }
 
 /** « d’un jeton », « d’une clé », « de deux jetons » : élision devant une voyelle. */

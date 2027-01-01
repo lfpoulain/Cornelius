@@ -29,13 +29,14 @@ export function linuxUpdateCommand(
   systemd: boolean,
   executable = process.execPath,
   searchPath = process.env.PATH,
-): { command: string; args: string[]; path?: string } {
+): { command: string; args: string[] } {
   const script = posix.join(root, 'scripts', 'update.sh');
   const args = ['--target', target, '--from-server'];
   if (!systemd) return { command: script, args };
 
   // Avec fnm ou nvm, systemd connaît le chemin absolu de Node mais pas celui de npm.
-  // --setenv=PATH copie la valeur du lanceur telle quelle, sans expression $PATH.
+  // La valeur est écrite en toutes lettres : avant systemd 250 (Debian 11, Ubuntu 22.04),
+  // « --setenv=PATH » seul est refusé.
   const directories = new Set([posix.dirname(executable)]);
   for (const directory of (searchPath || '/usr/local/bin:/usr/bin:/bin').split(':')) {
     if (directory) directories.add(directory.replace(/\/+$/u, '') || '/');
@@ -47,12 +48,11 @@ export function linuxUpdateCommand(
       '--collect',
       '--quiet',
       '--wait',
-      '--setenv=PATH',
+      `--setenv=PATH=${[...directories].join(':')}`,
       `--working-directory=${root}`,
       script,
       ...args,
     ],
-    path: [...directories].join(':'),
   };
 }
 
@@ -75,7 +75,7 @@ export interface CoreUpdaterOptions {
   version: string;
   /** Mises à jour gérées par une autre installation (application Home Assistant). */
   externallyManaged: boolean;
-  /** Lancé par systemd (INVOCATION_ID) : le script part dans sa propre unité. */
+  /** Lancé par systemd : le script part dans sa propre unité. */
   systemd: boolean;
   logs?: DiagnosticLog;
   now?: () => number;
@@ -203,8 +203,16 @@ export class CoreUpdater {
     try {
       const commit = await this.git(['rev-parse', 'HEAD']);
       const branch = await this.git(['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '');
-      const dirty = (await this.git(['status', '--porcelain', '--untracked-files=no'])).length > 0;
-      Object.assign(this.view, { commit, branch: branch || null, dirty });
+      const modified = (await this.git(['status', '--porcelain', '--untracked-files=no']))
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.trim().replace(/^\S+\s+/u, ''));
+      Object.assign(this.view, {
+        commit,
+        branch: branch || null,
+        dirty: modified.length > 0,
+        modified: modified.slice(0, 5),
+      });
       await this.git(['fetch', '--quiet', '--tags', '--force', 'origin']);
       let ref: string;
       if (!branch || branch === 'main') {
@@ -343,12 +351,11 @@ export class CoreUpdater {
       this.watch(child, true);
       return;
     }
-    const { command, args, path } = linuxUpdateCommand(root, target, this.options.systemd);
+    const { command, args } = linuxUpdateCommand(root, target, this.options.systemd);
     const output = openSync(join(logs, 'update.log'), 'a');
     try {
       const child = spawn(command, args, {
         cwd: root,
-        env: path ? { ...process.env, PATH: path } : undefined,
         detached: true,
         stdio: ['ignore', output, output],
       });
