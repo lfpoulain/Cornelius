@@ -6,9 +6,15 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 ## Non publié
 
-### Stabilité et simplicité
+Rien pour l’instant.
 
-> **Mise à jour depuis la 0.5.0 sous Linux, avec les services systemd et Node.js installé par fnm ou nvm.** Le bouton de l’administration peut échouer une dernière fois : lancez `scripts/update.sh` dans un terminal. Les suivantes passeront par l’administration.
+## 0.6.0 · 2027-01-01
+
+L’administration est repensée : une fiche par personne, le fournisseur vocal et sa clé sur le même écran, moins de texte et un vrai menu sur téléphone. Le miroir se lit mieux, avec des informations plus grandes et alignées et la pochette des morceaux. Cornelius peut reconnaître la personne qui parle à sa voix, et n’allumer la caméra qu’au mot « Cornelius ». Il pilote les lecteurs de Home Assistant, envoie la radio sur une enceinte et dit les annonces de la maison. Localive se choisit directement, et Windows s’installe en une commande. Le miroir, la caméra et le serveur repartent seuls après une panne.
+
+### 2027-01-01 : stabilité et simplicité
+
+> **Mise à jour depuis la 0.5.0 : lancez-la dans un terminal**, depuis le dossier de Cornelius. Sous Windows : `powershell -ExecutionPolicy Bypass -File scripts\update.ps1`. Sous Linux : `scripts/update.sh`. L’ancien bouton de l’administration peut ne rien lancer sous Windows, et échouer sous Linux avec les services systemd et Node.js installé par fnm ou nvm. Les mises à jour suivantes passeront par l’administration. L’application Home Assistant n’est pas concernée.
 
 **Le miroir tient dans la durée**
 
@@ -25,7 +31,7 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 - La perception lancée par les scripts est relancée si elle s’arrête.
 - Une caméra occupée, absente au démarrage ou qui change de numéro sous Linux est reprise dès qu’elle répond. Une résolution qu’elle ne fournit pas ne la bloque plus.
 - À plusieurs, avec visages et voix enregistrés, la perception se reconnectait sans fin : corrigé. Un proxy du système ne la gêne plus.
-- Une mise à jour qui échoue rend la version précédente avec sa base et ses dépendances. Un téléchargement de modèle coupé reprend où il s’était arrêté.
+- Sous Windows, le bouton de mise à jour ne lançait rien sur certains PC : corrigé. Une mise à jour qui échoue rend la version précédente avec sa base et ses dépendances. Un téléchargement de modèle coupé reprend où il s’était arrêté.
 
 **Conversation et voix**
 
@@ -55,13 +61,13 @@ Le fonctionnement actuel est décrit dans la [documentation](docs/README.md). Ce
 
 - Un compte Windows avec un accent (« Jérôme ») ne bloque plus l’installation ni la reconnaissance des visages.
 - Avec les services systemd, `start.sh` et `stop.sh` passent par eux au lieu de lancer un second serveur.
-- Une installation interrompue se répare en relançant le script. Sous Linux, un échec du téléchargement de la vision n’arrête plus le reste. Cinq paquets Python inutiles (80 Mo) ne sont plus installés.
+- Une installation interrompue se répare en relançant le script. Sous Linux, un échec du téléchargement de la vision n’arrête plus le reste.
 
 **Performances**
 
 - Personne devant la caméra, la recherche de visages demande trois fois moins de calcul. Désactiver la vision locale rend ses deux gigaoctets de mémoire. Le serveur au repos utilise près de quatre fois moins de processeur.
 
-### V1 en bêta
+### 2026-12-16 : administration plus simple, Localive et Home Assistant
 
 - **Pause du micro avec Localive.** Quand une seule conversation est ouverte, la case de Cornelius suffit. À plusieurs, la pause imposée par Localive reste prioritaire. Cette règle demande une version à jour des deux applications.
 - **Pochettes Home Assistant.** Le miroir affiche la pochette et les informations du morceau quand un lecteur coché les fournit ([#97](https://github.com/lfpoulain/Cornelius/pull/97), par [cynik37](https://github.com/cynik37)).

@@ -50,7 +50,7 @@ Chaque satellite a sa fiche dans **Administration → Satellites audio**, avec s
 
 ## Reconnaissance avec la caméra du satellite
 
-Cette option de la bêta nécessite un satellite dont le firmware annonce une caméra compatible et affiche un témoin pendant la capture. Les tests ont utilisé un satellite simulé. La portée et la fluidité sur le bras RIG-Arm restent à mesurer. Les satellites audio actuels continuent de fonctionner sans caméra.
+Cette option nécessite un satellite dont le firmware annonce une caméra compatible et affiche un témoin pendant la capture. Les tests ont utilisé un satellite simulé. La portée et la fluidité sur le bras RIG-Arm restent à mesurer. Les satellites audio actuels continuent de fonctionner sans caméra.
 
 1. Enregistrez le visage sur le miroir. Le satellite ne peut pas créer de profil.
 2. Dans **Satellites audio**, laissez **Conversations au nom de** sur **Le foyer**. Sur un appareil compatible, activez **Reconnaître le visage avec ce satellite** et enregistrez. Ce choix est désactivé par défaut.

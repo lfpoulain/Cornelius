@@ -101,6 +101,7 @@ L’administration construit le formulaire d’une source à partir de `configSc
 | `type: "string"`, `"integer"`, `"number"` | Champ de texte ou de nombre ; un décimal se saisit avec la virgule |
 | `type: "boolean"` | Interrupteur |
 | Une propriété nommée `timeZone` | Liste des fuseaux horaires, par région |
+| `type: "string"` avec `format: "home-assistant-entity"` | Choix parmi les appareils cochés dans **Modules → Home Assistant**. Le module peut alors [les lire](#les-contextes) (Cornelius 0.6.0) |
 | `enum` | Liste déroulante, valeurs affichées telles quelles |
 | `oneOf: [{ const, title }]` | Liste déroulante avec un libellé par choix ; un `const: null` donne le choix « vide » (« Tous ») |
 | Un type avec `"null"` | Champ facultatif ; une liste déroulante propose alors « Aucun », ou le `title` du choix `null` |
@@ -144,6 +145,7 @@ L’aperçu d’une source sous son nom (« 20 vélos · Mairie - Opéra ») est
 | `context.query` | La question d’un [outil à la demande](#loutil-à-la-demande), sinon `undefined` |
 | `context.args` | Les [arguments typés](#les-arguments-typés) donnés par le modèle, déjà contrôlés ; absent pour une lecture ordinaire |
 | `context.play` | `true` quand l’outil appelé est un [outil de lecture](#loutil-de-lecture) ; absent sinon (**Tester**, affichage permanent, autres outils) |
+| `context.homeAssistant?.state(entityId)` | L’état d’un appareil Home Assistant choisi dans les réglages de la source, ou `null` s’il n’existe plus. Lecture seule, par la connexion de Cornelius, sans jeton. Présent seulement si `configSchema` déclare un champ au format `home-assistant-entity` (Cornelius 0.6.0) |
 | `context.timeZone` | Le fuseau horaire du foyer (IANA, « Europe/Paris » par défaut, réglé par `CORNELIUS_TIMEZONE`) : « aujourd’hui », « ce soir » et les heures DOIVENT s’y calculer |
 
 `present` et `ambient.present` reçoivent `{ instance, now(), timeZone }`. `search.find` reçoit `{ http, signal, secret, timeZone }`, sans source ni horloge.
@@ -471,7 +473,7 @@ async collect(context) {
 | `title` | Ce qui joue, 1 à 80 caractères (« France Inter ») |
 | `subtitle` | `null` ou 1 à 120 caractères (« Le 7/9 », titre d’un épisode) |
 | `imageUrl` | `null` ou logo `https://` : PNG, JPEG, WebP ou GIF de 512 Kio au plus (SVG refusé) |
-| `directUrl` | Facultatif sur la branche `beta` après 0.5.0. Adresse directe `https://` (MP3, AAC…) du même programme qu’un flux HLS pour une enceinte Home Assistant, ou `null`. Omettez ce champ sur la version publiée 0.5.0, qui le refuse même à `null` |
+| `directUrl` | Facultatif, depuis Cornelius 0.6.0. Adresse directe `https://` (MP3, AAC…) du même programme qu’un flux HLS pour une enceinte Home Assistant, ou `null`. Un cœur plus ancien le refuse, même à `null` : déclarez `minCoreVersion: '0.6.0'` ou omettez-le |
 | `kind` | `live` : flux sans fin (radio), baissé pendant une conversation ; `file` : fichier qui se termine (podcast, son), mis en pause pendant une conversation puis repris |
 
 Le cœur vérifie la demande ([schemas/addon-playback.schema.json](../../schemas/addon-playback.schema.json), puis https et absence d’identifiants). Ensuite :
@@ -518,7 +520,7 @@ Une adresse est lue en HLS quand son chemin finit par `.m3u8` (paramètres non c
 
 **Le journal** (origine « Lecteur audio ») note la demande, le début, l’échec et l’arrêt (voix, miroir, déconnexion du miroir, administration, nouvelle lecture, fin, erreur), avec l’hôte du flux seulement : jamais l’adresse complète, qui peut porter un jeton.
 
-**Sorties audio.** Une seule lecture à la fois. Sur la branche `beta`, une [enceinte configurée dans Home Assistant](../fonctionnalites/lecteur-audio.md#sur-une-enceinte-de-home-assistant) peut lire un flux direct. Pour un flux HLS sans `directUrl`, la lecture reste sur le miroir. Les satellites ne jouent pas ces flux. Les listes m3u et pls et le HLS chiffré ou à variables (`EXT-X-DEFINE`) ne sont pas pris en charge. Voir le [module de démonstration](../../tests/e2e/modules/lecteur_demo/index.ts).
+**Sorties audio.** Une seule lecture à la fois. Depuis Cornelius 0.6.0, une [enceinte configurée dans Home Assistant](../fonctionnalites/lecteur-audio.md#sur-une-enceinte-de-home-assistant) peut lire un flux direct. Pour un flux HLS sans `directUrl`, la lecture reste sur le miroir. Les satellites ne jouent pas ces flux. Les listes m3u et pls et le HLS chiffré ou à variables (`EXT-X-DEFINE`) ne sont pas pris en charge. Voir le [module de démonstration](../../tests/e2e/modules/lecteur_demo/index.ts).
 
 **Compatibilité.** Un module qui déclare `play` DOIT indiquer au minimum `minCoreVersion: '0.4.1'`. Si le HLS est indispensable, choisissez `'0.5.0'`. Un module qui fournit aussi des flux directs peut garder `'0.4.1'` et préciser dans sa fiche quels postes demandent 0.5.0.
 
@@ -595,6 +597,7 @@ fields: [
 | `timeZone` | Fuseau du foyer (« Europe/Paris » par défaut) |
 | `routes` | Réponses : `{ 'morceau d’adresse': réponse }`, la première clé contenue dans l’adresse répond ; ou une fonction de la requête. Une réponse est un objet (envoyé en JSON), une chaîne, ou `{ status, body?, headers?, truncated? }` ; sans correspondance, 404 |
 | `secrets` | Jetons déclarés, par nom |
+| `homeAssistant` | Faux Home Assistant : `{ 'sensor.salon': { state: '21.5', unit: '°C' } }`. `null` pour un appareil disparu, `false` pour une liaison coupée |
 | `ref` | Identifiant de la source (`test` par défaut) |
 
 Le résultat donne `read()` (lecture ordinaire, cache compris), `invoke(outil, arguments)` (appel tel que le modèle le ferait, arguments contrôlés), `ambient()`, `configure(réglages)`, `at(instant)`, `advance(ms)`, `route(réponses)`, `calls` (requêtes envoyées), `runtime`, `instances`, `instance`, et `contract(résultat)` : la liste des écarts au contrat (définition, relevé, carte, affichage permanent, résultat d’outil), vide si tout est conforme.
@@ -613,6 +616,7 @@ Les mêmes exports qu’avant restent disponibles : `validateAddonDefinition`, `
 
 | Cornelius | Ajouts compatibles v1 |
 | --- | --- |
+| 0.6.0 | Lecture de Home Assistant sans jeton : champ de réglages `home-assistant-entity`, [`context.homeAssistant`](#les-contextes), option `homeAssistant` de `createTestModule` ; [outil de lecture](#loutil-de-lecture) : `directUrl`, l’adresse directe d’un flux HLS pour une enceinte |
 | 0.5.0 | `perSource` d’un jeton déclaré dans `secrets` : un jeton par source, lu d’abord par `context.secret()` ; outil de lecture : [flux HLS](#les-flux-hls) (liste `.m3u8` rendue avec `kind: 'live'`) |
 | 0.4.1 | `optional` d’un jeton déclaré dans `secrets` : le module fonctionne sans, l’administration ne bloque plus l’ajout d’une source ; [outil de lecture](#loutil-de-lecture) : `play` d’un outil, `context.play`, `playback` de la collecte, commandes communes `player__control` |
 | 0.4.0 | Icônes des cartes et de l’affichage permanent : `icon` sur la valeur et sur les lignes, liste `cardIcons` ; client HTTP : `bytes()`, corps brut d’une réponse (format binaire) ; `createTestModule` accepte une réponse en `Uint8Array` |
