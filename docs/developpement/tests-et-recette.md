@@ -194,6 +194,8 @@ Une version se livre quand ces critères passent sur le matériel final :
 
 Une connexion qui dépasse 5 s est arrêtée (« Connexion trop longue. Réessayez. ») et comptée à part.
 
+**Ne pas modifier `perception/requirements.txt`** tant que des foyers sont encore en 0.5.0. C’est leur ancien script qui fait la mise à jour. Sous Windows avec une carte graphique, il s’arrête et revient en arrière dès que ce fichier a changé.
+
 Scénarios à jouer :
 
 1. Changement de personne pendant une réponse, une carte et une extraction de mémoire lente.

@@ -23,7 +23,7 @@ export class WakeListener {
   async start(): Promise<void> {
     // Dès maintenant : l’ouverture du micro elle-même peut ne jamais répondre.
     const watchdog = setInterval(() => {
-      if (++this.silentChecks < SILENT_CHECKS) return;
+      if (++this.silentChecks !== SILENT_CHECKS) return;
       clearInterval(watchdog);
       this.interrupted('microphone');
     }, 2000);

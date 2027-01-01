@@ -10,6 +10,8 @@ mkdir -p scripts .git .venv/bin perception
 for name in update lib install-linux start stop; do
   tr -d '\r' <"$source_dir/$name.sh" >"scripts/$name.sh"
 done
+# Comme dans le dépôt : les scripts se lancent entre eux.
+chmod +x scripts/*.sh
 
 # Même chemin relatif, mais lancé ailleurs ou avec un autre programme.
 if [ -r "/proc/$$/cmdline" ] && [ "$(uname -s)" = Linux ]; then

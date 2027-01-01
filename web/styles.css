@@ -1757,3 +1757,7 @@ body {
 .display-card-secondary .card-media-picture {
   width: min(100%, calc(68 * var(--mirror-scale)));
 }
+/* Sans le filet coloré de la carte principale, la pochette collait au titre. */
+.display-card-secondary .card-media-picture {
+  margin-top: calc(10 * var(--mirror-scale));
+}

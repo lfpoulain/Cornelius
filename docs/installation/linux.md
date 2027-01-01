@@ -206,13 +206,15 @@ Le premier réglage se fait ensuite pas à pas : voir [Premier démarrage](premi
 
 ## Mettre à jour
 
+> **Depuis la 0.5.0, passez par le terminal** avec `scripts/update.sh`. Avec les services systemd et Node.js installé par fnm ou nvm, l’ancien bouton peut échouer. Les mises à jour suivantes passent par l’administration.
+
 Dans l’administration, ouvrez **État du système**, cliquez sur **Rechercher une mise à jour**, puis sur **Mettre à jour vers …**. Le journal est dans `data/run/logs/update.log`. Sur `main`, Cornelius suit les versions publiées (`vX.Y.Z`). Sur une autre branche, il suit la branche distante. Des fichiers suivis modifiés ou un historique divergent bloquent la mise à jour. Pour lancer le même script depuis le terminal, utilisez la commande ci-dessous. Ajoutez `--check` pour voir seulement la version proposée.
 
 ```sh
 scripts/update.sh
 ```
 
-Le script garde le moteur GPU en place. Il met à jour les modèles de base et, si la reconnaissance de la voix est déjà installée, son paquet et son modèle. En cas d’échec, il tente de restaurer le code précédent et de le relancer. Les paquets Python et les données ne sont pas restaurés par Git. Après une mise à jour qui change les dépendances du mot d’appel ou du GPU, relancez l’installateur avec les mêmes options.
+Le script garde le moteur GPU en place. Il met à jour les modèles de base et, si la reconnaissance de la voix est déjà installée, son paquet et son modèle. En cas d’échec, il remet la version précédente, ses dépendances Node et, si la nouvelle l’avait déjà transformée, la base de données d’avant, puis relance Cornelius. Les paquets Python ne sont pas restaurés. Après une mise à jour qui change les dépendances du mot d’appel ou du GPU, relancez l’installateur avec les mêmes options.
 
 Avec les services systemd, arrêtez-les, récupérez la nouvelle version, puis relancez l’installateur avec les mêmes options qu’au départ (par exemple `--gpu amd` si vous l’aviez utilisé). Il met à jour les dépendances Node et Python, recompile l’interface et redémarre les services :
 

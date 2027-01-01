@@ -212,13 +212,15 @@ Le script ne vérifie pas que la perception reste lancée. Si elle s’arrête, 
 
 ## Mettre à jour
 
+> **Depuis la 0.5.0, passez par le terminal** avec la commande ci-dessous. Sur certains PC, l’ancien bouton ne lance rien. Les mises à jour suivantes passent par l’administration.
+
 Dans l’administration, ouvrez **État du système**, cliquez sur **Rechercher une mise à jour**, puis sur **Mettre à jour vers …**. Le journal est dans `data\run\logs\update.log`. Sur `main`, Cornelius suit les versions publiées (`vX.Y.Z`). Sur une autre branche, il suit la branche distante. Des fichiers suivis modifiés ou un historique divergent bloquent la mise à jour. Pour lancer le même script depuis le terminal, utilisez la commande ci-dessous. Ajoutez `-Check` pour voir seulement la version proposée.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\update.ps1
 ```
 
-Le script garde le moteur GPU en place. Il met à jour les modèles de base et, si la reconnaissance de la voix est déjà installée, son paquet et son modèle. En cas d’échec, il tente de restaurer le code précédent et de le relancer. Les paquets Python et les données ne sont pas restaurés par Git.
+Le script garde le moteur GPU en place. Il met à jour les modèles de base et, si la reconnaissance de la voix est déjà installée, son paquet et son modèle. En cas d’échec, il remet la version précédente, ses dépendances Node et, si la nouvelle l’avait déjà transformée, la base de données d’avant, puis relance Cornelius. Les paquets Python ne sont pas restaurés.
 
 Pour une mise à jour manuelle sur une installation avec le moteur pour processeur, procédez ainsi.
 
